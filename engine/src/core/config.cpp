@@ -43,7 +43,9 @@ EngineConfig EngineConfig::LoadFromFile(const std::string& path, std::string* er
         if (auto* v = hw->Find("backend")) cfg.backend = v->AsString(cfg.backend);
         if (auto* v = hw->Find("device_index")) cfg.device_index = static_cast<int>(v->AsInt(cfg.device_index));
         if (auto* v = hw->Find("sdi_output_channel")) cfg.sdi_output_channel = static_cast<int>(v->AsInt(cfg.sdi_output_channel));
+        if (auto* v = hw->Find("sdi_output_mirror_channel")) cfg.sdi_output_mirror_channel = static_cast<int>(v->AsInt(cfg.sdi_output_mirror_channel));
         if (auto* v = hw->Find("sdi_input_channel")) cfg.sdi_input_channel = static_cast<int>(v->AsInt(cfg.sdi_input_channel));
+        if (auto* v = hw->Find("sdi_input_secondary_channel")) cfg.sdi_input_secondary_channel = static_cast<int>(v->AsInt(cfg.sdi_input_secondary_channel));
         if (auto* v = hw->Find("reference_source")) cfg.reference_source = v->AsString(cfg.reference_source);
         if (auto* v = hw->Find("pixel_format")) {
             cfg.format.pixel_format = (v->AsString("UYVY") == "V210") ? PixelFormat::V210_10BIT : PixelFormat::UYVY_8BIT;

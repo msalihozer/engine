@@ -26,13 +26,17 @@ struct AjaNtv2Backend::Impl {
 #ifdef BROADCAST_ENABLE_AJA
     CNTV2Card card;
     NTV2Channel playout_channel = NTV2_CHANNEL1;
-    NTV2Channel capture_channel = NTV2_CHANNEL2;
+    NTV2Channel playout_mirror_channel = NTV2_CHANNEL2;
+    NTV2Channel capture_channel = NTV2_CHANNEL3;
+    NTV2Channel capture_secondary_channel = NTV2_CHANNEL4;
     NTV2AudioSystem playout_audio_sys = NTV2_AUDIOSYSTEM_1;
-    NTV2AudioSystem capture_audio_sys = NTV2_AUDIOSYSTEM_2;
+    NTV2AudioSystem capture_audio_sys = NTV2_AUDIOSYSTEM_3;
     NTV2VideoFormat ntv2_format = NTV2_FORMAT_1080i_5000;
     NTV2FrameBufferFormat ntv2_fbf = NTV2_FBF_8BIT_YCBCR;
 #endif
+    bool has_mirror_output = false;
     bool has_capture_channel = false;
+    bool has_secondary_input = false;
 };
 
 AjaNtv2Backend::AjaNtv2Backend() : impl_(std::make_unique<Impl>()) {}
@@ -70,9 +74,24 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     }
 
     // Map config channels (1-based -> NTV2Channel 0-based)
+    // Broadcast Corvid44 standard: SDI 1 & SDI 2 = OUT (Program + Dual Mirror), SDI 3 & SDI 4 = IN
     impl_->playout_channel = static_cast<NTV2Channel>(std::max(0, config_.sdi_output_channel - 1));
+    impl_->playout_mirror_channel = static_cast<NTV2Channel>(std::max(0, config_.sdi_output_mirror_channel - 1));
     impl_->capture_channel = static_cast<NTV2Channel>(std::max(0, config_.sdi_input_channel - 1));
-    impl_->has_capture_channel = (config_.sdi_input_channel > 0 && impl_->capture_channel != impl_->playout_channel);
+    impl_->capture_secondary_channel = static_cast<NTV2Channel>(std::max(0, config_.sdi_input_secondary_channel - 1));
+
+    const UWord num_sdi = static_cast<UWord>(impl_->card.features().GetNumVideoOutputs() +
+                                             impl_->card.features().GetNumVideoInputs());
+    (void)num_sdi;
+    impl_->has_mirror_output = (config_.sdi_output_mirror_channel > 0 &&
+                                impl_->playout_mirror_channel != impl_->playout_channel &&
+                                impl_->playout_mirror_channel != impl_->capture_channel);
+    impl_->has_capture_channel = (config_.sdi_input_channel > 0 &&
+                                  impl_->capture_channel != impl_->playout_channel);
+    impl_->has_secondary_input = (config_.sdi_input_secondary_channel > 0 &&
+                                  impl_->capture_secondary_channel != impl_->playout_channel &&
+                                  impl_->capture_secondary_channel != impl_->playout_mirror_channel &&
+                                  impl_->capture_secondary_channel != impl_->capture_channel);
 
     impl_->playout_audio_sys = ::NTV2ChannelToAudioSystem(impl_->playout_channel);
     impl_->capture_audio_sys = ::NTV2ChannelToAudioSystem(impl_->capture_channel);
@@ -134,16 +153,34 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     impl_->card.SetSDIOutputAudioSystem(impl_->playout_channel, impl_->playout_audio_sys);
     impl_->card.SetSDIOutputDS2AudioSystem(impl_->playout_channel, impl_->playout_audio_sys);
 
-    // Route FrameStore -> SDI Output (crosspoint)
+    // Route FrameStore -> SDI Output 1 (crosspoint)
     const bool routed_out = impl_->card.Connect(
         GetSDIOutputInputXpt(impl_->playout_channel, false),
         GetFrameStoreOutputXptFromChannel(impl_->playout_channel, false, false));
     if (!routed_out) {
-        BC_LOG_WARN("AjaNtv2", "Connect(SDI Out, FrameStore Out) returned false.");
+        BC_LOG_WARN("AjaNtv2", "Connect(SDI Out 1, FrameStore Out) returned false.");
     }
 
     // ------------------------------------------------------------------------
-    // Configure Capture Channel (SDI In -> FrameStore, e.g. Corvid44 SDI 2)
+    // Configure Mirror Playout Output (e.g. Corvid44 SDI 2 = OUT mirror of Program)
+    // ------------------------------------------------------------------------
+    if (impl_->has_mirror_output) {
+        if (impl_->card.features().HasBiDirectionalSDI()) {
+            impl_->card.SetSDITransmitEnable(impl_->playout_mirror_channel, true);
+        }
+        impl_->card.SetSDIOutputStandard(impl_->playout_mirror_channel, ntv2_std);
+        impl_->card.SetRP188Mode(impl_->playout_mirror_channel, NTV2_RP188_OUTPUT);
+        impl_->card.SetRP188SourceFilter(impl_->playout_mirror_channel, 0);
+        impl_->card.DisableRP188Bypass(impl_->playout_mirror_channel);
+        impl_->card.SetSDIOutputAudioSystem(impl_->playout_mirror_channel, impl_->playout_audio_sys);
+        impl_->card.SetSDIOutputDS2AudioSystem(impl_->playout_mirror_channel, impl_->playout_audio_sys);
+        impl_->card.Connect(
+            GetSDIOutputInputXpt(impl_->playout_mirror_channel, false),
+            GetFrameStoreOutputXptFromChannel(impl_->playout_channel, false, false));
+    }
+
+    // ------------------------------------------------------------------------
+    // Configure Capture Channels (Corvid44 SDI 3 & SDI 4 = IN)
     // ------------------------------------------------------------------------
     if (impl_->has_capture_channel) {
         impl_->card.EnableChannel(impl_->capture_channel);
@@ -169,6 +206,14 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
             GetSDIInputOutputXptFromChannel(impl_->capture_channel, false));
     }
 
+    if (impl_->has_secondary_input) {
+        // Explicitly set SDI 4 to Receive (IN) so bidirectional spigot never drives output onto input cable
+        if (impl_->card.features().HasBiDirectionalSDI()) {
+            impl_->card.SetSDITransmitEnable(impl_->capture_secondary_channel, false);
+        }
+        impl_->card.SetMode(impl_->capture_secondary_channel, NTV2_MODE_CAPTURE);
+    }
+
     initialized_.store(true, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(status_mutex_);
@@ -181,7 +226,9 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     BC_LOG_INFO("AjaNtv2", "Initialized AJA card: " + impl_->card.GetDisplayName() +
                            " (Standard=" + ::NTV2VideoFormatToString(impl_->ntv2_format) +
                            ", Out=SDI" + std::to_string(config_.sdi_output_channel) +
+                           (impl_->has_mirror_output ? ("+SDI" + std::to_string(config_.sdi_output_mirror_channel)) : "") +
                            ", In=SDI" + std::to_string(config_.sdi_input_channel) +
+                           (impl_->has_secondary_input ? ("+SDI" + std::to_string(config_.sdi_input_secondary_channel)) : "") +
                            ", AudioCh=" + std::to_string(config_.format.audio_channels) + ")");
     return true;
 #endif
@@ -277,10 +324,20 @@ bool AjaNtv2Backend::SetBypassRelay(bool engage) {
             impl_->card.Connect(GetSDIOutputInputXpt(impl_->playout_channel, false),
                                 GetSDIInputOutputXptFromChannel(impl_->capture_channel, false));
             impl_->card.EnableRP188Bypass(impl_->playout_channel);
+            if (impl_->has_mirror_output) {
+                impl_->card.Connect(GetSDIOutputInputXpt(impl_->playout_mirror_channel, false),
+                                    GetSDIInputOutputXptFromChannel(impl_->capture_channel, false));
+                impl_->card.EnableRP188Bypass(impl_->playout_mirror_channel);
+            }
         } else {
             impl_->card.DisableRP188Bypass(impl_->playout_channel);
             impl_->card.Connect(GetSDIOutputInputXpt(impl_->playout_channel, false),
                                 GetFrameStoreOutputXptFromChannel(impl_->playout_channel, false, false));
+            if (impl_->has_mirror_output) {
+                impl_->card.DisableRP188Bypass(impl_->playout_mirror_channel);
+                impl_->card.Connect(GetSDIOutputInputXpt(impl_->playout_mirror_channel, false),
+                                    GetFrameStoreOutputXptFromChannel(impl_->playout_channel, false, false));
+            }
         }
     }
 #endif

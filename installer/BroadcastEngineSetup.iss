@@ -35,6 +35,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "firewall"; Description: "Windows Güvenlik Duvarında uzak MCR kontrol portunu (TCP) aç"; Flags: checkedonce
+Name: "overwriteconfig"; Description: "config\engine.json ayarlarını sihirbazdaki (SDI 1-2 OUT / 3-4 IN) değerlerle güncelle"; Flags: checkedonce
 Name: "startservice"; Description: "Kurulum bitiminde BroadcastEngineService servisini otomatik başlat"; Flags: checkedonce
 
 [Dirs]
@@ -120,13 +121,13 @@ begin
 
   HardwarePage.Add('Sunucu Kimliği (Node ID):', False);
   HardwarePage.Add('Kart İndeksi (0 = İlk AJA Kartı):', False);
-  HardwarePage.Add('SDI Çıkış Kanalı (Playout, 1-4):', False);
-  HardwarePage.Add('SDI Giriş Kanalı (Live / Ingest, 1-4):', False);
+  HardwarePage.Add('SDI Çıkış Kanalı (1 → SDI 1+2 OUT):', False);
+  HardwarePage.Add('SDI Giriş Kanalı (3 → SDI 3+4 IN):', False);
 
   HardwarePage.Values[0] := 'dell-master-01';
   HardwarePage.Values[1] := '0';
   HardwarePage.Values[2] := '1';
-  HardwarePage.Values[3] := '2';
+  HardwarePage.Values[3] := '3';
 
   Lbl := TNewStaticText.Create(HardwarePage);
   Lbl.Parent := HardwarePage.Surface;
@@ -188,7 +189,7 @@ begin
     if NodeId = '' then NodeId := 'dell-master-01';
     if DevIdx = '' then DevIdx := '0';
     if SdiOut = '' then SdiOut := '1';
-    if SdiIn = '' then SdiIn := '2';
+    if SdiIn = '' then SdiIn := '3';
     if ClipsDir = '' then ClipsDir := 'D:\Clips';
     if RecDir = '' then RecDir := 'D:\Recordings';
 
@@ -197,7 +198,7 @@ begin
     if DirExists(ExtractFileDrive(RecDir) + '\') then ForceDirectories(RecDir);
 
     CfgPath := ExpandConstant('{app}\config\engine.json');
-    if not FileExists(CfgPath) then
+    if (not FileExists(CfgPath)) or WizardIsTaskSelected('overwriteconfig') then
     begin
       JsonText :=
         '{' + #13#10 +
@@ -217,7 +218,9 @@ begin
         '    "backend": "' + Backend + '",' + #13#10 +
         '    "device_index": ' + DevIdx + ',' + #13#10 +
         '    "sdi_output_channel": ' + SdiOut + ',' + #13#10 +
+        '    "sdi_output_mirror_channel": 2,' + #13#10 +
         '    "sdi_input_channel": ' + SdiIn + ',' + #13#10 +
+        '    "sdi_input_secondary_channel": 4,' + #13#10 +
         '    "reference_source": "external",' + #13#10 +
         '    "pixel_format": "UYVY",' + #13#10 +
         '    "bypass_relay_on_shutdown": true,' + #13#10 +

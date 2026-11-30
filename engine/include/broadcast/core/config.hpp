@@ -17,11 +17,13 @@ struct EngineConfig {
     std::string log_directory = "logs";
     std::string log_level = "INFO";
 
-    // Hardware I/O
+    // Hardware I/O (AJA Corvid44 broadcast layout: SDI 1-2 OUT, SDI 3-4 IN)
     std::string backend = "virtual"; // "virtual" | "aja" | "decklink"
     int device_index = 0;
     int sdi_output_channel = 1;
-    int sdi_input_channel = 2;
+    int sdi_output_mirror_channel = 2; // 0 = disabled; 2 = mirror Program Out to SDI 2 simultaneously
+    int sdi_input_channel = 3;
+    int sdi_input_secondary_channel = 4; // Explicitly configured as SDI IN (never transmit)
     std::string reference_source = "external"; // "external" | "freerun" | "sdi_in"
     bool bypass_relay_on_shutdown = true;
     int playout_ring_frames = 32;
