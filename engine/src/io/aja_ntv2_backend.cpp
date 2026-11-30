@@ -1,0 +1,416 @@
+#include "broadcast/io/aja_ntv2_backend.hpp"
+#include "broadcast/core/audio_meter.hpp"
+#include "broadcast/core/logger.hpp"
+
+#ifdef BROADCAST_ENABLE_AJA
+#include "ntv2card.h"
+#include "ntv2devicescanner.h"
+#include "ntv2devicefeatures.h"
+#include "ntv2utils.h"
+#include "ntv2rp188.h"
+#endif
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <avrt.h>
+#endif
+
+#include <cstring>
+
+namespace broadcast {
+
+struct AjaNtv2Backend::Impl {
+#ifdef BROADCAST_ENABLE_AJA
+    CNTV2Card card;
+    NTV2Channel playout_channel = NTV2_CHANNEL1;
+    NTV2Channel capture_channel = NTV2_CHANNEL2;
+    NTV2AudioSystem playout_audio_sys = NTV2_AUDIOSYSTEM_1;
+    NTV2AudioSystem capture_audio_sys = NTV2_AUDIOSYSTEM_2;
+    NTV2VideoFormat ntv2_format = NTV2_FORMAT_1080i_5000;
+    NTV2FrameBufferFormat ntv2_fbf = NTV2_FBF_8BIT_YCBCR;
+#endif
+    bool has_capture_channel = false;
+};
+
+AjaNtv2Backend::AjaNtv2Backend() : impl_(std::make_unique<Impl>()) {}
+
+AjaNtv2Backend::~AjaNtv2Backend() {
+    Shutdown();
+}
+
+bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<FramePool> pool, std::string* error_out) {
+    config_ = config;
+    pool_ = std::move(pool);
+
+#ifndef BROADCAST_ENABLE_AJA
+    std::string msg = "AJA NTV2 backend was not enabled at compile time. "
+                      "Place libajantv2 in third_party/libajantv2 and rebuild with -DENABLE_AJA=ON.";
+    if (error_out) *error_out = msg;
+    BC_LOG_ERROR("AjaNtv2", msg);
+    std::lock_guard<std::mutex> lock(status_mutex_);
+    status_.backend_name = "AJA NTV2";
+    status_.last_error = msg;
+    return false;
+#else
+    if (!CNTV2DeviceScanner::GetDeviceAtIndex(static_cast<UWord>(config_.device_index), impl_->card)) {
+        std::string msg = "AJA device not found at index " + std::to_string(config_.device_index);
+        if (error_out) *error_out = msg;
+        BC_LOG_ERROR("AjaNtv2", msg);
+        return false;
+    }
+
+    if (!impl_->card.IsDeviceReady(false)) {
+        std::string msg = "AJA device is not ready (check driver & PCIe connection)";
+        if (error_out) *error_out = msg;
+        BC_LOG_ERROR("AjaNtv2", msg);
+        return false;
+    }
+
+    // Map config channels (1-based -> NTV2Channel 0-based)
+    impl_->playout_channel = static_cast<NTV2Channel>(std::max(0, config_.sdi_output_channel - 1));
+    impl_->capture_channel = static_cast<NTV2Channel>(std::max(0, config_.sdi_input_channel - 1));
+    impl_->has_capture_channel = (config_.sdi_input_channel > 0 && impl_->capture_channel != impl_->playout_channel);
+
+    impl_->playout_audio_sys = ::NTV2ChannelToAudioSystem(impl_->playout_channel);
+    impl_->capture_audio_sys = ::NTV2ChannelToAudioSystem(impl_->capture_channel);
+
+    // Map broadcast video standard
+    switch (config_.format.standard) {
+        case VideoStandard::HD_1080p50: impl_->ntv2_format = NTV2_FORMAT_1080p_5000_A; break;
+        case VideoStandard::HD_1080p25: impl_->ntv2_format = NTV2_FORMAT_1080p_2500; break;
+        case VideoStandard::UHD_2160p50: impl_->ntv2_format = NTV2_FORMAT_4x1920x1080p_5000; break;
+        case VideoStandard::HD_1080i50:
+        default: impl_->ntv2_format = NTV2_FORMAT_1080i_5000; break;
+    }
+
+    impl_->ntv2_fbf = (config_.format.pixel_format == PixelFormat::V210_10BIT)
+                          ? NTV2_FBF_10BIT_YCBCR
+                          : NTV2_FBF_8BIT_YCBCR;
+
+    const NTV2Standard ntv2_std = ::GetNTV2StandardFromVideoFormat(impl_->ntv2_format);
+
+    // Take full clean control of the AJA card (matches official AJA NTV2Player setup)
+    impl_->card.SetEveryFrameServices(NTV2_OEM_TASKS);
+    impl_->card.SetMultiFormatMode(true);
+    impl_->card.ClearRouting();
+
+    // Configure Reference / Genlock (fallback cleanly to FreeRun if external ref not locked)
+    NTV2ReferenceSource ref = NTV2_REFERENCE_FREERUN;
+    if (config_.reference_source == "external") ref = NTV2_REFERENCE_EXTERNAL;
+    else if (config_.reference_source == "sdi_in") ref = NTV2_REFERENCE_INPUT1;
+    impl_->card.SetReference(ref);
+    if (ref == NTV2_REFERENCE_EXTERNAL && impl_->card.GetReferenceVideoFormat() == NTV2_FORMAT_UNKNOWN) {
+        BC_LOG_WARN("AjaNtv2", "External Genlock not detected; switching temporarily to FreeRun so SDI output stays active.");
+        impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
+    }
+
+    // ------------------------------------------------------------------------
+    // Configure Playout Channel (FrameStore -> SDI Out, e.g. Corvid44 SDI 1)
+    // ------------------------------------------------------------------------
+    impl_->card.EnableChannel(impl_->playout_channel);
+    impl_->card.SetMode(impl_->playout_channel, NTV2_MODE_DISPLAY);
+    impl_->card.SetVANCMode(NTV2_VANCMODE_OFF, impl_->playout_channel);
+    impl_->card.SetVANCShiftMode(impl_->playout_channel, NTV2_VANCDATA_NORMAL);
+    impl_->card.SetVideoFormat(impl_->ntv2_format, false, false, impl_->playout_channel);
+    impl_->card.SetFrameBufferFormat(impl_->playout_channel, impl_->ntv2_fbf);
+    impl_->card.SubscribeOutputVerticalEvent(impl_->playout_channel);
+
+    if (impl_->card.features().HasBiDirectionalSDI()) {
+        impl_->card.SetSDITransmitEnable(impl_->playout_channel, true);
+    }
+    impl_->card.SetSDIOutputStandard(impl_->playout_channel, ntv2_std);
+    impl_->card.SetRP188Mode(impl_->playout_channel, NTV2_RP188_OUTPUT);
+    impl_->card.SetRP188SourceFilter(impl_->playout_channel, 0);
+    impl_->card.DisableRP188Bypass(impl_->playout_channel);
+
+    // Configure Playout Embedded Audio (48kHz 8/16ch)
+    impl_->card.SetNumberAudioChannels(static_cast<ULWord>(config_.format.audio_channels), impl_->playout_audio_sys);
+    impl_->card.SetAudioRate(NTV2_AUDIO_48K, impl_->playout_audio_sys);
+    impl_->card.SetAudioBufferSize(NTV2_AUDIO_BUFFER_BIG, impl_->playout_audio_sys);
+    impl_->card.SetAudioLoopBack(NTV2_AUDIO_LOOPBACK_OFF, impl_->playout_audio_sys);
+    impl_->card.SetSDIOutputAudioSystem(impl_->playout_channel, impl_->playout_audio_sys);
+    impl_->card.SetSDIOutputDS2AudioSystem(impl_->playout_channel, impl_->playout_audio_sys);
+
+    // Route FrameStore -> SDI Output (crosspoint)
+    const bool routed_out = impl_->card.Connect(
+        GetSDIOutputInputXpt(impl_->playout_channel, false),
+        GetFrameStoreOutputXptFromChannel(impl_->playout_channel, false, false));
+    if (!routed_out) {
+        BC_LOG_WARN("AjaNtv2", "Connect(SDI Out, FrameStore Out) returned false.");
+    }
+
+    // ------------------------------------------------------------------------
+    // Configure Capture Channel (SDI In -> FrameStore, e.g. Corvid44 SDI 2)
+    // ------------------------------------------------------------------------
+    if (impl_->has_capture_channel) {
+        impl_->card.EnableChannel(impl_->capture_channel);
+        if (impl_->card.features().HasBiDirectionalSDI()) {
+            impl_->card.SetSDITransmitEnable(impl_->capture_channel, false);
+        }
+        impl_->card.SetMode(impl_->capture_channel, NTV2_MODE_CAPTURE);
+        impl_->card.SetVANCMode(NTV2_VANCMODE_OFF, impl_->capture_channel);
+        impl_->card.SetVANCShiftMode(impl_->capture_channel, NTV2_VANCDATA_NORMAL);
+        impl_->card.SetVideoFormat(impl_->ntv2_format, false, false, impl_->capture_channel);
+        impl_->card.SetFrameBufferFormat(impl_->capture_channel, impl_->ntv2_fbf);
+        impl_->card.SubscribeInputVerticalEvent(impl_->capture_channel);
+
+        impl_->card.SetNumberAudioChannels(static_cast<ULWord>(config_.format.audio_channels), impl_->capture_audio_sys);
+        impl_->card.SetAudioRate(NTV2_AUDIO_48K, impl_->capture_audio_sys);
+        impl_->card.SetAudioBufferSize(NTV2_AUDIO_BUFFER_BIG, impl_->capture_audio_sys);
+        impl_->card.SetAudioLoopBack(NTV2_AUDIO_LOOPBACK_OFF, impl_->capture_audio_sys);
+        impl_->card.SetAudioSystemInputSource(impl_->capture_audio_sys, NTV2_AUDIO_EMBEDDED,
+                                              NTV2ChannelToEmbeddedAudioInput(impl_->capture_channel));
+
+        impl_->card.Connect(
+            GetFrameStoreInputXptFromChannel(impl_->capture_channel, false),
+            GetSDIInputOutputXptFromChannel(impl_->capture_channel, false));
+    }
+
+    initialized_.store(true, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> lock(status_mutex_);
+        status_ = HardwareStatus{};
+        status_.backend_name = "AJA NTV2";
+        status_.device_name = impl_->card.GetDisplayName();
+        status_.initialized = true;
+        status_.genlock_locked = (impl_->card.GetReferenceVideoFormat() != NTV2_FORMAT_UNKNOWN);
+    }
+    BC_LOG_INFO("AjaNtv2", "Initialized AJA card: " + impl_->card.GetDisplayName() +
+                           " (Standard=" + ::NTV2VideoFormatToString(impl_->ntv2_format) +
+                           ", Out=SDI" + std::to_string(config_.sdi_output_channel) +
+                           ", In=SDI" + std::to_string(config_.sdi_input_channel) +
+                           ", AudioCh=" + std::to_string(config_.format.audio_channels) + ")");
+    return true;
+#endif
+}
+
+bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback on_input_push, std::string* error_out) {
+#ifndef BROADCAST_ENABLE_AJA
+    if (error_out) *error_out = "AJA NTV2 backend not compiled in";
+    return false;
+#else
+    if (!initialized_.load(std::memory_order_acquire)) {
+        if (error_out) *error_out = "AjaNtv2Backend not initialized";
+        return false;
+    }
+
+    output_cb_ = std::move(on_output_pull);
+    input_cb_ = std::move(on_input_push);
+
+    // Stop any previous AutoCirculate session cleanly
+    impl_->card.AutoCirculateStop(impl_->playout_channel);
+    impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel, 2);
+
+    // Initialize AutoCirculate Output ring (frames 0..6 on card SDRAM)
+    if (!impl_->card.AutoCirculateInitForOutput(
+            impl_->playout_channel, 7, impl_->playout_audio_sys,
+            AUTOCIRCULATE_WITH_RP188, 1, 0, 6)) {
+        if (error_out) *error_out = "AJA AutoCirculateInitForOutput failed";
+        return false;
+    }
+
+    if (impl_->has_capture_channel) {
+        impl_->card.AutoCirculateStop(impl_->capture_channel);
+        if (impl_->card.AutoCirculateInitForInput(
+                impl_->capture_channel, 7, impl_->capture_audio_sys,
+                AUTOCIRCULATE_WITH_RP188, 1, 8, 14)) {
+            impl_->card.AutoCirculateStart(impl_->capture_channel);
+        }
+    }
+
+    running_.store(true, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> lock(status_mutex_);
+        status_.running = true;
+    }
+
+    playout_thread_ = std::thread(&AjaNtv2Backend::PlayoutLoop, this);
+    if (impl_->has_capture_channel) {
+        capture_thread_ = std::thread(&AjaNtv2Backend::CaptureLoop, this);
+    }
+    BC_LOG_INFO("AjaNtv2", "AJA AutoCirculate SDI Playout & Capture started.");
+    return true;
+#endif
+}
+
+void AjaNtv2Backend::Stop() {
+    if (!running_.exchange(false, std::memory_order_acq_rel)) return;
+    if (playout_thread_.joinable()) playout_thread_.join();
+    if (capture_thread_.joinable()) capture_thread_.join();
+
+#ifdef BROADCAST_ENABLE_AJA
+    if (initialized_.load(std::memory_order_acquire)) {
+        impl_->card.AutoCirculateStop(impl_->playout_channel);
+        if (impl_->has_capture_channel) {
+            impl_->card.AutoCirculateStop(impl_->capture_channel);
+        }
+    }
+#endif
+    std::lock_guard<std::mutex> lock(status_mutex_);
+    status_.running = false;
+}
+
+void AjaNtv2Backend::Shutdown() {
+    Stop();
+#ifdef BROADCAST_ENABLE_AJA
+    if (initialized_.load(std::memory_order_acquire)) {
+        if (config_.bypass_relay_on_shutdown) {
+            SetBypassRelay(true);
+        }
+        impl_->card.UnsubscribeOutputVerticalEvent(impl_->playout_channel);
+        if (impl_->has_capture_channel) {
+            impl_->card.UnsubscribeInputVerticalEvent(impl_->capture_channel);
+        }
+        impl_->card.Close();
+    }
+#endif
+    initialized_.store(false, std::memory_order_release);
+}
+
+bool AjaNtv2Backend::SetBypassRelay(bool engage) {
+#ifdef BROADCAST_ENABLE_AJA
+    if (initialized_.load(std::memory_order_acquire) && impl_->has_capture_channel) {
+        if (engage) {
+            impl_->card.Connect(GetSDIOutputInputXpt(impl_->playout_channel, false),
+                                GetSDIInputOutputXptFromChannel(impl_->capture_channel, false));
+            impl_->card.EnableRP188Bypass(impl_->playout_channel);
+        } else {
+            impl_->card.DisableRP188Bypass(impl_->playout_channel);
+            impl_->card.Connect(GetSDIOutputInputXpt(impl_->playout_channel, false),
+                                GetFrameStoreOutputXptFromChannel(impl_->playout_channel, false, false));
+        }
+    }
+#endif
+    {
+        std::lock_guard<std::mutex> lock(status_mutex_);
+        status_.bypass_relay_engaged = engage;
+    }
+    BC_LOG_WARN("AjaNtv2", std::string("Hardware SDI Bypass Routing: ") + (engage ? "ENGAGED (E-E)" : "RELEASED (PLAYOUT)"));
+    return true;
+}
+
+HardwareStatus AjaNtv2Backend::GetStatus() const {
+    std::lock_guard<std::mutex> lock(status_mutex_);
+    return status_;
+}
+
+void AjaNtv2Backend::PlayoutLoop() {
+#ifdef BROADCAST_ENABLE_AJA
+#ifdef _WIN32
+    DWORD mmcss_idx = 0;
+    HANDLE mmcss = AvSetMmThreadCharacteristicsW(L"Pro Audio", &mmcss_idx);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+#endif
+    int64_t seq = 0;
+    uint64_t good_xfers = 0;
+    bool ac_started = false;
+    AUTOCIRCULATE_STATUS ac_status;
+    AUTOCIRCULATE_TRANSFER xfer;
+    const NTV2TCIndex tc_index = ::NTV2ChannelToTimecodeIndex(impl_->playout_channel, false);
+
+    while (running_.load(std::memory_order_acquire)) {
+        impl_->card.AutoCirculateGetStatus(impl_->playout_channel, ac_status);
+        if (!ac_status.CanAcceptMoreOutputFrames()) {
+            impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel);
+            continue;
+        }
+
+        MediaFramePtr frame = output_cb_ ? output_cb_(seq++) : nullptr;
+        if (!frame) continue;
+
+        xfer.SetVideoBuffer(reinterpret_cast<ULWord*>(frame->video_data.data()),
+                            static_cast<ULWord>(frame->video_data.size()));
+        xfer.SetAudioBuffer(reinterpret_cast<ULWord*>(frame->audio_data.data()),
+                            static_cast<ULWord>(frame->audio_samples * frame->format.audio_channels * sizeof(int32_t)));
+
+        // Inject RP188 SMPTE Timecode into SDI ancillary data
+        RP188_STRUCT rp188{};
+        rp188.DBB = 0x00000001;
+        uint32_t bcd = frame->timecode.ToRp188Bcd();
+        rp188.Low = ((bcd & 0x0000000Fu)) | ((bcd & 0x000000F0u) << 4) |
+                    ((bcd & 0x00000F00u) << 8) | ((bcd & 0x0000F000u) << 12);
+        rp188.High = ((bcd & 0x000F0000u) >> 16) | ((bcd & 0x00F00000u) >> 12) |
+                     ((bcd & 0x0F000000u) >> 8) | ((bcd & 0xF0000000u) >> 4);
+        xfer.SetOutputTimeCode(NTV2_RP188(rp188), tc_index);
+
+        if (impl_->card.AutoCirculateTransfer(impl_->playout_channel, xfer)) {
+            good_xfers++;
+            // Pre-buffer 3 frames into AJA SDRAM before starting output clock (matches AJA NTV2Player)
+            if (!ac_started && good_xfers >= 3) {
+                impl_->card.AutoCirculateStart(impl_->playout_channel);
+                ac_started = true;
+                BC_LOG_INFO("AjaNtv2", "SDI Output active (pre-buffered 3 frames, streaming to SDI" +
+                                       std::to_string(config_.sdi_output_channel) + ").");
+            }
+        }
+
+        if ((seq & 15) == 0) {
+            bool ref_locked = (impl_->card.GetReferenceVideoFormat() != NTV2_FORMAT_UNKNOWN);
+            std::lock_guard<std::mutex> lock(status_mutex_);
+            status_.output_frames = good_xfers;
+            status_.output_dropped_frames = ac_status.acFramesDropped;
+            status_.genlock_locked = ref_locked;
+        }
+    }
+#ifdef _WIN32
+    if (mmcss) AvRevertMmThreadCharacteristics(mmcss);
+#endif
+#endif
+}
+
+void AjaNtv2Backend::CaptureLoop() {
+#ifdef BROADCAST_ENABLE_AJA
+#ifdef _WIN32
+    DWORD mmcss_idx = 0;
+    HANDLE mmcss = AvSetMmThreadCharacteristicsW(L"Pro Audio", &mmcss_idx);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+#endif
+    int64_t seq = 0;
+    AUTOCIRCULATE_STATUS ac_status;
+    AUTOCIRCULATE_TRANSFER xfer;
+
+    while (running_.load(std::memory_order_acquire)) {
+        impl_->card.AutoCirculateGetStatus(impl_->capture_channel, ac_status);
+        if (ac_status.GetBufferLevel() < 1) {
+            impl_->card.WaitForInputVerticalInterrupt(impl_->capture_channel);
+            continue;
+        }
+
+        auto frame = pool_->Acquire();
+        xfer.SetVideoBuffer(reinterpret_cast<ULWord*>(frame->video_data.data()),
+                            static_cast<ULWord>(frame->video_data.size()));
+        xfer.SetAudioBuffer(reinterpret_cast<ULWord*>(frame->audio_data.data()),
+                            static_cast<ULWord>(frame->audio_data.size() * sizeof(int32_t)));
+
+        if (impl_->card.AutoCirculateTransfer(impl_->capture_channel, xfer)) {
+            frame->frame_index = seq++;
+            frame->source = FrameSource::LiveSdi;
+            frame->source_label = "AJA SDI IN";
+            frame->audio_samples = static_cast<int>(
+                xfer.GetCapturedAudioByteCount() / (sizeof(int32_t) * std::max(1, frame->format.audio_channels)));
+            if (frame->audio_samples <= 0 || frame->audio_samples > frame->format.samples_per_frame) {
+                frame->audio_samples = frame->format.samples_per_frame;
+            }
+            ComputeAudioPeakDbfs(*frame);
+            if (input_cb_) input_cb_(std::move(frame));
+
+            if ((seq & 15) == 0) {
+                NTV2VideoFormat in_fmt = impl_->card.GetInputVideoFormat(NTV2ChannelToInputSource(impl_->capture_channel));
+                std::lock_guard<std::mutex> lock(status_mutex_);
+                status_.input_frames = static_cast<uint64_t>(seq);
+                status_.input_dropped_frames = ac_status.acFramesDropped;
+                status_.sdi_input_locked = (in_fmt != NTV2_FORMAT_UNKNOWN);
+                status_.sdi_input_format = ::NTV2VideoFormatToString(in_fmt);
+            }
+        }
+    }
+#ifdef _WIN32
+    if (mmcss) AvRevertMmThreadCharacteristics(mmcss);
+#endif
+#endif
+}
+
+} // namespace broadcast

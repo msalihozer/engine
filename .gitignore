@@ -1,0 +1,35 @@
+# Build outputs
+build/
+out/
+*.exe
+!dist/BroadcastEngineSetup.exe
+*.dll
+*.lib
+*.a
+*.obj
+*.pdb
+
+# Local dev config
+config/engine.dev.json
+
+# Third-party SDKs (fetched locally or placed on build server)
+third_party/
+
+# .NET / WPF build artifacts
+ui/**/bin/
+ui/**/obj/
+*.user
+*.suo
+
+# Runtime state, logs, and test media
+logs/
+state/
+test_clips/
+recordings/
+*.mxf
+*.log
+
+# IDE
+.vs/
+.vscode/
+.idea/

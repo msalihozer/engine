@@ -1,0 +1,49 @@
+{
+  "engine": {
+    "node_id": "master-01",
+    "role": "master",
+    "video_standard": "1080i50",
+    "audio_channels": 8,
+    "audio_sample_rate": 48000,
+    "clips_directory": "D:\\Clips",
+    "recordings_directory": "D:\\Recordings",
+    "state_file": "state\\playlist_state.json",
+    "log_directory": "logs",
+    "log_level": "INFO"
+  },
+  "hardware": {
+    "backend": "virtual",
+    "device_index": 0,
+    "sdi_output_channel": 1,
+    "sdi_input_channel": 2,
+    "reference_source": "external",
+    "pixel_format": "UYVY",
+    "bypass_relay_on_shutdown": true,
+    "playout_ring_frames": 32,
+    "capture_ring_frames": 32,
+    "preroll_frames": 125
+  },
+  "ingest": {
+    "profile": "xdcam_hd422_50m",
+    "video_bitrate_bps": 50000000,
+    "gop_size": 12,
+    "b_frames": 2,
+    "audio_channels": 8,
+    "audio_bit_depth": 24,
+    "segment_minutes": 60,
+    "default_source": "sdi_in"
+  },
+  "failsafe": {
+    "mode": "ebu_bars",
+    "tone_enabled": false,
+    "auto_resume_state": true,
+    "decode_timeout_ms": 200
+  },
+  "ipc": {
+    "bind_address": "127.0.0.1",
+    "port": 9550,
+    "preview_shared_memory": "Local\\BroadcastEngine_Preview_v1",
+    "preview_width": 640,
+    "preview_height": 360
+  }
+}

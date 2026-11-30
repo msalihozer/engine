@@ -1,0 +1,118 @@
+using System.Text.Json.Serialization;
+
+namespace BroadcastControlUI.Models;
+
+public sealed class EngineStatusDto
+{
+    [JsonPropertyName("node_id")] public string NodeId { get; set; } = "";
+    [JsonPropertyName("role")] public string Role { get; set; } = "master";
+    [JsonPropertyName("video_standard")] public string VideoStandard { get; set; } = "1080i50";
+    [JsonPropertyName("clips_directory")] public string ClipsDirectory { get; set; } = "";
+    [JsonPropertyName("recordings_directory")] public string RecordingsDirectory { get; set; } = "";
+    [JsonPropertyName("preview_shm")] public string PreviewShm { get; set; } = "Local\\BroadcastEngine_Preview_v1";
+
+    [JsonPropertyName("transport_state")] public string TransportState { get; set; } = "STOPPED";
+    [JsonPropertyName("live_override")] public bool LiveOverride { get; set; }
+    [JsonPropertyName("emergency_slate")] public bool EmergencySlate { get; set; }
+    [JsonPropertyName("active_source")] public string ActiveSource { get; set; } = "BLACK";
+    [JsonPropertyName("active_item_id")] public string ActiveItemId { get; set; } = "";
+    [JsonPropertyName("active_item_title")] public string ActiveItemTitle { get; set; } = "";
+    [JsonPropertyName("cued_item_id")] public string CuedItemId { get; set; } = "";
+    [JsonPropertyName("cued_item_title")] public string CuedItemTitle { get; set; } = "";
+
+    [JsonPropertyName("clip_current_frame")] public long ClipCurrentFrame { get; set; }
+    [JsonPropertyName("clip_total_frames")] public long ClipTotalFrames { get; set; }
+    [JsonPropertyName("clip_remaining_frames")] public long ClipRemainingFrames { get; set; }
+    [JsonPropertyName("clip_remaining_tc")] public string ClipRemainingTc { get; set; } = "00:00:00:00";
+    [JsonPropertyName("program_tc")] public string ProgramTc { get; set; } = "00:00:00:00";
+    [JsonPropertyName("sdi_in_tc")] public string SdiInTc { get; set; } = "00:00:00:00";
+
+    [JsonPropertyName("total_program_frames")] public long TotalProgramFrames { get; set; }
+    [JsonPropertyName("total_capture_frames")] public long TotalCaptureFrames { get; set; }
+    [JsonPropertyName("underrun_frames")] public long UnderrunFrames { get; set; }
+    [JsonPropertyName("gapless_switches")] public long GaplessSwitches { get; set; }
+    [JsonPropertyName("playout_buffer_depth")] public int PlayoutBufferDepth { get; set; }
+    [JsonPropertyName("playout_buffer_capacity")] public int PlayoutBufferCapacity { get; set; }
+    [JsonPropertyName("capture_buffer_depth")] public int CaptureBufferDepth { get; set; }
+    [JsonPropertyName("frame_pool_in_use")] public int FramePoolInUse { get; set; }
+    [JsonPropertyName("frame_pool_capacity")] public int FramePoolCapacity { get; set; }
+
+    [JsonPropertyName("program_vu_dbfs")] public double[] ProgramVuDbfs { get; set; } = new double[8];
+    [JsonPropertyName("sdi_in_vu_dbfs")] public double[] SdiInVuDbfs { get; set; } = new double[8];
+
+    [JsonPropertyName("hardware")] public HardwareStatusDto Hardware { get; set; } = new();
+    [JsonPropertyName("ingest")] public IngestStatusDto Ingest { get; set; } = new();
+}
+
+public sealed class HardwareStatusDto
+{
+    [JsonPropertyName("backend_name")] public string BackendName { get; set; } = "";
+    [JsonPropertyName("device_name")] public string DeviceName { get; set; } = "";
+    [JsonPropertyName("running")] public bool Running { get; set; }
+    [JsonPropertyName("genlock_locked")] public bool GenlockLocked { get; set; }
+    [JsonPropertyName("sdi_input_locked")] public bool SdiInputLocked { get; set; }
+    [JsonPropertyName("sdi_input_format")] public string SdiInputFormat { get; set; } = "";
+    [JsonPropertyName("bypass_relay_engaged")] public bool BypassRelayEngaged { get; set; }
+    [JsonPropertyName("output_frames")] public long OutputFrames { get; set; }
+    [JsonPropertyName("output_dropped_frames")] public long OutputDroppedFrames { get; set; }
+    [JsonPropertyName("input_frames")] public long InputFrames { get; set; }
+    [JsonPropertyName("avg_frame_jitter_ms")] public double AvgFrameJitterMs { get; set; }
+    [JsonPropertyName("max_frame_jitter_ms")] public double MaxFrameJitterMs { get; set; }
+    [JsonPropertyName("temperature_c")] public double TemperatureC { get; set; }
+}
+
+public sealed class IngestStatusDto
+{
+    [JsonPropertyName("active")] public bool Active { get; set; }
+    [JsonPropertyName("source_name")] public string SourceName { get; set; } = "";
+    [JsonPropertyName("current_file")] public string CurrentFile { get; set; } = "";
+    [JsonPropertyName("frames_written")] public long FramesWritten { get; set; }
+    [JsonPropertyName("frames_dropped")] public long FramesDropped { get; set; }
+    [JsonPropertyName("segments_completed")] public int SegmentsCompleted { get; set; }
+    [JsonPropertyName("queue_depth")] public int QueueDepth { get; set; }
+    [JsonPropertyName("duration_tc")] public string DurationTc { get; set; } = "00:00:00:00";
+}
+
+public sealed class ClipMetadataDto
+{
+    [JsonPropertyName("file_path")] public string FilePath { get; set; } = "";
+    [JsonPropertyName("file_name")] public string FileName { get; set; } = "";
+    [JsonPropertyName("file_size_bytes")] public long FileSizeBytes { get; set; }
+    [JsonPropertyName("video_codec")] public string VideoCodec { get; set; } = "";
+    [JsonPropertyName("width")] public int Width { get; set; }
+    [JsonPropertyName("height")] public int Height { get; set; }
+    [JsonPropertyName("total_audio_channels")] public int TotalAudioChannels { get; set; }
+    [JsonPropertyName("audio_sample_rate")] public int AudioSampleRate { get; set; }
+    [JsonPropertyName("duration_frames")] public long DurationFrames { get; set; }
+    [JsonPropertyName("duration_tc")] public string DurationTc { get; set; } = "00:00:00:00";
+    [JsonPropertyName("start_tc")] public string StartTc { get; set; } = "00:00:00:00";
+    [JsonPropertyName("broadcast_compliant")] public bool BroadcastCompliant { get; set; }
+    [JsonPropertyName("compliance_note")] public string ComplianceNote { get; set; } = "";
+    [JsonPropertyName("valid")] public bool Valid { get; set; }
+
+    public string FormatSummary => $"{Width}x{Height} {VideoCodec} | {TotalAudioChannels}ch {AudioSampleRate / 1000}kHz";
+    public string SizeMb => $"{FileSizeBytes / (1024.0 * 1024.0):F1} MB";
+}
+
+public sealed class PlaylistItemDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("type")] public string Type { get; set; } = "CLIP";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("file_path")] public string FilePath { get; set; } = "";
+    [JsonPropertyName("in_frame")] public long InFrame { get; set; }
+    [JsonPropertyName("out_frame")] public long OutFrame { get; set; }
+    [JsonPropertyName("duration_frames")] public long DurationFrames { get; set; }
+    [JsonPropertyName("duration_tc")] public string DurationTc { get; set; } = "00:00:00:00";
+    [JsonPropertyName("loop")] public bool Loop { get; set; }
+    [JsonPropertyName("state")] public string State { get; set; } = "READY";
+    [JsonPropertyName("error_message")] public string ErrorMessage { get; set; } = "";
+}
+
+public sealed class LogEntryDto
+{
+    [JsonPropertyName("timestamp")] public string Timestamp { get; set; } = "";
+    [JsonPropertyName("level")] public string Level { get; set; } = "INFO";
+    [JsonPropertyName("component")] public string Component { get; set; } = "";
+    [JsonPropertyName("message")] public string Message { get; set; } = "";
+}

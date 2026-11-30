@@ -1,0 +1,240 @@
+#pragma once
+
+#include "broadcast/core/config.hpp"
+#include "broadcast/core/frame_pool.hpp"
+#include "broadcast/core/spsc_ring_buffer.hpp"
+#include "broadcast/core/types.hpp"
+#include "broadcast/media/mxf_probe.hpp"
+#include "broadcast/media/mxf_reader.hpp"
+#include "broadcast/media/mxf_writer.hpp"
+
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace broadcast {
+
+enum class PlaylistItemType {
+    Clip = 0,
+    LiveSdi = 1
+};
+
+enum class PlaylistItemState {
+    Ready = 0,
+    Cued = 1,
+    OnAir = 2,
+    Done = 3,
+    Error = 4
+};
+
+struct PlaylistItem {
+    std::string id;
+    PlaylistItemType type = PlaylistItemType::Clip;
+    std::string title;
+    std::string file_path;
+    int64_t in_frame = 0;
+    int64_t out_frame = -1;       // -1 = full clip duration
+    int64_t duration_frames = 0;
+    bool loop = false;
+    PlaylistItemState state = PlaylistItemState::Ready;
+    std::string error_message;
+};
+
+enum class TransportState {
+    Stopped = 0,
+    Cued = 1,
+    Playing = 2,
+    Paused = 3
+};
+
+struct EngineTelemetry {
+    std::string node_id;
+    std::string role;
+    std::string video_standard;
+    TransportState transport_state = TransportState::Stopped;
+    bool live_override = false;
+    bool emergency_slate = false;
+    FrameSource active_source = FrameSource::Black;
+
+    std::string active_item_id;
+    std::string active_item_title;
+    std::string cued_item_id;
+    std::string cued_item_title;
+
+    int64_t clip_current_frame = 0;
+    int64_t clip_total_frames = 0;
+    int64_t clip_remaining_frames = 0;
+
+    Timecode program_tc;
+    Timecode sdi_in_tc;
+    uint64_t total_program_frames = 0;
+    uint64_t total_capture_frames = 0;
+    uint64_t underrun_frames = 0;
+    uint64_t gapless_switches = 0;
+
+    size_t playout_buffer_depth = 0;
+    size_t playout_buffer_capacity = 0;
+    size_t capture_buffer_depth = 0;
+    size_t frame_pool_in_use = 0;
+    size_t frame_pool_capacity = 0;
+
+    std::array<float, kMaxAudioChannels> program_vu_dbfs{};
+    std::array<float, kMaxAudioChannels> sdi_in_vu_dbfs{};
+    IngestStatus ingest;
+};
+
+// Dedicated background decoder slot feeding a wait-free SPSC ring buffer.
+class DecoderSlot {
+public:
+    DecoderSlot(std::shared_ptr<FramePool> pool, const VideoFormatSpec& format, size_t ring_capacity);
+    ~DecoderSlot();
+
+    bool Load(const PlaylistItem& item, std::string* error_out = nullptr);
+    void Unload();
+
+    bool TryPopFrame(MediaFramePtr& out);
+    bool IsLoaded() const { return loaded_.load(std::memory_order_acquire); }
+    bool IsEof() const { return eof_.load(std::memory_order_acquire) && ring_.Empty(); }
+    bool HasError() const { return has_error_.load(std::memory_order_acquire); }
+    size_t BufferDepth() const { return ring_.Size(); }
+    size_t BufferCapacity() const { return ring_.Capacity(); }
+
+    std::string ItemId() const;
+    int64_t TotalFrames() const { return total_frames_.load(std::memory_order_acquire); }
+    int64_t DecodedFrame() const { return decoded_frame_.load(std::memory_order_acquire); }
+    int64_t RemainingFrames(int64_t played_frame) const;
+
+private:
+    void DecodeLoop();
+
+    std::shared_ptr<FramePool> pool_;
+    VideoFormatSpec format_;
+    SpscRingBuffer<MediaFramePtr> ring_;
+
+    mutable std::mutex meta_mutex_;
+    PlaylistItem item_;
+    std::string last_error_;
+
+    std::atomic<bool> stop_flag_{false};
+    std::atomic<bool> loaded_{false};
+    std::atomic<bool> eof_{false};
+    std::atomic<bool> has_error_{false};
+    std::atomic<int64_t> total_frames_{0};
+    std::atomic<int64_t> decoded_frame_{0};
+
+    std::thread worker_;
+};
+
+// Master Playout + Live Switcher + Ingest Engine.
+class PlaylistEngine {
+public:
+    using PreviewCallback = std::function<void(const MediaFramePtr& program, const MediaFramePtr& sdi_in)>;
+
+    explicit PlaylistEngine(const EngineConfig& config);
+    ~PlaylistEngine();
+
+    bool Initialize();
+    void Shutdown();
+
+    void SetPreviewCallback(PreviewCallback cb);
+
+    // Real-time callbacks invoked by IVideoIOBackend (AJA / DeckLink / Virtual)
+    MediaFramePtr PullProgramFrame(int64_t output_seq);
+    void PushCapturedFrame(MediaFramePtr frame);
+
+    // Playlist Management
+    std::vector<PlaylistItem> GetPlaylist() const;
+    std::string AddClip(const std::string& file_path, int64_t in_frame = 0, int64_t out_frame = -1, bool loop = false, std::string* error_out = nullptr);
+    std::string AddLiveItem(const std::string& title, int64_t duration_frames = 0);
+    bool RemoveItem(const std::string& item_id);
+    bool MoveItem(const std::string& item_id, size_t to_index);
+    void ClearPlaylist();
+
+    // Transport Controls
+    bool CueItem(const std::string& item_id, std::string* error_out = nullptr);
+    bool Play(std::string* error_out = nullptr);
+    void Pause();
+    void Stop();
+    bool TakeNext(std::string* error_out = nullptr);
+    void SetLiveOverride(bool enabled);
+    void SetEmergencySlate(bool enabled);
+
+    // Ingest Controls (MXF OP1a XDCAM HD422 50Mbps)
+    bool StartIngest(const std::string& source, const std::string& prefix, int segment_minutes, std::string* error_out = nullptr);
+    void StopIngest();
+
+    // Telemetry & Persistence
+    EngineTelemetry GetTelemetry() const;
+    bool SaveState() const;
+    bool LoadState();
+
+    const EngineConfig& Config() const { return config_; }
+    std::shared_ptr<FramePool> Pool() const { return pool_; }
+
+private:
+    int FindItemIndexLocked(const std::string& item_id) const;
+    int FindNextRunnableIndexLocked(int after_index) const;
+    void TriggerPrerollNextLocked();
+    void PrerollWorkerLoop();
+    void AdvanceToNextOnAir();
+    MediaFramePtr MakeFailsafeFrame(int64_t output_seq, const std::string& reason);
+    std::string GenerateItemId();
+
+    EngineConfig config_;
+    std::shared_ptr<FramePool> pool_;
+
+    std::unique_ptr<DecoderSlot> slots_[2];
+    int active_slot_idx_ = 0;
+    int standby_slot_idx_ = 1;
+
+    SpscRingBuffer<MediaFramePtr> capture_ring_;
+    mutable std::mutex latest_capture_mutex_;
+    MediaFramePtr latest_capture_frame_;
+    Timecode latest_sdi_in_tc_;
+    std::array<float, kMaxAudioChannels> latest_sdi_in_vu_{};
+
+    MxfWriter mxf_writer_;
+    std::string ingest_source_ = "sdi_in";
+
+    mutable std::mutex state_mutex_;
+    std::vector<PlaylistItem> playlist_;
+    int active_index_ = -1;
+    int cued_index_ = -1;
+    TransportState transport_state_ = TransportState::Stopped;
+    bool live_override_ = false;
+    bool emergency_slate_ = false;
+    int64_t active_live_elapsed_frames_ = 0;
+    int64_t active_clip_played_frames_ = 0;
+    MediaFramePtr paused_hold_frame_;
+
+    // Background preroll thread (so real-time audio/video output thread NEVER touches disk!)
+    std::mutex preroll_mutex_;
+    std::condition_variable preroll_cv_;
+    bool preroll_stop_ = false;
+    bool preroll_pending_ = false;
+    PlaylistItem preroll_target_item_;
+    int preroll_target_slot_ = 1;
+    std::thread preroll_thread_;
+
+    // Telemetry counters
+    std::atomic<uint64_t> total_program_frames_{0};
+    std::atomic<uint64_t> total_capture_frames_{0};
+    std::atomic<uint64_t> underrun_frames_{0};
+    std::atomic<uint64_t> gapless_switches_{0};
+    std::atomic<uint64_t> id_counter_{1};
+
+    mutable std::mutex telemetry_mutex_;
+    Timecode last_program_tc_;
+    FrameSource last_active_source_ = FrameSource::Black;
+    std::array<float, kMaxAudioChannels> last_program_vu_{};
+
+    std::mutex preview_cb_mutex_;
+    PreviewCallback preview_cb_;
+};
+
+} // namespace broadcast

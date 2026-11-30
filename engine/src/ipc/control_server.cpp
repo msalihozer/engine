@@ -1,0 +1,516 @@
+#include "broadcast/ipc/control_server.hpp"
+#include "broadcast/core/logger.hpp"
+#include "broadcast/media/mxf_probe.hpp"
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
+
+#include <algorithm>
+#include <cstring>
+
+namespace broadcast {
+
+namespace {
+
+bool SendAll(SOCKET s, const char* data, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        int n = send(s, data + sent, static_cast<int>(len - sent), 0);
+        if (n <= 0) return false;
+        sent += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+bool RecvAll(SOCKET s, char* data, size_t len) {
+    size_t got = 0;
+    while (got < len) {
+        int n = recv(s, data + got, static_cast<int>(len - got), 0);
+        if (n <= 0) return false;
+        got += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+const char* TransportStateToString(TransportState st) {
+    switch (st) {
+        case TransportState::Stopped: return "STOPPED";
+        case TransportState::Cued:    return "CUED";
+        case TransportState::Playing: return "PLAYING";
+        case TransportState::Paused:  return "PAUSED";
+    }
+    return "STOPPED";
+}
+
+const char* FrameSourceToString(FrameSource src) {
+    switch (src) {
+        case FrameSource::Black:         return "BLACK";
+        case FrameSource::FileClip:      return "FILE_CLIP";
+        case FrameSource::LiveSdi:       return "LIVE_SDI";
+        case FrameSource::FailsafeBars:  return "FAILSAFE_BARS";
+        case FrameSource::FailsafeSlate: return "FAILSAFE_SLATE";
+    }
+    return "BLACK";
+}
+
+const char* ItemStateToString(PlaylistItemState st) {
+    switch (st) {
+        case PlaylistItemState::Ready: return "READY";
+        case PlaylistItemState::Cued:  return "CUED";
+        case PlaylistItemState::OnAir: return "ON_AIR";
+        case PlaylistItemState::Done:  return "DONE";
+        case PlaylistItemState::Error: return "ERROR";
+    }
+    return "READY";
+}
+
+} // namespace
+
+ControlServer::ControlServer(PlaylistEngine& engine, IVideoIOBackend& hardware, MediaLibrary* media_library, PreviewShmPublisher* preview)
+    : engine_(engine), hardware_(hardware), media_library_(media_library), preview_(preview) {}
+
+ControlServer::~ControlServer() {
+    Stop();
+}
+
+bool ControlServer::Start(const std::string& bind_address, int port) {
+    Stop();
+    bind_address_ = bind_address;
+    port_ = port;
+
+#ifdef _WIN32
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        BC_LOG_ERROR("ControlServer", "WSAStartup failed.");
+        return false;
+    }
+
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) {
+        BC_LOG_ERROR("ControlServer", "Failed to create listen socket.");
+        return false;
+    }
+
+    BOOL reuse = TRUE;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<u_short>(port_));
+    if (bind_address_.empty() || bind_address_ == "0.0.0.0") {
+        addr.sin_addr.s_addr = INADDR_ANY;
+    } else {
+        inet_pton(AF_INET, bind_address_.c_str(), &addr.sin_addr);
+    }
+
+    if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR) {
+        closesocket(s);
+        BC_LOG_ERROR("ControlServer", "Bind failed on " + bind_address_ + ":" + std::to_string(port_));
+        return false;
+    }
+
+    if (listen(s, SOMAXCONN) == SOCKET_ERROR) {
+        closesocket(s);
+        BC_LOG_ERROR("ControlServer", "Listen failed.");
+        return false;
+    }
+
+    listen_socket_ = static_cast<uintptr_t>(s);
+#endif
+
+    running_.store(true, std::memory_order_release);
+    accept_thread_ = std::thread(&ControlServer::AcceptLoop, this);
+    BC_LOG_INFO("ControlServer", "Listening on tcp://" + bind_address_ + ":" + std::to_string(port_));
+    return true;
+}
+
+void ControlServer::Stop() {
+    if (!running_.exchange(false, std::memory_order_acq_rel)) return;
+#ifdef _WIN32
+    if (listen_socket_ != ~static_cast<uintptr_t>(0)) {
+        closesocket(static_cast<SOCKET>(listen_socket_));
+        listen_socket_ = ~static_cast<uintptr_t>(0);
+    }
+#endif
+    if (accept_thread_.joinable()) {
+        accept_thread_.join();
+    }
+    BC_LOG_INFO("ControlServer", "Stopped.");
+}
+
+void ControlServer::AcceptLoop() {
+#ifdef _WIN32
+    while (running_.load(std::memory_order_acquire)) {
+        SOCKET ls = static_cast<SOCKET>(listen_socket_);
+        sockaddr_in cli_addr{};
+        int cli_len = sizeof(cli_addr);
+        SOCKET cs = accept(ls, reinterpret_cast<sockaddr*>(&cli_addr), &cli_len);
+        if (cs == INVALID_SOCKET) {
+            if (!running_.load(std::memory_order_acquire)) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            continue;
+        }
+        BOOL nodelay = TRUE;
+        setsockopt(cs, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&nodelay), sizeof(nodelay));
+        std::thread(&ControlServer::HandleClient, this, static_cast<uintptr_t>(cs)).detach();
+    }
+#endif
+}
+
+void ControlServer::HandleClient(uintptr_t client_socket) {
+#ifdef _WIN32
+    SOCKET cs = static_cast<SOCKET>(client_socket);
+    constexpr uint32_t kMaxMsg = 4u * 1024u * 1024u;
+
+    while (running_.load(std::memory_order_acquire)) {
+        uint8_t hdr[4];
+        if (!RecvAll(cs, reinterpret_cast<char*>(hdr), 4)) break;
+        uint32_t len = (static_cast<uint32_t>(hdr[0]) << 24) |
+                       (static_cast<uint32_t>(hdr[1]) << 16) |
+                       (static_cast<uint32_t>(hdr[2]) << 8) |
+                       static_cast<uint32_t>(hdr[3]);
+        if (len == 0 || len > kMaxMsg) break;
+
+        std::string payload(len, '\0');
+        if (!RecvAll(cs, payload.data(), len)) break;
+
+        JsonValue req;
+        JsonValue resp = JsonValue::MakeObject();
+        std::string parse_err;
+        if (!JsonValue::Parse(payload, req, &parse_err) || !req.IsObject()) {
+            resp["id"] = 0;
+            resp["ok"] = false;
+            resp["error"] = "Invalid JSON: " + parse_err;
+        } else {
+            int64_t id = req.Find("id") ? req.Find("id")->AsInt(0) : 0;
+            std::string method = req.Find("method") ? req.Find("method")->AsString("") : "";
+            JsonValue params = req.Find("params") ? *req.Find("params") : JsonValue::MakeObject();
+
+            bool ok = true;
+            std::string err;
+            JsonValue result = DispatchRequest(method, params, ok, err);
+            resp["id"] = id;
+            resp["ok"] = ok;
+            resp["result"] = std::move(result);
+            resp["error"] = err;
+        }
+
+        std::string out_str = resp.Dump(false);
+        uint32_t out_len = static_cast<uint32_t>(out_str.size());
+        uint8_t out_hdr[4] = {
+            static_cast<uint8_t>((out_len >> 24) & 0xFF),
+            static_cast<uint8_t>((out_len >> 16) & 0xFF),
+            static_cast<uint8_t>((out_len >> 8) & 0xFF),
+            static_cast<uint8_t>(out_len & 0xFF)
+        };
+        if (!SendAll(cs, reinterpret_cast<const char*>(out_hdr), 4) ||
+            !SendAll(cs, out_str.data(), out_str.size())) {
+            break;
+        }
+    }
+
+    closesocket(cs);
+#else
+    (void)client_socket;
+#endif
+}
+
+JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonValue& params, bool& ok, std::string& err) {
+    ok = true;
+    err.clear();
+
+    if (method == "system.ping") {
+        JsonValue res = JsonValue::MakeObject();
+        res["pong"] = true;
+        res["node_id"] = engine_.Config().node_id;
+        return res;
+    }
+
+    if (method == "system.get_status") {
+        EngineTelemetry t = engine_.GetTelemetry();
+        HardwareStatus h = hardware_.GetStatus();
+
+        JsonValue res = JsonValue::MakeObject();
+        res["node_id"] = t.node_id;
+        res["role"] = t.role;
+        res["video_standard"] = t.video_standard;
+        res["clips_directory"] = engine_.Config().clips_directory;
+        res["recordings_directory"] = engine_.Config().recordings_directory;
+        res["preview_shm"] = engine_.Config().preview_shared_memory;
+
+        res["transport_state"] = TransportStateToString(t.transport_state);
+        res["live_override"] = t.live_override;
+        res["emergency_slate"] = t.emergency_slate;
+        res["active_source"] = FrameSourceToString(t.active_source);
+        res["active_item_id"] = t.active_item_id;
+        res["active_item_title"] = t.active_item_title;
+        res["cued_item_id"] = t.cued_item_id;
+        res["cued_item_title"] = t.cued_item_title;
+
+        res["clip_current_frame"] = t.clip_current_frame;
+        res["clip_total_frames"] = t.clip_total_frames;
+        res["clip_remaining_frames"] = t.clip_remaining_frames;
+        res["clip_remaining_tc"] = Timecode::FromFrameCount(t.clip_remaining_frames, 25).ToString();
+        res["program_tc"] = t.program_tc.ToString();
+        res["sdi_in_tc"] = t.sdi_in_tc.ToString();
+
+        res["total_program_frames"] = t.total_program_frames;
+        res["total_capture_frames"] = t.total_capture_frames;
+        res["underrun_frames"] = t.underrun_frames;
+        res["gapless_switches"] = t.gapless_switches;
+        res["playout_buffer_depth"] = static_cast<int64_t>(t.playout_buffer_depth);
+        res["playout_buffer_capacity"] = static_cast<int64_t>(t.playout_buffer_capacity);
+        res["capture_buffer_depth"] = static_cast<int64_t>(t.capture_buffer_depth);
+        res["frame_pool_in_use"] = static_cast<int64_t>(t.frame_pool_in_use);
+        res["frame_pool_capacity"] = static_cast<int64_t>(t.frame_pool_capacity);
+
+        JsonValue pvu = JsonValue::MakeArray();
+        JsonValue ivu = JsonValue::MakeArray();
+        for (int i = 0; i < 8; ++i) {
+            pvu.PushBack(static_cast<double>(t.program_vu_dbfs[i]));
+            ivu.PushBack(static_cast<double>(t.sdi_in_vu_dbfs[i]));
+        }
+        res["program_vu_dbfs"] = std::move(pvu);
+        res["sdi_in_vu_dbfs"] = std::move(ivu);
+
+        JsonValue hw = JsonValue::MakeObject();
+        hw["backend_name"] = h.backend_name;
+        hw["device_name"] = h.device_name;
+        hw["running"] = h.running;
+        hw["genlock_locked"] = h.genlock_locked;
+        hw["sdi_input_locked"] = h.sdi_input_locked;
+        hw["sdi_input_format"] = h.sdi_input_format;
+        hw["bypass_relay_engaged"] = h.bypass_relay_engaged;
+        hw["output_frames"] = h.output_frames;
+        hw["output_dropped_frames"] = h.output_dropped_frames;
+        hw["input_frames"] = h.input_frames;
+        hw["input_dropped_frames"] = h.input_dropped_frames;
+        hw["avg_frame_jitter_ms"] = h.avg_frame_jitter_ms;
+        hw["max_frame_jitter_ms"] = h.max_frame_jitter_ms;
+        hw["temperature_c"] = h.temperature_c;
+        res["hardware"] = std::move(hw);
+
+        JsonValue ing = JsonValue::MakeObject();
+        ing["active"] = t.ingest.active;
+        ing["source_name"] = t.ingest.source_name;
+        ing["current_file"] = t.ingest.current_file;
+        ing["frames_written"] = t.ingest.frames_written;
+        ing["frames_dropped"] = t.ingest.frames_dropped;
+        ing["segments_completed"] = static_cast<int64_t>(t.ingest.segments_completed);
+        ing["queue_depth"] = static_cast<int64_t>(t.ingest.queue_depth);
+        ing["duration_tc"] = Timecode::FromFrameCount(static_cast<int64_t>(t.ingest.frames_written), 25).ToString();
+        res["ingest"] = std::move(ing);
+
+        return res;
+    }
+
+    if (method == "system.get_logs") {
+        size_t limit = params.Find("limit") ? static_cast<size_t>(params.Find("limit")->AsInt(100)) : 100;
+        auto entries = Logger::Instance().GetRecentEntries(limit);
+        JsonValue arr = JsonValue::MakeArray();
+        for (const auto& e : entries) {
+            JsonValue o = JsonValue::MakeObject();
+            o["timestamp"] = e.timestamp;
+            o["level"] = Logger::LevelToString(e.level);
+            o["component"] = e.component;
+            o["message"] = e.message;
+            arr.PushBack(std::move(o));
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["entries"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "clips.list") {
+        bool mxf_only = params.Find("mxf_only") ? params.Find("mxf_only")->AsBool(true) : true;
+        bool rescan = params.Find("rescan") ? params.Find("rescan")->AsBool(false) : false;
+        std::vector<ClipMetadata> clips;
+        bool indexing = false;
+        if (media_library_) {
+            if (rescan) media_library_->TriggerRescan();
+            clips = media_library_->GetClipsSnapshot(mxf_only);
+            indexing = media_library_->IsIndexing();
+        } else {
+            clips = MxfProbe::ScanDirectory(engine_.Config().clips_directory, mxf_only);
+        }
+        JsonValue arr = JsonValue::MakeArray();
+        for (const auto& c : clips) {
+            JsonValue o = JsonValue::MakeObject();
+            o["file_path"] = c.file_path;
+            o["file_name"] = c.file_name;
+            o["file_size_bytes"] = c.file_size_bytes;
+            o["container_format"] = c.container_format;
+            o["video_codec"] = c.video_codec;
+            o["width"] = c.width;
+            o["height"] = c.height;
+            o["fps_num"] = c.fps_num;
+            o["fps_den"] = c.fps_den;
+            o["interlaced"] = c.interlaced;
+            o["audio_streams"] = c.audio_streams;
+            o["total_audio_channels"] = c.total_audio_channels;
+            o["audio_sample_rate"] = c.audio_sample_rate;
+            o["duration_frames"] = c.duration_frames;
+            o["duration_tc"] = Timecode::FromFrameCount(c.duration_frames, 25).ToString();
+            o["start_tc"] = c.start_timecode.ToString();
+            o["broadcast_compliant"] = c.broadcast_compliant;
+            o["compliance_note"] = c.compliance_note;
+            o["valid"] = c.valid;
+            o["error"] = c.error;
+            arr.PushBack(std::move(o));
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["directory"] = engine_.Config().clips_directory;
+        res["indexing"] = indexing;
+        res["total_clips"] = static_cast<int64_t>(clips.size());
+        res["clips"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "playlist.get") {
+        auto items = engine_.GetPlaylist();
+        JsonValue arr = JsonValue::MakeArray();
+        for (const auto& it : items) {
+            JsonValue o = JsonValue::MakeObject();
+            o["id"] = it.id;
+            o["type"] = (it.type == PlaylistItemType::LiveSdi) ? "LIVE" : "CLIP";
+            o["title"] = it.title;
+            o["file_path"] = it.file_path;
+            o["in_frame"] = it.in_frame;
+            o["out_frame"] = it.out_frame;
+            o["duration_frames"] = it.duration_frames;
+            o["duration_tc"] = Timecode::FromFrameCount(it.duration_frames, 25).ToString();
+            o["loop"] = it.loop;
+            o["state"] = ItemStateToString(it.state);
+            o["error_message"] = it.error_message;
+            arr.PushBack(std::move(o));
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["items"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "playlist.add_clip") {
+        std::string path = params.Find("path") ? params.Find("path")->AsString("") : "";
+        int64_t in_f = params.Find("in_frame") ? params.Find("in_frame")->AsInt(0) : 0;
+        int64_t out_f = params.Find("out_frame") ? params.Find("out_frame")->AsInt(-1) : -1;
+        bool loop = params.Find("loop") ? params.Find("loop")->AsBool(false) : false;
+        std::string id = engine_.AddClip(path, in_f, out_f, loop, &err);
+        if (id.empty()) {
+            ok = false;
+            return JsonValue::MakeObject();
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["item_id"] = id;
+        return res;
+    }
+
+    if (method == "playlist.add_live") {
+        std::string title = params.Find("title") ? params.Find("title")->AsString("LIVE SDI IN") : "LIVE SDI IN";
+        int64_t dur = params.Find("duration_frames") ? params.Find("duration_frames")->AsInt(0) : 0;
+        std::string id = engine_.AddLiveItem(title, dur);
+        JsonValue res = JsonValue::MakeObject();
+        res["item_id"] = id;
+        return res;
+    }
+
+    if (method == "playlist.remove") {
+        std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
+        ok = engine_.RemoveItem(id);
+        if (!ok) err = "Could not remove item (not found or currently On-Air)";
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "playlist.move") {
+        std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
+        size_t to_idx = params.Find("to_index") ? static_cast<size_t>(params.Find("to_index")->AsInt(0)) : 0;
+        ok = engine_.MoveItem(id, to_idx);
+        if (!ok) err = "Could not move item";
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "playlist.clear") {
+        engine_.ClearPlaylist();
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.cue") {
+        std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
+        ok = engine_.CueItem(id, &err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.play") {
+        ok = engine_.Play(&err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.pause") {
+        engine_.Pause();
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.stop") {
+        engine_.Stop();
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.next") {
+        ok = engine_.TakeNext(&err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.take_live") {
+        bool en = params.Find("enabled") ? params.Find("enabled")->AsBool(true) : true;
+        engine_.SetLiveOverride(en);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.emergency_slate") {
+        bool en = params.Find("enabled") ? params.Find("enabled")->AsBool(true) : true;
+        engine_.SetEmergencySlate(en);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "ingest.start") {
+        std::string src = params.Find("source") ? params.Find("source")->AsString("sdi_in") : "sdi_in";
+        std::string prefix = params.Find("prefix") ? params.Find("prefix")->AsString("INGEST") : "INGEST";
+        int seg = params.Find("segment_minutes") ? static_cast<int>(params.Find("segment_minutes")->AsInt(60)) : 60;
+        ok = engine_.StartIngest(src, prefix, seg, &err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "ingest.stop") {
+        engine_.StopIngest();
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "hardware.set_bypass") {
+        bool en = params.Find("enabled") ? params.Find("enabled")->AsBool(true) : true;
+        ok = hardware_.SetBypassRelay(en);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "preview.get_frame") {
+        JsonValue res = JsonValue::MakeObject();
+        std::string pb64, sb64;
+        uint64_t seq = 0;
+        if (preview_) {
+            preview_->GetLatestJpegsBase64(pb64, sb64, seq);
+        }
+        res["seq"] = seq;
+        res["program_jpeg"] = std::move(pb64);
+        res["sdi_in_jpeg"] = std::move(sb64);
+        return res;
+    }
+
+    ok = false;
+    err = "Unknown method: " + method;
+    return JsonValue::MakeObject();
+}
+
+} // namespace broadcast

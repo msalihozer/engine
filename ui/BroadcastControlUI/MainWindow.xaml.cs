@@ -1,0 +1,481 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using BroadcastControlUI.Models;
+using BroadcastControlUI.Services;
+
+namespace BroadcastControlUI;
+
+public partial class MainWindow : Window
+{
+    private readonly EngineRpcClient _rpc = new();
+    private readonly PreviewShmReader _shm = new();
+    private readonly DispatcherTimer _telemetryTimer;
+    private readonly DispatcherTimer _previewTimer;
+
+    private readonly ObservableCollection<PlaylistItemDto> _playlist = new();
+    private readonly ObservableCollection<ClipMetadataDto> _filteredClips = new();
+    private List<ClipMetadataDto> _allClips = new();
+
+    private readonly ProgressBar[] _pgmVuBars = new ProgressBar[8];
+    private readonly ProgressBar[] _sdiVuBars = new ProgressBar[8];
+
+    private bool _liveOverrideActive;
+    private bool _emergencySlateActive;
+    private bool _bypassRelayActive;
+    private bool _pollingBusy;
+    private bool _remotePreviewBusy;
+    private bool _clipsIndexing;
+    private int _tickCounter;
+    private long _lastRemotePreviewSeq;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        PlaylistGrid.ItemsSource = _playlist;
+        ClipsGrid.ItemsSource = _filteredClips;
+
+        BuildVuMeters(ProgramVuGrid, _pgmVuBars);
+        BuildVuMeters(SdiInVuGrid, _sdiVuBars);
+
+        _telemetryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _telemetryTimer.Tick += TelemetryTimer_Tick;
+
+        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) }; // 25 fps
+        _previewTimer.Tick += PreviewTimer_Tick;
+
+        Loaded += async (_, _) =>
+        {
+            _telemetryTimer.Start();
+            _previewTimer.Start();
+            await TryConnectAsync();
+        };
+
+        Closed += (_, _) =>
+        {
+            _telemetryTimer.Stop();
+            _previewTimer.Stop();
+            _shm.Dispose();
+            _rpc.Dispose();
+        };
+    }
+
+    private static void BuildVuMeters(System.Windows.Controls.Primitives.UniformGrid grid, ProgressBar[] target)
+    {
+        grid.Children.Clear();
+        for (int i = 0; i < target.Length; i++)
+        {
+            var pb = new ProgressBar
+            {
+                Orientation = Orientation.Vertical,
+                Minimum = -60,
+                Maximum = 0,
+                Value = -60,
+                Margin = new Thickness(1, 0, 1, 0),
+                Background = new SolidColorBrush(Color.FromRgb(22, 27, 36)),
+                BorderThickness = new Thickness(0),
+                Foreground = new SolidColorBrush(Color.FromRgb(67, 160, 71))
+            };
+            target[i] = pb;
+            grid.Children.Add(pb);
+        }
+    }
+
+    private static void UpdateVuBars(ProgressBar[] bars, double[] values)
+    {
+        if (values == null) return;
+        for (int i = 0; i < bars.Length && i < values.Length; i++)
+        {
+            double db = Math.Clamp(values[i], -60.0, 0.0);
+            bars[i].Value = db;
+            if (db > -6.0)
+                bars[i].Foreground = Brushes.Red;
+            else if (db > -18.0)
+                bars[i].Foreground = Brushes.Gold;
+            else
+                bars[i].Foreground = new SolidColorBrush(Color.FromRgb(67, 160, 71));
+        }
+    }
+
+    private async Task TryConnectAsync()
+    {
+        string host = HostBox.Text.Trim();
+        if (!int.TryParse(PortBox.Text.Trim(), out int port)) port = 9550;
+
+        bool ok = await _rpc.ConnectAsync(host, port);
+        UpdateConnectionIndicator(ok);
+        if (ok)
+        {
+            await RefreshClipsAsync();
+            await RefreshPlaylistAsync();
+        }
+    }
+
+    private void UpdateConnectionIndicator(bool connected)
+    {
+        ConnectionDot.Background = connected
+            ? new SolidColorBrush(Color.FromRgb(67, 160, 71))
+            : new SolidColorBrush(Color.FromRgb(229, 57, 53));
+        ConnectBtn.Content = connected ? "Bağlı" : "Bağlan";
+    }
+
+    private async void PreviewTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_shm.IsOpen)
+        {
+            _shm.PollUpdate();
+            return;
+        }
+
+        // Remote LAN MJPEG preview fallback (when connected to Dell EMC over network)
+        if (!_rpc.IsConnected || _remotePreviewBusy) return;
+        _remotePreviewBusy = true;
+        try
+        {
+            var resp = await _rpc.CallAsync("preview.get_frame");
+            if (!resp.Ok) return;
+            long seq = resp.Result.TryGetProperty("seq", out var sEl) ? sEl.GetInt64() : 0;
+            if (seq == 0 || seq == _lastRemotePreviewSeq) return;
+            _lastRemotePreviewSeq = seq;
+
+            if (resp.Result.TryGetProperty("program_jpeg", out var pEl))
+            {
+                string? b64 = pEl.GetString();
+                if (!string.IsNullOrEmpty(b64))
+                    ProgramPreviewImage.Source = DecodeBase64Jpeg(b64);
+            }
+            if (resp.Result.TryGetProperty("sdi_in_jpeg", out var iEl))
+            {
+                string? b64 = iEl.GetString();
+                if (!string.IsNullOrEmpty(b64))
+                    SdiInPreviewImage.Source = DecodeBase64Jpeg(b64);
+            }
+        }
+        catch { }
+        finally
+        {
+            _remotePreviewBusy = false;
+        }
+    }
+
+    private static BitmapImage DecodeBase64Jpeg(string b64)
+    {
+        byte[] bytes = Convert.FromBase64String(b64);
+        using var ms = new MemoryStream(bytes);
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;
+        bmp.StreamSource = ms;
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
+    }
+
+    private async void TelemetryTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_pollingBusy) return;
+        _pollingBusy = true;
+        try
+        {
+            if (!_rpc.IsConnected)
+            {
+                UpdateConnectionIndicator(false);
+                return;
+            }
+
+            var resp = await _rpc.CallAsync("system.get_status");
+            if (!resp.Ok)
+            {
+                UpdateConnectionIndicator(false);
+                return;
+            }
+
+            UpdateConnectionIndicator(true);
+            var st = JsonSerializer.Deserialize<EngineStatusDto>(resp.Result.GetRawText());
+            if (st != null)
+            {
+                ApplyStatus(st);
+            }
+
+            _tickCounter++;
+            if (_tickCounter % 3 == 0)
+            {
+                await RefreshPlaylistAsync();
+            }
+            if (_tickCounter % 5 == 0)
+            {
+                await RefreshLogsAsync();
+            }
+            if (_clipsIndexing && _tickCounter % 10 == 0)
+            {
+                await RefreshClipsAsync(false);
+            }
+        }
+        finally
+        {
+            _pollingBusy = false;
+        }
+    }
+
+    private void ApplyStatus(EngineStatusDto st)
+    {
+        // Attach zero-copy Shared Memory preview if connecting locally
+        if (!string.IsNullOrEmpty(st.PreviewShm) && !_shm.IsOpen && (HostBox.Text.Trim() == "127.0.0.1" || HostBox.Text.Trim().Equals("localhost", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (_shm.TryOpen(st.PreviewShm))
+            {
+                ProgramPreviewImage.Source = _shm.ProgramBitmap;
+                SdiInPreviewImage.Source = _shm.SdiInBitmap;
+            }
+        }
+
+        BadgeRole.Text = $"{st.Role.ToUpperInvariant()} ({st.NodeId}) | {st.VideoStandard}";
+        BadgeHardware.Text = $"HW: {st.Hardware.DeviceName}";
+        if (string.IsNullOrEmpty(ClipsDirLabel.Text) || ClipsDirLabel.Text == "D:\\Clips")
+            ClipsDirLabel.Text = st.ClipsDirectory;
+
+        BadgeGenlock.Text = st.Hardware.GenlockLocked ? "GENLOCK: LOCK" : "GENLOCK: UNLOCK";
+        BadgeGenlockBorder.Background = st.Hardware.GenlockLocked
+            ? new SolidColorBrush(Color.FromRgb(27, 58, 36))
+            : new SolidColorBrush(Color.FromRgb(64, 24, 24));
+        BadgeGenlock.Foreground = st.Hardware.GenlockLocked ? Brushes.LightGreen : Brushes.LightCoral;
+
+        BadgeSdiIn.Text = st.Hardware.SdiInputLocked ? $"SDI IN: {st.Hardware.SdiInputFormat}" : "SDI IN: NO SIGNAL";
+        BadgeSdiInBorder.Background = st.Hardware.SdiInputLocked
+            ? new SolidColorBrush(Color.FromRgb(27, 58, 36))
+            : new SolidColorBrush(Color.FromRgb(64, 24, 24));
+        BadgeSdiIn.Foreground = st.Hardware.SdiInputLocked ? Brushes.LightGreen : Brushes.LightCoral;
+
+        BadgeBuffer.Text = $"BUF: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | DROP: {st.Hardware.OutputDroppedFrames} | JIT: {st.Hardware.AvgFrameJitterMs:F2}ms";
+
+        // Tally state
+        _liveOverrideActive = st.LiveOverride;
+        _emergencySlateActive = st.EmergencySlate;
+        _bypassRelayActive = st.Hardware.BypassRelayEngaged;
+
+        if (st.EmergencySlate)
+        {
+            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(183, 28, 28));
+            ProgramTallyText.Text = "EMERGENCY SLATE";
+        }
+        else if (st.LiveOverride || st.ActiveSource == "LIVE_SDI")
+        {
+            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(245, 124, 0));
+            ProgramTallyText.Text = "ON AIR — LIVE SDI";
+        }
+        else if (st.TransportState == "PLAYING")
+        {
+            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(229, 57, 53));
+            ProgramTallyText.Text = "ON AIR — PLAYOUT";
+        }
+        else if (st.TransportState == "PAUSED")
+        {
+            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(251, 192, 45));
+            ProgramTallyText.Text = "HOLD / PAUSED";
+        }
+        else
+        {
+            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(69, 90, 100));
+            ProgramTallyText.Text = "STANDBY";
+        }
+
+        ActiveClipTitle.Text = string.IsNullOrEmpty(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
+        CuedClipTitle.Text = string.IsNullOrEmpty(st.CuedItemTitle) ? "NEXT: --" : $"NEXT: {st.CuedItemTitle}";
+
+        ProgramTcText.Text = st.ProgramTc;
+        RemainingTcText.Text = st.ClipRemainingTc;
+        SdiInTcText.Text = st.SdiInTc;
+        SdiInFormatText.Text = string.IsNullOrEmpty(st.Hardware.SdiInputFormat) ? st.VideoStandard : st.Hardware.SdiInputFormat;
+
+        UpdateVuBars(_pgmVuBars, st.ProgramVuDbfs);
+        UpdateVuBars(_sdiVuBars, st.SdiInVuDbfs);
+
+        // Button highlights
+        LiveOverrideBtn.Background = _liveOverrideActive
+            ? new SolidColorBrush(Color.FromRgb(230, 81, 0))
+            : new SolidColorBrush(Color.FromRgb(93, 64, 55));
+        EmergencySlateBtn.Background = _emergencySlateActive
+            ? new SolidColorBrush(Color.FromRgb(211, 47, 47))
+            : new SolidColorBrush(Color.FromRgb(74, 28, 28));
+        BypassRelayBtn.Background = _bypassRelayActive
+            ? new SolidColorBrush(Color.FromRgb(251, 140, 0))
+            : new SolidColorBrush(Color.FromRgb(38, 50, 56));
+
+        // Ingest status
+        if (st.Ingest.Active)
+        {
+            string fname = string.IsNullOrEmpty(st.Ingest.CurrentFile) ? "" : Path.GetFileName(st.Ingest.CurrentFile);
+            IngestStatusText.Text = $"● REC {st.Ingest.DurationTc} ({fname})";
+            IngestStatusText.Foreground = Brushes.Red;
+        }
+        else
+        {
+            IngestStatusText.Text = "HAZIR (MXF OP1a)";
+            IngestStatusText.Foreground = new SolidColorBrush(Color.FromRgb(142, 155, 178));
+        }
+    }
+
+    private async Task RefreshPlaylistAsync()
+    {
+        var resp = await _rpc.CallAsync("playlist.get");
+        if (!resp.Ok || !resp.Result.TryGetProperty("items", out var itemsEl)) return;
+        var items = JsonSerializer.Deserialize<List<PlaylistItemDto>>(itemsEl.GetRawText()) ?? new();
+
+        string? selectedId = (PlaylistGrid.SelectedItem as PlaylistItemDto)?.Id;
+        _playlist.Clear();
+        foreach (var it in items) _playlist.Add(it);
+
+        if (selectedId != null)
+        {
+            var match = _playlist.FirstOrDefault(x => x.Id == selectedId);
+            if (match != null) PlaylistGrid.SelectedItem = match;
+        }
+    }
+
+    private async Task RefreshClipsAsync(bool rescan = false)
+    {
+        var resp = await _rpc.CallAsync("clips.list", new { mxf_only = true, rescan });
+        if (!resp.Ok || !resp.Result.TryGetProperty("clips", out var clipsEl)) return;
+        _clipsIndexing = resp.Result.TryGetProperty("indexing", out var idxEl) && idxEl.GetBoolean();
+        _allClips = JsonSerializer.Deserialize<List<ClipMetadataDto>>(clipsEl.GetRawText()) ?? new();
+        ApplyClipFilter();
+        string dir = resp.Result.TryGetProperty("directory", out var dirEl) ? (dirEl.GetString() ?? "D:\\Clips") : "D:\\Clips";
+        ClipsDirLabel.Text = _clipsIndexing
+            ? $"{dir} ({_allClips.Count} klip — metadata taranıyor...)"
+            : $"{dir} ({_allClips.Count} klip)";
+    }
+
+    private void ApplyClipFilter()
+    {
+        string q = ClipFilterBox.Text.Trim();
+        _filteredClips.Clear();
+        foreach (var c in _allClips)
+        {
+            if (string.IsNullOrEmpty(q) || c.FileName.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                _filteredClips.Add(c);
+            }
+        }
+    }
+
+    private async Task RefreshLogsAsync()
+    {
+        var resp = await _rpc.CallAsync("system.get_logs", new { limit = 80 });
+        if (!resp.Ok || !resp.Result.TryGetProperty("entries", out var entriesEl)) return;
+        var entries = JsonSerializer.Deserialize<List<LogEntryDto>>(entriesEl.GetRawText()) ?? new();
+        LogsListBox.Items.Clear();
+        foreach (var e in entries)
+        {
+            LogsListBox.Items.Add($"{e.Timestamp} [{e.Level}] [{e.Component}] {e.Message}");
+        }
+        if (LogsListBox.Items.Count > 0)
+        {
+            LogsListBox.ScrollIntoView(LogsListBox.Items[^1]);
+        }
+    }
+
+    // =========================================================================
+    // UI EVENT HANDLERS
+    // =========================================================================
+
+    private async void ConnectBtn_Click(object sender, RoutedEventArgs e) => await TryConnectAsync();
+
+    private async void PlayBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var r = await _rpc.CallAsync("transport.play");
+        if (!r.Ok) MessageBox.Show(r.Error, "Play Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private async void TakeNextBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var r = await _rpc.CallAsync("transport.next");
+        if (!r.Ok) MessageBox.Show(r.Error, "Take Next", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async void PauseBtn_Click(object sender, RoutedEventArgs e) => await _rpc.CallAsync("transport.pause");
+    private async void StopBtn_Click(object sender, RoutedEventArgs e) => await _rpc.CallAsync("transport.stop");
+
+    private async void LiveOverrideBtn_Click(object sender, RoutedEventArgs e) =>
+        await _rpc.CallAsync("transport.take_live", new { enabled = !_liveOverrideActive });
+
+    private async void EmergencySlateBtn_Click(object sender, RoutedEventArgs e) =>
+        await _rpc.CallAsync("transport.emergency_slate", new { enabled = !_emergencySlateActive });
+
+    private async void BypassRelayBtn_Click(object sender, RoutedEventArgs e) =>
+        await _rpc.CallAsync("hardware.set_bypass", new { enabled = !_bypassRelayActive });
+
+    private async void RecStartBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string source = (IngestSourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "sdi_in";
+        string prefix = string.IsNullOrWhiteSpace(IngestPrefixBox.Text) ? "INGEST" : IngestPrefixBox.Text.Trim();
+        var r = await _rpc.CallAsync("ingest.start", new { source, prefix, segment_minutes = 60 });
+        if (!r.Ok) MessageBox.Show(r.Error, "MXF Kayıt Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private async void RecStopBtn_Click(object sender, RoutedEventArgs e) =>
+        await _rpc.CallAsync("ingest.stop");
+
+    private async void RefreshClipsBtn_Click(object sender, RoutedEventArgs e) => await RefreshClipsAsync(true);
+    private void ClipFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyClipFilter();
+
+    private async void AddSelectedClipBtn_Click(object sender, RoutedEventArgs e) => await AddSelectedClipAsync();
+    private async void ClipsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedClipAsync();
+
+    private async Task AddSelectedClipAsync()
+    {
+        if (ClipsGrid.SelectedItem is not ClipMetadataDto clip) return;
+        var r = await _rpc.CallAsync("playlist.add_clip", new { path = clip.FilePath, in_frame = 0, out_frame = -1, loop = false });
+        if (!r.Ok) MessageBox.Show(r.Error, "Klip Ekleme Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshPlaylistAsync();
+    }
+
+    private async void AddLiveItemBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await _rpc.CallAsync("playlist.add_live", new { title = "LIVE SDI IN", duration_frames = 0 });
+        await RefreshPlaylistAsync();
+    }
+
+    private async void CueSelectedBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
+        var r = await _rpc.CallAsync("transport.cue", new { item_id = item.Id });
+        if (!r.Ok) MessageBox.Show(r.Error, "Cue Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshPlaylistAsync();
+    }
+
+    private async void MoveUpBtn_Click(object sender, RoutedEventArgs e)
+    {
+        int idx = PlaylistGrid.SelectedIndex;
+        if (idx <= 0 || PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
+        await _rpc.CallAsync("playlist.move", new { item_id = item.Id, to_index = idx - 1 });
+        await RefreshPlaylistAsync();
+    }
+
+    private async void MoveDownBtn_Click(object sender, RoutedEventArgs e)
+    {
+        int idx = PlaylistGrid.SelectedIndex;
+        if (idx < 0 || idx >= _playlist.Count - 1 || PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
+        await _rpc.CallAsync("playlist.move", new { item_id = item.Id, to_index = idx + 1 });
+        await RefreshPlaylistAsync();
+    }
+
+    private async void RemoveItemBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
+        await _rpc.CallAsync("playlist.remove", new { item_id = item.Id });
+        await RefreshPlaylistAsync();
+    }
+
+    private async void ClearPlaylistBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await _rpc.CallAsync("playlist.clear");
+        await RefreshPlaylistAsync();
+    }
+}
