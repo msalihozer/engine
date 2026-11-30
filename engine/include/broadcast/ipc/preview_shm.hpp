@@ -59,8 +59,8 @@ private:
     int src_h_ = 1080;
     int dst_w_ = 640;
     int dst_h_ = 360;
-    int net_w_ = 480;
-    int net_h_ = 270;
+    int net_w_ = 960;
+    int net_h_ = 540;
 
     void* map_handle_ = nullptr;
     uint8_t* map_view_ = nullptr;

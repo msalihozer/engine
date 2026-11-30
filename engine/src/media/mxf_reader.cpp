@@ -25,6 +25,11 @@ MxfReader::~MxfReader() {
 }
 
 void MxfReader::Close() {
+    for (auto* pkt : pending_video_packets_) {
+        if (pkt) av_packet_free(&pkt);
+    }
+    pending_video_packets_.clear();
+
     for (auto& t : audio_tracks_) {
         if (t.swr_ctx) swr_free(&t.swr_ctx);
         if (t.codec_ctx) avcodec_free_context(&t.codec_ctx);
@@ -116,6 +121,12 @@ bool MxfReader::Open(const std::string& path, const VideoFormatSpec& target_form
             }
 
             track.out_channels = std::max(1, track.codec_ctx->ch_layout.nb_channels);
+            AVChannelLayout in_layout{};
+            if (track.codec_ctx->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC) {
+                av_channel_layout_default(&in_layout, track.out_channels);
+            } else {
+                av_channel_layout_copy(&in_layout, &track.codec_ctx->ch_layout);
+            }
             AVChannelLayout out_layout{};
             av_channel_layout_default(&out_layout, track.out_channels);
 
@@ -125,13 +136,15 @@ bool MxfReader::Open(const std::string& path, const VideoFormatSpec& target_form
                 &out_layout,
                 AV_SAMPLE_FMT_S32,
                 target_format_.audio_sample_rate,
-                &track.codec_ctx->ch_layout,
+                &in_layout,
                 track.codec_ctx->sample_fmt,
                 track.codec_ctx->sample_rate,
                 0,
                 nullptr);
+            av_channel_layout_uninit(&in_layout);
             av_channel_layout_uninit(&out_layout);
             if (sret < 0 || !swr || swr_init(swr) < 0) {
+                BC_LOG_WARN("MxfReader", "Audio resampler init failed for stream " + std::to_string(i));
                 if (swr) swr_free(&swr);
                 avcodec_free_context(&track.codec_ctx);
                 continue;
@@ -159,6 +172,12 @@ bool MxfReader::Open(const std::string& path, const VideoFormatSpec& target_form
     current_frame_ = 0;
     flushing_ = false;
     eof_reached_ = false;
+
+    int total_ach = 0;
+    for (const auto& t : audio_tracks_) total_ach += t.out_channels;
+    BC_LOG_INFO("MxfReader", "Opened: " + path + " (frames=" + std::to_string(total_frames_) +
+                             ", audio_streams=" + std::to_string(audio_tracks_.size()) +
+                             ", audio_ch=" + std::to_string(total_ach) + ")");
     return true;
 }
 
@@ -178,6 +197,11 @@ bool MxfReader::SeekToFrame(int64_t frame_index) {
     }
 
     avcodec_flush_buffers(video_ctx_);
+    for (auto* pkt : pending_video_packets_) {
+        if (pkt) av_packet_free(&pkt);
+    }
+    pending_video_packets_.clear();
+
     for (auto& t : audio_tracks_) {
         avcodec_flush_buffers(t.codec_ctx);
         t.fifo.clear();
@@ -277,6 +301,15 @@ bool MxfReader::DecodeUntilOneVideoFrame(bool* eof_out) {
             return false;
         }
 
+        // First drain any video packets queued while reading ahead for audio
+        if (!pending_video_packets_.empty()) {
+            AVPacket* vp = pending_video_packets_.front();
+            pending_video_packets_.pop_front();
+            avcodec_send_packet(video_ctx_, vp);
+            av_packet_free(&vp);
+            continue;
+        }
+
         int read_ret = av_read_frame(fmt_ctx_, packet_);
         if (read_ret < 0) {
             flushing_ = true;
@@ -299,12 +332,36 @@ bool MxfReader::DecodeUntilOneVideoFrame(bool* eof_out) {
 }
 
 void MxfReader::ConvertVideoToTarget(AVFrame* src_frame, MediaFrame& out_frame) {
+    // Fast, 100% bit-exact lossless pack for native 1920x1080 YUV422P (XDCAM HD422) -> UYVY422!
+    if (src_frame->format == AV_PIX_FMT_YUV422P &&
+        src_frame->width == target_format_.width &&
+        src_frame->height == target_format_.height &&
+        target_format_.pixel_format == PixelFormat::UYVY_8BIT) {
+        const int w = target_format_.width;
+        const int h = target_format_.height;
+        const size_t dst_stride = target_format_.video_line_stride();
+        for (int y = 0; y < h; ++y) {
+            const uint8_t* py = src_frame->data[0] + static_cast<size_t>(y) * static_cast<size_t>(src_frame->linesize[0]);
+            const uint8_t* pu = src_frame->data[1] + static_cast<size_t>(y) * static_cast<size_t>(src_frame->linesize[1]);
+            const uint8_t* pv = src_frame->data[2] + static_cast<size_t>(y) * static_cast<size_t>(src_frame->linesize[2]);
+            uint8_t* dst = out_frame.video_data.data() + static_cast<size_t>(y) * dst_stride;
+            for (int x = 0; x < w; x += 2) {
+                const int cx = x >> 1;
+                dst[x * 2 + 0] = pu[cx];
+                dst[x * 2 + 1] = py[x];
+                dst[x * 2 + 2] = pv[cx];
+                dst[x * 2 + 3] = py[x + 1];
+            }
+        }
+        return;
+    }
+
     const AVPixelFormat dst_pix = AV_PIX_FMT_UYVY422;
     if (!sws_ctx_) {
         sws_ctx_ = sws_getContext(
             src_frame->width, src_frame->height, static_cast<AVPixelFormat>(src_frame->format),
             target_format_.width, target_format_.height, dst_pix,
-            SWS_BILINEAR, nullptr, nullptr, nullptr);
+            SWS_LANCZOS | SWS_ACCURATE_RND | SWS_FULL_CHR_H_INT, nullptr, nullptr, nullptr);
         if (sws_ctx_) {
             const int* coeff = sws_getCoefficients(SWS_CS_ITU709);
             sws_setColorspaceDetails(sws_ctx_, coeff, 0, coeff, 0, 0, 1 << 16, 1 << 16);
@@ -363,7 +420,8 @@ bool MxfReader::ReadNextFrame(MediaFrame& out_frame, bool* eof_out) {
     ConvertVideoToTarget(video_frame_, out_frame);
     av_frame_unref(video_frame_);
 
-    // Ensure audio FIFOs have enough buffered samples for this video frame
+    // Ensure audio FIFOs have enough buffered samples for this video frame without dropping video packets
+    int max_readahead_video = 8;
     while (!flushing_ && !audio_tracks_.empty()) {
         bool need_more = false;
         for (const auto& t : audio_tracks_) {
@@ -372,7 +430,7 @@ bool MxfReader::ReadNextFrame(MediaFrame& out_frame, bool* eof_out) {
                 break;
             }
         }
-        if (!need_more) break;
+        if (!need_more || max_readahead_video <= 0) break;
 
         int read_ret = av_read_frame(fmt_ctx_, packet_);
         if (read_ret < 0) {
@@ -381,9 +439,10 @@ bool MxfReader::ReadNextFrame(MediaFrame& out_frame, bool* eof_out) {
             break;
         }
         if (packet_->stream_index == video_stream_idx_) {
-            avcodec_send_packet(video_ctx_, packet_);
-            av_packet_unref(packet_);
-            break; // Avoid over-buffering video packets
+            AVPacket* cloned = av_packet_alloc();
+            av_packet_move_ref(cloned, packet_);
+            pending_video_packets_.push_back(cloned);
+            max_readahead_video--;
         } else {
             for (auto& track : audio_tracks_) {
                 if (packet_->stream_index == track.stream_index) {

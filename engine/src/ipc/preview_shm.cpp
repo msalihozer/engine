@@ -102,7 +102,7 @@ bool PreviewShmPublisher::Start(const std::string& shm_name, int src_width, int 
         dst_w_, dst_h_, AV_PIX_FMT_BGRA,
         SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
 
-    // Setup lightweight MJPEG encoder for remote LAN MCR live preview (480x270)
+    // Setup crisp HD MJPEG encoder for remote LAN MCR live preview (960x540, high quality)
     const AVCodec* mjpeg = avcodec_find_encoder(AV_CODEC_ID_MJPEG);
     if (mjpeg) {
         jpeg_ctx_ = avcodec_alloc_context3(mjpeg);
@@ -111,7 +111,7 @@ bool PreviewShmPublisher::Start(const std::string& shm_name, int src_width, int 
         jpeg_ctx_->pix_fmt = AV_PIX_FMT_YUVJ420P;
         jpeg_ctx_->time_base = AVRational{1, 25};
         jpeg_ctx_->flags |= AV_CODEC_FLAG_QSCALE;
-        jpeg_ctx_->global_quality = FF_QP2LAMBDA * 7; // Crisp & small (~12-18 KB)
+        jpeg_ctx_->global_quality = FF_QP2LAMBDA * 2; // Sharp broadcast preview
         if (avcodec_open2(jpeg_ctx_, mjpeg, nullptr) == 0) {
             jpeg_frame_ = av_frame_alloc();
             jpeg_frame_->format = AV_PIX_FMT_YUVJ420P;
@@ -122,7 +122,11 @@ bool PreviewShmPublisher::Start(const std::string& shm_name, int src_width, int 
             jpeg_sws_ctx_ = sws_getContext(
                 src_w_, src_h_, AV_PIX_FMT_UYVY422,
                 net_w_, net_h_, AV_PIX_FMT_YUVJ420P,
-                SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
+                SWS_BICUBIC | SWS_ACCURATE_RND, nullptr, nullptr, nullptr);
+            if (jpeg_sws_ctx_) {
+                const int* coeff = sws_getCoefficients(SWS_CS_ITU709);
+                sws_setColorspaceDetails(jpeg_sws_ctx_, coeff, 0, coeff, 1, 0, 1 << 16, 1 << 16);
+            }
         } else {
             avcodec_free_context(&jpeg_ctx_);
         }

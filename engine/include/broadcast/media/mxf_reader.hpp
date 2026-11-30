@@ -66,6 +66,7 @@ private:
 
     int video_stream_idx_ = -1;
     std::vector<AudioTrack> audio_tracks_;
+    std::deque<AVPacket*> pending_video_packets_;
     int64_t total_frames_ = 0;
     int64_t current_frame_ = 0;
     Timecode start_tc_;

@@ -145,13 +145,16 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     impl_->card.SetRP188SourceFilter(impl_->playout_channel, 0);
     impl_->card.DisableRP188Bypass(impl_->playout_channel);
 
-    // Configure Playout Embedded Audio (48kHz 8/16ch)
+    // Configure Playout Embedded Audio (48kHz 8/16ch, 24/32-bit PCM)
     impl_->card.SetNumberAudioChannels(static_cast<ULWord>(config_.format.audio_channels), impl_->playout_audio_sys);
     impl_->card.SetAudioRate(NTV2_AUDIO_48K, impl_->playout_audio_sys);
     impl_->card.SetAudioBufferSize(NTV2_AUDIO_BUFFER_BIG, impl_->playout_audio_sys);
+    impl_->card.SetAudio20BitMode(impl_->playout_audio_sys, false);
+    impl_->card.SetAudioOutputEraseMode(impl_->playout_audio_sys, false);
     impl_->card.SetAudioLoopBack(NTV2_AUDIO_LOOPBACK_OFF, impl_->playout_audio_sys);
     impl_->card.SetSDIOutputAudioSystem(impl_->playout_channel, impl_->playout_audio_sys);
     impl_->card.SetSDIOutputDS2AudioSystem(impl_->playout_channel, impl_->playout_audio_sys);
+    impl_->card.SetSDIOutputAudioEnabled(impl_->playout_channel, true);
 
     // Route FrameStore -> SDI Output 1 (crosspoint)
     const bool routed_out = impl_->card.Connect(
@@ -174,6 +177,7 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
         impl_->card.DisableRP188Bypass(impl_->playout_mirror_channel);
         impl_->card.SetSDIOutputAudioSystem(impl_->playout_mirror_channel, impl_->playout_audio_sys);
         impl_->card.SetSDIOutputDS2AudioSystem(impl_->playout_mirror_channel, impl_->playout_audio_sys);
+        impl_->card.SetSDIOutputAudioEnabled(impl_->playout_mirror_channel, true);
         impl_->card.Connect(
             GetSDIOutputInputXpt(impl_->playout_mirror_channel, false),
             GetFrameStoreOutputXptFromChannel(impl_->playout_channel, false, false));
