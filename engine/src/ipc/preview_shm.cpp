@@ -143,6 +143,7 @@ bool PreviewShmPublisher::Start(const std::string& shm_name, int src_width, int 
 void PreviewShmPublisher::Stop() {
     if (running_.exchange(false, std::memory_order_acq_rel)) {
         pending_cv_.notify_all();
+        audio_cv_.notify_all();
         if (worker_.joinable()) worker_.join();
     }
 
@@ -166,6 +167,40 @@ void PreviewShmPublisher::Stop() {
 
 void PreviewShmPublisher::SubmitFrames(const MediaFramePtr& program, const MediaFramePtr& sdi_in) {
     if (!running_.load(std::memory_order_acquire)) return;
+
+    // Push exact 48kHz 16-bit Stereo (Ch1/Ch2) PCM directly for gapless headphone monitoring (~5us)
+    auto extract_stereo_s16 = [](const MediaFrame& f, std::vector<int16_t>& dst) {
+        const int samples = f.audio_samples;
+        const int ch = f.format.audio_channels;
+        if (samples <= 0 || ch <= 0 || f.audio_data.empty()) return;
+        dst.resize(static_cast<size_t>(samples) * 2);
+        const int32_t* src = f.audio_data.data();
+        for (int s = 0; s < samples; ++s) {
+            const int32_t* row = src + static_cast<size_t>(s) * static_cast<size_t>(ch);
+            dst[static_cast<size_t>(s) * 2 + 0] = static_cast<int16_t>(row[0] >> 16);
+            dst[static_cast<size_t>(s) * 2 + 1] = static_cast<int16_t>((ch >= 2 ? row[1] : row[0]) >> 16);
+        }
+    };
+
+    {
+        std::lock_guard<std::mutex> al(audio_mutex_);
+        if (program && program->audio_samples > 0) {
+            AudioChunk c;
+            c.seq = ++prog_audio_seq_;
+            extract_stereo_s16(*program, c.pcm);
+            prog_audio_ring_.push_back(std::move(c));
+            if (prog_audio_ring_.size() > 16) prog_audio_ring_.pop_front();
+        }
+        if (sdi_in && sdi_in->audio_samples > 0) {
+            AudioChunk c;
+            c.seq = ++sdi_audio_seq_;
+            extract_stereo_s16(*sdi_in, c.pcm);
+            sdi_audio_ring_.push_back(std::move(c));
+            if (sdi_audio_ring_.size() > 16) sdi_audio_ring_.pop_front();
+        }
+    }
+    audio_cv_.notify_all();
+
     {
         std::lock_guard<std::mutex> lock(pending_mutex_);
         pending_program_ = program;
@@ -173,6 +208,39 @@ void PreviewShmPublisher::SubmitFrames(const MediaFramePtr& program, const Media
         has_pending_ = true;
     }
     pending_cv_.notify_one();
+}
+
+bool PreviewShmPublisher::WaitForNextAudioChunk(bool sdi_in_source, uint64_t& last_seq, std::vector<int16_t>& out_pcm, const std::atomic<bool>& keep_running) {
+    std::unique_lock<std::mutex> lock(audio_mutex_);
+    auto& ring = sdi_in_source ? sdi_audio_ring_ : prog_audio_ring_;
+    auto& cur_seq = sdi_in_source ? sdi_audio_seq_ : prog_audio_seq_;
+
+    bool ready = audio_cv_.wait_for(lock, std::chrono::milliseconds(250), [&] {
+        return !running_.load(std::memory_order_acquire) ||
+               !keep_running.load(std::memory_order_acquire) ||
+               cur_seq > last_seq;
+    });
+
+    if (!running_.load(std::memory_order_acquire) || !keep_running.load(std::memory_order_acquire)) {
+        return false;
+    }
+    if (!ready || ring.empty()) {
+        out_pcm.clear();
+        return true; // timeout heartbeat (no data yet)
+    }
+
+    // Find next sequential chunk (or jump to recent if subscriber lagged)
+    const AudioChunk* chosen = nullptr;
+    for (const auto& c : ring) {
+        if (c.seq > last_seq) {
+            chosen = &c;
+            break;
+        }
+    }
+    if (!chosen) chosen = &ring.back();
+    last_seq = chosen->seq;
+    out_pcm = chosen->pcm;
+    return true;
 }
 
 void PreviewShmPublisher::GetLatestJpegsBase64(std::string& program_b64, std::string& sdi_in_b64, uint64_t& seq) const {

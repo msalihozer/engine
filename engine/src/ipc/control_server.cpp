@@ -191,6 +191,54 @@ void ControlServer::HandleClient(uintptr_t client_socket) {
             std::string method = req.Find("method") ? req.Find("method")->AsString("") : "";
             JsonValue params = req.Find("params") ? *req.Find("params") : JsonValue::MakeObject();
 
+            // Continuous low-latency 48kHz Stereo PCM audio monitor stream on same TCP port (9550)
+            if (method == "audio.subscribe") {
+                std::string src = params.Find("source") ? params.Find("source")->AsString("program") : "program";
+                bool is_sdi = (src == "sdi_in");
+                JsonValue ack = JsonValue::MakeObject();
+                ack["id"] = id;
+                ack["ok"] = (preview_ != nullptr);
+                JsonValue res = JsonValue::MakeObject();
+                res["sample_rate"] = 48000;
+                res["channels"] = 2;
+                res["bits"] = 16;
+                res["source"] = is_sdi ? "sdi_in" : "program";
+                ack["result"] = std::move(res);
+                ack["error"] = preview_ ? "" : "Preview audio monitor unavailable";
+
+                std::string ack_str = ack.Dump(false);
+                uint32_t ack_len = static_cast<uint32_t>(ack_str.size());
+                uint8_t ack_hdr[4] = {
+                    static_cast<uint8_t>((ack_len >> 24) & 0xFF),
+                    static_cast<uint8_t>((ack_len >> 16) & 0xFF),
+                    static_cast<uint8_t>((ack_len >> 8) & 0xFF),
+                    static_cast<uint8_t>(ack_len & 0xFF)
+                };
+                if (!SendAll(cs, reinterpret_cast<const char*>(ack_hdr), 4) ||
+                    !SendAll(cs, ack_str.data(), ack_str.size()) || !preview_) {
+                    break;
+                }
+
+                uint64_t last_seq = 0;
+                std::vector<int16_t> pcm;
+                while (running_.load(std::memory_order_acquire)) {
+                    if (!preview_->WaitForNextAudioChunk(is_sdi, last_seq, pcm, running_)) break;
+                    if (pcm.empty()) continue;
+                    uint32_t byte_len = static_cast<uint32_t>(pcm.size() * sizeof(int16_t));
+                    uint8_t ch_hdr[4] = {
+                        static_cast<uint8_t>((byte_len >> 24) & 0xFF),
+                        static_cast<uint8_t>((byte_len >> 16) & 0xFF),
+                        static_cast<uint8_t>((byte_len >> 8) & 0xFF),
+                        static_cast<uint8_t>(byte_len & 0xFF)
+                    };
+                    if (!SendAll(cs, reinterpret_cast<const char*>(ch_hdr), 4) ||
+                        !SendAll(cs, reinterpret_cast<const char*>(pcm.data()), byte_len)) {
+                        break;
+                    }
+                }
+                break;
+            }
+
             bool ok = true;
             std::string err;
             JsonValue result = DispatchRequest(method, params, ok, err);

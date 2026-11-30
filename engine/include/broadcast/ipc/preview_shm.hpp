@@ -5,9 +5,11 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 struct SwsContext;
 struct AVCodecContext;
@@ -49,6 +51,9 @@ public:
     // Thread-safe getter for remote LAN preview over ControlServer RPC
     void GetLatestJpegsBase64(std::string& program_b64, std::string& sdi_in_b64, uint64_t& seq) const;
 
+    // Blocks until next 48kHz 16-bit Stereo PCM chunk is available for LAN headphone monitoring.
+    bool WaitForNextAudioChunk(bool sdi_in_source, uint64_t& last_seq, std::vector<int16_t>& out_pcm, const std::atomic<bool>& keep_running);
+
 private:
     void WorkerLoop();
     void ScaleUyvyToBgra(const MediaFrame& src, uint8_t* dst_bgra);
@@ -77,6 +82,17 @@ private:
     std::string latest_prog_jpeg_b64_;
     std::string latest_sdi_jpeg_b64_;
     uint64_t latest_jpeg_seq_ = 0;
+
+    struct AudioChunk {
+        uint64_t seq = 0;
+        std::vector<int16_t> pcm; // interleaved 48kHz stereo s16le (Ch1/Ch2)
+    };
+    mutable std::mutex audio_mutex_;
+    std::condition_variable audio_cv_;
+    std::deque<AudioChunk> prog_audio_ring_;
+    std::deque<AudioChunk> sdi_audio_ring_;
+    uint64_t prog_audio_seq_ = 0;
+    uint64_t sdi_audio_seq_ = 0;
 
     std::atomic<bool> running_{false};
     std::mutex pending_mutex_;

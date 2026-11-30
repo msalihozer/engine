@@ -193,7 +193,17 @@
                     <Button x:Name="EmergencySlateBtn" Content="ACİL SLATE" Style="{StaticResource McrButton}"
                             Background="#4A1C1C" BorderBrush="#E53935" Click="EmergencySlateBtn_Click" Margin="0,0,6,0"/>
                     <Button x:Name="BypassRelayBtn" Content="BYPASS RELAY" Style="{StaticResource McrButton}"
-                            Background="#263238" BorderBrush="#78909C" Click="BypassRelayBtn_Click" Margin="0,0,14,0"/>
+                            Background="#263238" BorderBrush="#78909C" Click="BypassRelayBtn_Click" Margin="0,0,10,0"/>
+
+                    <!-- Live Headphone Audio Monitor -->
+                    <Border Background="#121620" BorderBrush="#2E3648" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="HeadphoneBtn" Content="🎧 KULAKLIK: KAPALI" Style="{StaticResource McrButton}"
+                                    Background="#263238" BorderBrush="#546E7A" Click="HeadphoneBtn_Click" Padding="8,4" Margin="0,0,6,0"/>
+                            <Slider x:Name="VolumeSlider" Width="70" Minimum="0" Maximum="100" Value="85"
+                                    VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" ToolTip="Kulaklık Ses Seviyesi"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- MXF OP1a XDCAM HD422 Ingest Recorder -->

@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 {
     private readonly EngineRpcClient _rpc = new();
     private readonly PreviewShmReader _shm = new();
+    private readonly AudioMonitorPlayer _audioMonitor = new();
     private readonly DispatcherTimer _telemetryTimer;
     private readonly DispatcherTimer _previewTimer;
 
@@ -29,6 +30,7 @@ public partial class MainWindow : Window
     private bool _liveOverrideActive;
     private bool _emergencySlateActive;
     private bool _bypassRelayActive;
+    private int _headphoneMode; // 0 = OFF, 1 = PGM, 2 = SDI IN
     private bool _pollingBusy;
     private bool _remotePreviewBusy;
     private bool _clipsIndexing;
@@ -62,6 +64,7 @@ public partial class MainWindow : Window
         {
             _telemetryTimer.Stop();
             _previewTimer.Stop();
+            _audioMonitor.Dispose();
             _shm.Dispose();
             _rpc.Dispose();
         };
@@ -410,6 +413,62 @@ public partial class MainWindow : Window
 
     private async void BypassRelayBtn_Click(object sender, RoutedEventArgs e) =>
         await _rpc.CallAsync("hardware.set_bypass", new { enabled = !_bypassRelayActive });
+
+    private void HeadphoneBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected)
+        {
+            _audioMonitor.Stop();
+            _headphoneMode = 0;
+            UpdateHeadphoneButton();
+            return;
+        }
+
+        _headphoneMode = (_headphoneMode + 1) % 3;
+        string host = HostBox.Text.Trim();
+        if (!int.TryParse(PortBox.Text.Trim(), out int port)) port = 9550;
+
+        if (_headphoneMode == 1)
+        {
+            _audioMonitor.Start(host, port, "program");
+        }
+        else if (_headphoneMode == 2)
+        {
+            _audioMonitor.Start(host, port, "sdi_in");
+        }
+        else
+        {
+            _audioMonitor.Stop();
+        }
+        UpdateHeadphoneButton();
+    }
+
+    private void UpdateHeadphoneButton()
+    {
+        if (_headphoneMode == 1)
+        {
+            HeadphoneBtn.Content = "🎧 KULAKLIK: PGM";
+            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+            HeadphoneBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(102, 187, 106));
+        }
+        else if (_headphoneMode == 2)
+        {
+            HeadphoneBtn.Content = "🎧 KULAKLIK: SDI IN";
+            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(230, 81, 0));
+            HeadphoneBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(255, 167, 38));
+        }
+        else
+        {
+            HeadphoneBtn.Content = "🎧 KULAKLIK: KAPALI";
+            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(38, 50, 56));
+            HeadphoneBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(84, 110, 122));
+        }
+    }
+
+    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        _audioMonitor.Volume = (float)(e.NewValue / 100.0);
+    }
 
     private async void RecStartBtn_Click(object sender, RoutedEventArgs e)
     {
