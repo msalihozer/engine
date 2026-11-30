@@ -1,6 +1,7 @@
 #include "broadcast/ipc/control_server.hpp"
 #include "broadcast/core/logger.hpp"
 #include "broadcast/media/mxf_probe.hpp"
+#include "broadcast/service/engine_runner.hpp"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -71,8 +72,11 @@ const char* ItemStateToString(PlaylistItemState st) {
 
 } // namespace
 
-ControlServer::ControlServer(PlaylistEngine& engine, IVideoIOBackend& hardware, MediaLibrary* media_library, PreviewShmPublisher* preview)
-    : engine_(engine), hardware_(hardware), media_library_(media_library), preview_(preview) {}
+ControlServer::ControlServer(PlaylistEngine& engine, IVideoIOBackend& hardware,
+                             MediaLibrary* media_library, PreviewShmPublisher* preview,
+                             EngineRunner* runner)
+    : engine_(engine), hardware_(hardware), media_library_(media_library),
+      preview_(preview), runner_(runner) {}
 
 ControlServer::~ControlServer() {
     Stop();
@@ -281,15 +285,18 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
 
     if (method == "system.get_status") {
         EngineTelemetry t = engine_.GetTelemetry();
-        HardwareStatus h = hardware_.GetStatus();
+        HardwareStatus h = runner_ ? runner_->GetHardwareStatus() : hardware_.GetStatus();
+        SystemResourceSnapshot sys = runner_ ? runner_->GetSystemMetrics() : SystemResourceSnapshot{};
+        EngineConfig active_cfg = runner_ ? runner_->GetActiveConfig() : engine_.Config();
 
         JsonValue res = JsonValue::MakeObject();
         res["node_id"] = t.node_id;
         res["role"] = t.role;
         res["video_standard"] = t.video_standard;
-        res["clips_directory"] = engine_.Config().clips_directory;
-        res["recordings_directory"] = engine_.Config().recordings_directory;
-        res["preview_shm"] = engine_.Config().preview_shared_memory;
+        res["clips_directory"] = active_cfg.clips_directory;
+        res["recordings_directory"] = active_cfg.recordings_directory;
+        res["preview_shm"] = active_cfg.preview_shared_memory;
+        res["telemetry_csv_path"] = runner_ ? runner_->GetTelemetryCsvPath() : "";
 
         res["transport_state"] = TransportStateToString(t.transport_state);
         res["live_override"] = t.live_override;
@@ -311,6 +318,13 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["total_capture_frames"] = t.total_capture_frames;
         res["underrun_frames"] = t.underrun_frames;
         res["gapless_switches"] = t.gapless_switches;
+        res["audio_shortfall_frames"] = t.audio_shortfall_frames;
+        res["audio_silence_frames"] = t.audio_silence_frames;
+        res["audio_clip_frames"] = t.audio_clip_frames;
+        res["frame_pool_overflows"] = t.frame_pool_overflows;
+        res["avg_decode_ms"] = t.avg_decode_ms;
+        res["max_decode_ms"] = t.max_decode_ms;
+
         res["playout_buffer_depth"] = static_cast<int64_t>(t.playout_buffer_depth);
         res["playout_buffer_capacity"] = static_cast<int64_t>(t.playout_buffer_capacity);
         res["capture_buffer_depth"] = static_cast<int64_t>(t.capture_buffer_depth);
@@ -325,6 +339,16 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         }
         res["program_vu_dbfs"] = std::move(pvu);
         res["sdi_in_vu_dbfs"] = std::move(ivu);
+
+        JsonValue sys_obj = JsonValue::MakeObject();
+        sys_obj["process_cpu_percent"] = sys.process_cpu_percent;
+        sys_obj["system_cpu_percent"] = sys.system_cpu_percent;
+        sys_obj["process_ram_mb"] = sys.process_ram_mb;
+        sys_obj["process_private_mb"] = sys.process_private_mb;
+        sys_obj["system_ram_used_mb"] = sys.system_ram_used_mb;
+        sys_obj["system_ram_total_mb"] = sys.system_ram_total_mb;
+        sys_obj["uptime_seconds"] = sys.uptime_seconds;
+        res["system"] = std::move(sys_obj);
 
         JsonValue hw = JsonValue::MakeObject();
         hw["backend_name"] = h.backend_name;
@@ -341,6 +365,17 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         hw["avg_frame_jitter_ms"] = h.avg_frame_jitter_ms;
         hw["max_frame_jitter_ms"] = h.max_frame_jitter_ms;
         hw["temperature_c"] = h.temperature_c;
+        JsonValue ports_arr = JsonValue::MakeArray();
+        for (const auto& p : h.sdi_ports) {
+            JsonValue po = JsonValue::MakeObject();
+            po["port_number"] = p.port_number;
+            po["direction"] = p.direction;
+            po["role"] = p.role;
+            po["signal_format"] = p.signal_format;
+            po["locked"] = p.locked;
+            ports_arr.PushBack(std::move(po));
+        }
+        hw["sdi_ports"] = std::move(ports_arr);
         res["hardware"] = std::move(hw);
 
         JsonValue ing = JsonValue::MakeObject();
@@ -539,7 +574,80 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
 
     if (method == "hardware.set_bypass") {
         bool en = params.Find("enabled") ? params.Find("enabled")->AsBool(true) : true;
-        ok = hardware_.SetBypassRelay(en);
+        ok = runner_ ? runner_->SetBypassRelay(en) : hardware_.SetBypassRelay(en);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "hardware.enumerate") {
+        auto devs = EnumerateVideoDevices();
+        JsonValue arr = JsonValue::MakeArray();
+        for (const auto& d : devs) {
+            JsonValue o = JsonValue::MakeObject();
+            o["backend"] = d.backend;
+            o["device_index"] = d.device_index;
+            o["display_name"] = d.display_name;
+            o["serial_number"] = d.serial_number;
+            o["num_sdi_ports"] = d.num_sdi_ports;
+            o["bidirectional_sdi"] = d.bidirectional_sdi;
+            JsonValue parr = JsonValue::MakeArray();
+            for (const auto& p : d.ports) {
+                JsonValue po = JsonValue::MakeObject();
+                po["port_number"] = p.port_number;
+                po["direction"] = p.direction;
+                po["role"] = p.role;
+                po["signal_format"] = p.signal_format;
+                po["locked"] = p.locked;
+                parr.PushBack(std::move(po));
+            }
+            o["ports"] = std::move(parr);
+            arr.PushBack(std::move(o));
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["devices"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "hardware.get_config") {
+        EngineConfig c = runner_ ? runner_->GetActiveConfig() : engine_.Config();
+        JsonValue res = JsonValue::MakeObject();
+        res["backend"] = c.backend;
+        res["device_index"] = c.device_index;
+        res["video_standard"] = c.format.StandardName();
+        res["audio_channels"] = c.format.audio_channels;
+        res["sdi_output_channel"] = c.sdi_output_channel;
+        res["sdi_output_mirror_channel"] = c.sdi_output_mirror_channel;
+        res["sdi_input_channel"] = c.sdi_input_channel;
+        res["sdi_input_secondary_channel"] = c.sdi_input_secondary_channel;
+        res["reference_source"] = c.reference_source;
+        res["clips_directory"] = c.clips_directory;
+        res["recordings_directory"] = c.recordings_directory;
+        return res;
+    }
+
+    if (method == "hardware.apply_config") {
+        if (!runner_) {
+            ok = false;
+            err = "Hot-reconfigure unavailable in standalone test mode";
+            return JsonValue::MakeObject();
+        }
+        EngineConfig c = runner_->GetActiveConfig();
+        if (auto* v = params.Find("backend")) c.backend = v->AsString(c.backend);
+        if (auto* v = params.Find("device_index")) c.device_index = static_cast<int>(v->AsInt(c.device_index));
+        if (auto* v = params.Find("sdi_output_channel")) c.sdi_output_channel = static_cast<int>(v->AsInt(c.sdi_output_channel));
+        if (auto* v = params.Find("sdi_output_mirror_channel")) c.sdi_output_mirror_channel = static_cast<int>(v->AsInt(c.sdi_output_mirror_channel));
+        if (auto* v = params.Find("sdi_input_channel")) c.sdi_input_channel = static_cast<int>(v->AsInt(c.sdi_input_channel));
+        if (auto* v = params.Find("sdi_input_secondary_channel")) c.sdi_input_secondary_channel = static_cast<int>(v->AsInt(c.sdi_input_secondary_channel));
+        if (auto* v = params.Find("reference_source")) c.reference_source = v->AsString(c.reference_source);
+        if (auto* v = params.Find("clips_directory")) c.clips_directory = v->AsString(c.clips_directory);
+        if (auto* v = params.Find("recordings_directory")) c.recordings_directory = v->AsString(c.recordings_directory);
+
+        ok = runner_->ApplyHardwareConfig(c, &err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "health.reset") {
+        if (runner_) runner_->ResetHealthCounters();
+        else engine_.ResetHealthCounters();
         return JsonValue::MakeObject();
     }
 

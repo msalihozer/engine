@@ -410,10 +410,34 @@ void AjaNtv2Backend::PlayoutLoop() {
 
         if ((seq & 15) == 0) {
             bool ref_locked = (impl_->card.GetReferenceVideoFormat() != NTV2_FORMAT_UNKNOWN);
+            std::vector<SdiPortInfo> ports;
+            for (int p = 1; p <= 4; ++p) {
+                SdiPortInfo pi;
+                pi.port_number = p;
+                if (p == config_.sdi_output_channel) {
+                    pi.direction = "OUT";
+                    pi.role = "Program Out";
+                    pi.signal_format = config_.format.StandardName();
+                    pi.locked = true;
+                } else if (impl_->has_mirror_output && p == config_.sdi_output_mirror_channel) {
+                    pi.direction = "OUT";
+                    pi.role = "Mirror Out";
+                    pi.signal_format = config_.format.StandardName();
+                    pi.locked = true;
+                } else {
+                    pi.direction = "IN";
+                    pi.role = (p == config_.sdi_input_channel) ? "Live/Ingest In" : "Secondary In";
+                    NTV2VideoFormat inf = impl_->card.GetInputVideoFormat(NTV2ChannelToInputSource(static_cast<NTV2Channel>(p - 1)));
+                    pi.locked = (inf != NTV2_FORMAT_UNKNOWN);
+                    pi.signal_format = pi.locked ? ::NTV2VideoFormatToString(inf) : "No Signal";
+                }
+                ports.push_back(std::move(pi));
+            }
             std::lock_guard<std::mutex> lock(status_mutex_);
             status_.output_frames = good_xfers;
             status_.output_dropped_frames = ac_status.acFramesDropped;
             status_.genlock_locked = ref_locked;
+            status_.sdi_ports = std::move(ports);
         }
     }
 #ifdef _WIN32

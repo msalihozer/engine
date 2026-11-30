@@ -212,6 +212,8 @@ struct MediaFrame {
     FrameSource source = FrameSource::Black;
     std::string source_label;
     std::array<float, kMaxAudioChannels> audio_peak_dbfs{}; // Per-channel peak level in dBFS (-96..0)
+    bool audio_shortfall = false;          // True if audio FIFO had fewer than samples_per_frame
+    double decode_ms = 0.0;                // Frame decode + color conversion time in ms
 
     void AllocateFor(const VideoFormatSpec& spec) {
         format = spec;

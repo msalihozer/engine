@@ -20,6 +20,7 @@ endif()
 add_library(broadcast_core STATIC
     engine/src/core/logger.cpp
     engine/src/core/config.cpp
+    engine/src/core/system_metrics.cpp
     engine/src/media/mxf_probe.cpp
     engine/src/media/media_library.cpp
     engine/src/media/mxf_reader.cpp
@@ -65,7 +66,7 @@ endif()
 target_link_libraries(broadcast_core PUBLIC ${FFMPEG_LIBS})
 
 if(WIN32)
-    target_link_libraries(broadcast_core PUBLIC ws2_32 avrt advapi32 ole32)
+    target_link_libraries(broadcast_core PUBLIC ws2_32 avrt advapi32 ole32 psapi)
 endif()
 
 # Optional AJA NTV2 SDK Integration (open-source aja-video/libajantv2)

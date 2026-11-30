@@ -3,6 +3,7 @@
 #include "broadcast/core/logger.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -382,6 +383,7 @@ void MxfReader::FillFrameAudio(MediaFrame& out_frame) {
     const int target_ch = target_format_.audio_channels;
     const int samples = target_format_.samples_per_frame;
     out_frame.audio_samples = samples;
+    out_frame.audio_shortfall = false;
     std::memset(out_frame.audio_data.data(), 0, out_frame.audio_data.size() * sizeof(int32_t));
 
     if (audio_tracks_.empty()) return;
@@ -394,8 +396,12 @@ void MxfReader::FillFrameAudio(MediaFrame& out_frame) {
         const int src_ch = track.out_channels;
         const int copy_ch = std::min(src_ch, target_ch - dst_ch_offset);
 
+        int filled = 0;
         for (int s = 0; s < samples; ++s) {
-            if (track.fifo.size() < static_cast<size_t>(src_ch)) break;
+            if (track.fifo.size() < static_cast<size_t>(src_ch)) {
+                out_frame.audio_shortfall = true;
+                break;
+            }
             int32_t* dst_row = out_frame.audio_data.data() + static_cast<size_t>(s) * static_cast<size_t>(target_ch);
             for (int c = 0; c < src_ch; ++c) {
                 int32_t sample = track.fifo.front();
@@ -404,7 +410,9 @@ void MxfReader::FillFrameAudio(MediaFrame& out_frame) {
                     dst_row[dst_ch_offset + c] = sample;
                 }
             }
+            filled++;
         }
+        if (filled < samples) out_frame.audio_shortfall = true;
         dst_ch_offset += copy_ch;
     }
 }
@@ -413,6 +421,7 @@ bool MxfReader::ReadNextFrame(MediaFrame& out_frame, bool* eof_out) {
     if (!IsOpen()) return false;
     if (eof_out) *eof_out = false;
 
+    auto t_start = std::chrono::steady_clock::now();
     if (!DecodeUntilOneVideoFrame(eof_out)) {
         return false;
     }
@@ -456,6 +465,8 @@ bool MxfReader::ReadNextFrame(MediaFrame& out_frame, bool* eof_out) {
 
     FillFrameAudio(out_frame);
     ComputeAudioPeakDbfs(out_frame);
+    auto t_end = std::chrono::steady_clock::now();
+    out_frame.decode_ms = std::chrono::duration<double, std::milli>(t_end - t_start).count();
 
     out_frame.source = FrameSource::FileClip;
     out_frame.frame_index = current_frame_;

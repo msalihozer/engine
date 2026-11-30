@@ -34,6 +34,12 @@ bool VirtualVideoIOBackend::Initialize(const EngineConfig& config, std::shared_p
     status_.sdi_input_locked = true;
     status_.sdi_input_format = config_.format.StandardName();
     status_.temperature_c = 38.0;
+    status_.sdi_ports = {
+        SdiPortInfo{1, "OUT", "Program Out", config_.format.StandardName(), true},
+        SdiPortInfo{2, "OUT", "Mirror Out", config_.format.StandardName(), true},
+        SdiPortInfo{3, "IN", "Live/Ingest In", config_.format.StandardName(), true},
+        SdiPortInfo{4, "IN", "Secondary In", "No Signal", false}
+    };
 
     BC_LOG_INFO("VirtualSDI", "Initialized virtual 1080i50 SDI I/O backend.");
     return true;

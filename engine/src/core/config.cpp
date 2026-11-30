@@ -85,4 +85,71 @@ EngineConfig EngineConfig::LoadFromFile(const std::string& path, std::string* er
     return cfg;
 }
 
+bool EngineConfig::SaveToFile(const std::string& path, std::string* error_out) const {
+    JsonValue root = JsonValue::MakeObject();
+
+    JsonValue eng = JsonValue::MakeObject();
+    eng["node_id"] = node_id;
+    eng["role"] = role;
+    eng["video_standard"] = format.StandardName();
+    eng["audio_channels"] = format.audio_channels;
+    eng["audio_sample_rate"] = format.audio_sample_rate;
+    eng["clips_directory"] = clips_directory;
+    eng["recordings_directory"] = recordings_directory;
+    eng["state_file"] = state_file;
+    eng["log_directory"] = log_directory;
+    eng["log_level"] = log_level;
+    root["engine"] = std::move(eng);
+
+    JsonValue hw = JsonValue::MakeObject();
+    hw["backend"] = backend;
+    hw["device_index"] = device_index;
+    hw["sdi_output_channel"] = sdi_output_channel;
+    hw["sdi_output_mirror_channel"] = sdi_output_mirror_channel;
+    hw["sdi_input_channel"] = sdi_input_channel;
+    hw["sdi_input_secondary_channel"] = sdi_input_secondary_channel;
+    hw["reference_source"] = reference_source;
+    hw["pixel_format"] = (format.pixel_format == PixelFormat::V210_10BIT) ? "V210" : "UYVY";
+    hw["bypass_relay_on_shutdown"] = bypass_relay_on_shutdown;
+    hw["playout_ring_frames"] = playout_ring_frames;
+    hw["capture_ring_frames"] = capture_ring_frames;
+    hw["preroll_frames"] = preroll_frames;
+    root["hardware"] = std::move(hw);
+
+    JsonValue ing = JsonValue::MakeObject();
+    ing["profile"] = ingest_profile;
+    ing["video_bitrate_bps"] = ingest_video_bitrate_bps;
+    ing["gop_size"] = ingest_gop_size;
+    ing["b_frames"] = ingest_b_frames;
+    ing["audio_channels"] = ingest_audio_channels;
+    ing["audio_bit_depth"] = ingest_audio_bit_depth;
+    ing["segment_minutes"] = ingest_segment_minutes;
+    ing["default_source"] = ingest_default_source;
+    root["ingest"] = std::move(ing);
+
+    JsonValue fs = JsonValue::MakeObject();
+    fs["mode"] = failsafe_mode;
+    fs["tone_enabled"] = failsafe_tone_enabled;
+    fs["auto_resume_state"] = auto_resume_state;
+    fs["decode_timeout_ms"] = decode_timeout_ms;
+    root["failsafe"] = std::move(fs);
+
+    JsonValue ipc = JsonValue::MakeObject();
+    ipc["bind_address"] = ipc_bind_address;
+    ipc["port"] = ipc_port;
+    ipc["preview_shared_memory"] = preview_shared_memory;
+    ipc["preview_width"] = preview_width;
+    ipc["preview_height"] = preview_height;
+    root["ipc"] = std::move(ipc);
+
+    std::ofstream ofs(path, std::ios::out | std::ios::trunc);
+    if (!ofs.is_open()) {
+        if (error_out) *error_out = "Could not write config file: " + path;
+        return false;
+    }
+    ofs << root.Dump(true) << "\n";
+    ofs.flush();
+    return ofs.good();
+}
+
 } // namespace broadcast

@@ -54,6 +54,7 @@ struct EngineConfig {
     int preview_height = 360;
 
     static EngineConfig LoadFromFile(const std::string& path, std::string* error_out = nullptr);
+    bool SaveToFile(const std::string& path, std::string* error_out = nullptr) const;
 };
 
 } // namespace broadcast

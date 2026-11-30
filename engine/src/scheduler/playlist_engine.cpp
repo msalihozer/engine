@@ -532,6 +532,12 @@ void PlaylistEngine::AdvanceToNextOnAir() {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
         playlist_[active_index_].state = PlaylistItemState::Done;
+        BC_LOG_INFO("ClipAudit",
+                    "FINISHED clip=" + playlist_[active_index_].title +
+                    " played_frames=" + std::to_string(active_clip_played_frames_) +
+                    " underruns=" + std::to_string(underrun_frames_.load(std::memory_order_relaxed)) +
+                    " audio_shortfalls=" + std::to_string(audio_shortfall_frames_.load(std::memory_order_relaxed)) +
+                    " silence_frames=" + std::to_string(audio_silence_frames_.load(std::memory_order_relaxed)));
     }
 
     int next_idx = (cued_index_ >= 0 && cued_index_ < static_cast<int>(playlist_.size()))
@@ -746,7 +752,12 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
             }
         } else {
             // Brief decode stall / underrun protection: never freeze hardware DMA!
-            underrun_frames_.fetch_add(1, std::memory_order_relaxed);
+            uint64_t ucount = underrun_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (ucount <= 10 || (ucount % 25) == 0) {
+                BC_LOG_WARN("VideoHealth", "PLAYOUT_UNDERRUN total=" + std::to_string(ucount) +
+                                           " buf=" + std::to_string(active->BufferDepth()) + "/" +
+                                           std::to_string(active->BufferCapacity()));
+            }
             std::lock_guard<std::mutex> lock(state_mutex_);
             if (paused_hold_frame_) {
                 out_frame = paused_hold_frame_;
@@ -760,11 +771,51 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
 
     total_program_frames_.fetch_add(1, std::memory_order_relaxed);
 
+    // Real-time audio & decode health auditing (zero allocations)
+    if (out_frame->source == FrameSource::FileClip) {
+        if (out_frame->audio_shortfall) {
+            uint64_t sc = audio_shortfall_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (sc <= 10 || (sc % 25) == 0) {
+                BC_LOG_WARN("AudioHealth", "AUDIO_SAMPLE_SHORTFALL total=" + std::to_string(sc) +
+                                           " clip=" + out_frame->source_label +
+                                           " tc=" + out_frame->timecode.ToString());
+            }
+        }
+
+        float max_db = -96.0f;
+        for (int c = 0; c < std::min(8, out_frame->format.audio_channels); ++c) {
+            if (out_frame->audio_peak_dbfs[c] > max_db) max_db = out_frame->audio_peak_dbfs[c];
+        }
+        if (max_db >= -0.5f) {
+            audio_clip_frames_.fetch_add(1, std::memory_order_relaxed);
+        }
+        if (max_db < -72.0f) {
+            audio_silence_frames_.fetch_add(1, std::memory_order_relaxed);
+            consecutive_silent_frames_++;
+            if (consecutive_silent_frames_ == 50 && !silence_alarm_active_) {
+                silence_alarm_active_ = true;
+                BC_LOG_WARN("AudioHealth", "AUDIO_SILENCE_DETECTED (>2.0s below -72 dBFS) clip=" +
+                                           out_frame->source_label + " tc=" + out_frame->timecode.ToString());
+            }
+        } else {
+            if (silence_alarm_active_) {
+                silence_alarm_active_ = false;
+                BC_LOG_INFO("AudioHealth", "AUDIO_SILENCE_CLEARED peak=" + std::to_string(static_cast<int>(max_db)) + " dBFS");
+            }
+            consecutive_silent_frames_ = 0;
+        }
+    }
+
     {
         std::lock_guard<std::mutex> tl(telemetry_mutex_);
         last_program_tc_ = out_frame->timecode;
         last_active_source_ = out_frame->source;
         last_program_vu_ = out_frame->audio_peak_dbfs;
+        if (out_frame->decode_ms > 0.0) {
+            decode_ms_sum_ += out_frame->decode_ms;
+            decode_ms_count_++;
+            if (out_frame->decode_ms > max_decode_ms_) max_decode_ms_ = out_frame->decode_ms;
+        }
     }
 
     // Program Aircheck / Compliance MXF Recording tap
@@ -828,6 +879,8 @@ EngineTelemetry PlaylistEngine::GetTelemetry() const {
         t.program_tc = last_program_tc_;
         t.active_source = last_active_source_;
         t.program_vu_dbfs = last_program_vu_;
+        t.avg_decode_ms = (decode_ms_count_ > 0) ? (decode_ms_sum_ / static_cast<double>(decode_ms_count_)) : 0.0;
+        t.max_decode_ms = max_decode_ms_;
     }
 
     {
@@ -840,6 +893,9 @@ EngineTelemetry PlaylistEngine::GetTelemetry() const {
     t.total_capture_frames = total_capture_frames_.load(std::memory_order_relaxed);
     t.underrun_frames = underrun_frames_.load(std::memory_order_relaxed);
     t.gapless_switches = gapless_switches_.load(std::memory_order_relaxed);
+    t.audio_shortfall_frames = audio_shortfall_frames_.load(std::memory_order_relaxed);
+    t.audio_silence_frames = audio_silence_frames_.load(std::memory_order_relaxed);
+    t.audio_clip_frames = audio_clip_frames_.load(std::memory_order_relaxed);
     if (slots_[active_slot_idx_]) {
         t.playout_buffer_depth = slots_[active_slot_idx_]->BufferDepth();
         t.playout_buffer_capacity = slots_[active_slot_idx_]->BufferCapacity();
@@ -848,9 +904,27 @@ EngineTelemetry PlaylistEngine::GetTelemetry() const {
     if (pool_) {
         t.frame_pool_in_use = pool_->InUse();
         t.frame_pool_capacity = pool_->Capacity();
+        t.frame_pool_overflows = pool_->OverflowAllocations();
     }
     t.ingest = mxf_writer_.GetStatus();
     return t;
+}
+
+void PlaylistEngine::ResetHealthCounters() {
+    underrun_frames_.store(0, std::memory_order_relaxed);
+    gapless_switches_.store(0, std::memory_order_relaxed);
+    audio_shortfall_frames_.store(0, std::memory_order_relaxed);
+    audio_silence_frames_.store(0, std::memory_order_relaxed);
+    audio_clip_frames_.store(0, std::memory_order_relaxed);
+    consecutive_silent_frames_ = 0;
+    silence_alarm_active_ = false;
+    {
+        std::lock_guard<std::mutex> tl(telemetry_mutex_);
+        decode_ms_sum_ = 0.0;
+        decode_ms_count_ = 0;
+        max_decode_ms_ = 0.0;
+    }
+    BC_LOG_INFO("HealthMonitor", "Soak-test health counters reset to 0.");
 }
 
 bool PlaylistEngine::SaveState() const {

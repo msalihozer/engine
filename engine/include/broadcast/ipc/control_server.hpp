@@ -14,11 +14,16 @@
 
 namespace broadcast {
 
+class EngineRunner;
+
 // Persistent TCP length-prefixed JSON-RPC control & telemetry server for BroadcastControlUI
 // and future Master <-> Backup synchronization.
 class ControlServer {
 public:
-    ControlServer(PlaylistEngine& engine, IVideoIOBackend& hardware, MediaLibrary* media_library = nullptr, PreviewShmPublisher* preview = nullptr);
+    ControlServer(PlaylistEngine& engine, IVideoIOBackend& hardware,
+                  MediaLibrary* media_library = nullptr,
+                  PreviewShmPublisher* preview = nullptr,
+                  EngineRunner* runner = nullptr);
     ~ControlServer();
 
     bool Start(const std::string& bind_address, int port);
@@ -35,6 +40,7 @@ private:
     IVideoIOBackend& hardware_;
     MediaLibrary* media_library_ = nullptr;
     PreviewShmPublisher* preview_ = nullptr;
+    EngineRunner* runner_ = nullptr;
 
     std::string bind_address_;
     int port_ = 9550;

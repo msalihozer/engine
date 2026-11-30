@@ -43,7 +43,10 @@
                         <TextBlock x:Name="BadgeSdiIn" Text="SDI IN: --" FontWeight="SemiBold" FontSize="11" Foreground="#EF9A9A"/>
                     </Border>
                     <Border Background="#1E2636" CornerRadius="4" Padding="8,4" Margin="6,0,0,0">
-                        <TextBlock x:Name="BadgeBuffer" Text="BUF: 0/0 | DROP: 0 | JIT: 0.00ms" FontFamily="Consolas" FontSize="11" Foreground="#A5D6A7"/>
+                        <TextBlock x:Name="BadgeBuffer" Text="BUF: 0/0 | DROP: 0 | AUD: 0" FontFamily="Consolas" FontSize="11" Foreground="#A5D6A7"/>
+                    </Border>
+                    <Border Background="#1E2636" CornerRadius="4" Padding="8,4" Margin="6,0,0,0">
+                        <TextBlock x:Name="BadgeSys" Text="CPU: 0.0% | RAM: 0 MB" FontFamily="Consolas" FontSize="11" Foreground="#80DEEA"/>
                     </Border>
                 </WrapPanel>
             </DockPanel>
@@ -329,6 +332,166 @@
                             <ListBox x:Name="LogsListBox" Background="#0D0F14" Foreground="#CFD8DC"
                                      FontFamily="Consolas" FontSize="11" BorderBrush="#2A3142"/>
                         </Grid>
+                    </TabItem>
+
+                    <TabItem Header="📊 Sağlık &amp; Test" Foreground="White" Background="#1E2534">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="7/24 SOAK TEST &amp; TELEMETRİ ÖZETİ" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Foreground="#80DEEA"/>
+                                    <Button DockPanel.Dock="Right" Content="↺ Test Sayaçlarını Sıfırla" Style="{StaticResource McrButton}"
+                                            Click="ResetHealthBtn_Click" Padding="10,4" HorizontalAlignment="Right"/>
+                                </DockPanel>
+
+                                <UniformGrid Columns="3" Margin="0,0,0,8">
+                                    <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,6,6">
+                                        <StackPanel>
+                                            <TextBlock Text="VİDEO KARE SAĞLIĞI" FontSize="10" FontWeight="Bold" Foreground="#90CAF9" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="HealthVideoText" Text="Kare: 0&#x0a;HW Drop: 0&#x0a;Underrun: 0&#x0a;Gapless: 0&#x0a;Decode: 0.0 / 0.0 ms"
+                                                       FontFamily="Consolas" FontSize="11" Foreground="#E0E6F0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="3,0,3,6">
+                                        <StackPanel>
+                                            <TextBlock Text="SES SAĞLIĞI (48 kHz PCM)" FontSize="10" FontWeight="Bold" Foreground="#A5D6A7" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="HealthAudioText" Text="Ses Kaybı: 0&#x0a;Sessizlik: 0 kare&#x0a;Clipping: 0&#x0a;Ch1/Ch2: -96 / -96 dB"
+                                                       FontFamily="Consolas" FontSize="11" Foreground="#E0E6F0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="6,0,0,6">
+                                        <StackPanel>
+                                            <TextBlock Text="CPU &amp; BELLEK (DELL EMC)" FontSize="10" FontWeight="Bold" Foreground="#FFE082" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="HealthSysText" Text="Motor CPU: 0.0%&#x0a;Sunucu CPU: 0.0%&#x0a;Motor RAM: 0 MB&#x0a;Pool: 0/0 (Ovf: 0)&#x0a;Uptime: 00:00:00"
+                                                       FontFamily="Consolas" FontSize="11" Foreground="#E0E6F0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </UniformGrid>
+
+                                <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="8">
+                                    <StackPanel>
+                                        <TextBlock Text="OTOMATİK 5 SANİYELİK CSV KAYDI (SUNUCU):" FontSize="10" FontWeight="Bold" Foreground="#B0BEC5"/>
+                                        <TextBlock x:Name="HealthCsvPathText" Text="logs\telemetry_YYYY-MM-DD.csv" FontFamily="Consolas" FontSize="11" Foreground="#80CBC4" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <TabItem Header="⚙ Donanım &amp; I/O" Foreground="White" Background="#1E2534">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="CİHAZ TANIMLAMA &amp; SDI GİRİŞ/ÇIKIŞ YÖNLENDİRME" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Foreground="#90CAF9"/>
+                                    <Button DockPanel.Dock="Right" Content="🔍 Cihazları Tara" Style="{StaticResource McrButton}"
+                                            Click="ScanHardwareBtn_Click" Padding="10,4" HorizontalAlignment="Right"/>
+                                </DockPanel>
+
+                                <!-- Live SDI 1-4 Port Status Strip -->
+                                <ItemsControl x:Name="SdiPortsItems" Margin="0,0,0,8">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#0F131B" BorderBrush="#2B3548" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="2">
+                                                <TextBlock Text="{Binding Summary}" FontFamily="Consolas" FontSize="11" Foreground="#E0E6F0"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Grid Margin="0,2,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="155"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Algılanan Cihaz:" VerticalAlignment="Center" Foreground="#B0BEC5" Margin="0,4"/>
+                                    <ComboBox x:Name="HwDeviceCombo" Grid.Row="0" Grid.Column="1" Margin="0,3" DisplayMemberPath="Label" SelectionChanged="HwDeviceCombo_SelectionChanged"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="SDI Çıkış 1 (Ana):" VerticalAlignment="Center" Foreground="#B0BEC5" Margin="0,4"/>
+                                    <Grid Grid.Row="1" Grid.Column="1" Margin="0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="HwSdiOut1Combo" Grid.Column="0">
+                                            <ComboBoxItem Content="SDI 1" Tag="1"/>
+                                            <ComboBoxItem Content="SDI 2" Tag="2"/>
+                                            <ComboBoxItem Content="SDI 3" Tag="3"/>
+                                            <ComboBoxItem Content="SDI 4" Tag="4"/>
+                                        </ComboBox>
+                                        <TextBlock Grid.Column="2" Text="İkiz Çıkış 2:" VerticalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <ComboBox x:Name="HwSdiOut2Combo" Grid.Column="4">
+                                            <ComboBoxItem Content="Kapalı" Tag="0"/>
+                                            <ComboBoxItem Content="SDI 1" Tag="1"/>
+                                            <ComboBoxItem Content="SDI 2" Tag="2"/>
+                                            <ComboBoxItem Content="SDI 3" Tag="3"/>
+                                            <ComboBoxItem Content="SDI 4" Tag="4"/>
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="SDI Giriş 1 (Canlı/Kayıt):" VerticalAlignment="Center" Foreground="#B0BEC5" Margin="0,4"/>
+                                    <Grid Grid.Row="2" Grid.Column="1" Margin="0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="HwSdiIn1Combo" Grid.Column="0">
+                                            <ComboBoxItem Content="Kapalı" Tag="0"/>
+                                            <ComboBoxItem Content="SDI 1" Tag="1"/>
+                                            <ComboBoxItem Content="SDI 2" Tag="2"/>
+                                            <ComboBoxItem Content="SDI 3" Tag="3"/>
+                                            <ComboBoxItem Content="SDI 4" Tag="4"/>
+                                        </ComboBox>
+                                        <TextBlock Grid.Column="2" Text="Giriş 2:" VerticalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <ComboBox x:Name="HwSdiIn2Combo" Grid.Column="4">
+                                            <ComboBoxItem Content="Kapalı" Tag="0"/>
+                                            <ComboBoxItem Content="SDI 1" Tag="1"/>
+                                            <ComboBoxItem Content="SDI 2" Tag="2"/>
+                                            <ComboBoxItem Content="SDI 3" Tag="3"/>
+                                            <ComboBoxItem Content="SDI 4" Tag="4"/>
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Genlock / Reference:" VerticalAlignment="Center" Foreground="#B0BEC5" Margin="0,4"/>
+                                    <ComboBox x:Name="HwRefCombo" Grid.Row="3" Grid.Column="1" Margin="0,3">
+                                        <ComboBoxItem Content="Harici Genlock (External)" Tag="external"/>
+                                        <ComboBoxItem Content="Serbest Saat (FreeRun)" Tag="freerun"/>
+                                        <ComboBoxItem Content="SDI Girişine Kilitle (SDI In)" Tag="sdi_in"/>
+                                    </ComboBox>
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Klip Dizini:" VerticalAlignment="Center" Foreground="#B0BEC5" Margin="0,4"/>
+                                    <TextBox x:Name="HwClipsDirBox" Grid.Row="4" Grid.Column="1" Margin="0,3" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="6,3"/>
+
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Kayıt Dizini:" VerticalAlignment="Center" Foreground="#B0BEC5" Margin="0,4"/>
+                                    <TextBox x:Name="HwRecDirBox" Grid.Row="5" Grid.Column="1" Margin="0,3" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="6,3"/>
+
+                                    <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="✓ Kaydet ve Donanımı Uygula" Style="{StaticResource McrButton}"
+                                                Background="#2E7D32" BorderBrush="#43A047" Click="ApplyHardwareBtn_Click" Padding="14,6"/>
+                                        <TextBlock x:Name="HwApplyStatusText" Text="" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="11" Foreground="#A5D6A7"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </ScrollViewer>
                     </TabItem>
                 </TabControl>
             </Border>

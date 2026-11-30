@@ -22,6 +22,7 @@ public partial class MainWindow : Window
 
     private readonly ObservableCollection<PlaylistItemDto> _playlist = new();
     private readonly ObservableCollection<ClipMetadataDto> _filteredClips = new();
+    private readonly ObservableCollection<DetectedDeviceDto> _detectedDevices = new();
     private List<ClipMetadataDto> _allClips = new();
 
     private readonly ProgressBar[] _pgmVuBars = new ProgressBar[8];
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
 
         PlaylistGrid.ItemsSource = _playlist;
         ClipsGrid.ItemsSource = _filteredClips;
+        HwDeviceCombo.ItemsSource = _detectedDevices;
 
         BuildVuMeters(ProgramVuGrid, _pgmVuBars);
         BuildVuMeters(SdiInVuGrid, _sdiVuBars);
@@ -118,6 +120,7 @@ public partial class MainWindow : Window
         {
             await RefreshClipsAsync();
             await RefreshPlaylistAsync();
+            await RefreshHardwareDiscoveryAndConfigAsync();
         }
     }
 
@@ -256,7 +259,39 @@ public partial class MainWindow : Window
             : new SolidColorBrush(Color.FromRgb(64, 24, 24));
         BadgeSdiIn.Foreground = st.Hardware.SdiInputLocked ? Brushes.LightGreen : Brushes.LightCoral;
 
-        BadgeBuffer.Text = $"BUF: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | DROP: {st.Hardware.OutputDroppedFrames} | JIT: {st.Hardware.AvgFrameJitterMs:F2}ms";
+        BadgeBuffer.Text = $"BUF: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | DROP: {st.Hardware.OutputDroppedFrames} | AUD: {st.AudioShortfallFrames}";
+        BadgeSys.Text = $"CPU: {st.System.ProcessCpuPercent:F1}% | RAM: {st.System.ProcessRamMb:F0} MB";
+
+        // Update Health & Soak-Test Tab
+        var up = TimeSpan.FromSeconds(Math.Max(0, st.System.UptimeSeconds));
+        HealthVideoText.Text =
+            $"Toplam Kare : {st.TotalProgramFrames:N0}\n" +
+            $"HW Drop     : {st.Hardware.OutputDroppedFrames}\n" +
+            $"Underrun    : {st.UnderrunFrames}\n" +
+            $"Gapless     : {st.GaplessSwitches}\n" +
+            $"Decode (ms) : {st.AvgDecodeMs:F2} / max {st.MaxDecodeMs:F2}";
+
+        double ch1 = st.ProgramVuDbfs.Length > 0 ? st.ProgramVuDbfs[0] : -96;
+        double ch2 = st.ProgramVuDbfs.Length > 1 ? st.ProgramVuDbfs[1] : -96;
+        HealthAudioText.Text =
+            $"Ses Kaybı   : {st.AudioShortfallFrames}\n" +
+            $"Sessizlik   : {st.AudioSilenceFrames} kare\n" +
+            $"Clipping    : {st.AudioClipFrames} kare\n" +
+            $"Ch1 / Ch2   : {ch1:F1} / {ch2:F1} dBFS\n" +
+            $"SDI In Drop : {st.Hardware.InputFrames} ({st.Hardware.SdiInputFormat})";
+
+        HealthSysText.Text =
+            $"Motor CPU   : {st.System.ProcessCpuPercent:F1}%\n" +
+            $"Sunucu CPU  : {st.System.SystemCpuPercent:F1}%\n" +
+            $"Motor RAM   : {st.System.ProcessRamMb:F0} MB (Priv {st.System.ProcessPrivateMb:F0})\n" +
+            $"Sunucu RAM  : {st.System.SystemRamUsedMb / 1024.0:F1} / {st.System.SystemRamTotalMb / 1024.0:F1} GB\n" +
+            $"Pool / Up   : {st.FramePoolInUse}/{st.FramePoolCapacity} (Ovf:{st.FramePoolOverflows}) | {up:hh\\:mm\\:ss}";
+
+        if (!string.IsNullOrEmpty(st.TelemetryCsvPath))
+            HealthCsvPathText.Text = st.TelemetryCsvPath;
+
+        if (st.Hardware.SdiPorts != null && st.Hardware.SdiPorts.Count > 0)
+            SdiPortsItems.ItemsSource = st.Hardware.SdiPorts;
 
         // Tally state
         _liveOverrideActive = st.LiveOverride;
@@ -536,5 +571,110 @@ public partial class MainWindow : Window
     {
         await _rpc.CallAsync("playlist.clear");
         await RefreshPlaylistAsync();
+    }
+
+    // =========================================================================
+    // HEALTH & HARDWARE I/O SETTINGS
+    // =========================================================================
+
+    private async void ResetHealthBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await _rpc.CallAsync("health.reset");
+        await RefreshLogsAsync();
+    }
+
+    private async void ScanHardwareBtn_Click(object sender, RoutedEventArgs e) =>
+        await RefreshHardwareDiscoveryAndConfigAsync();
+
+    private void HwDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
+
+    private static void SelectComboByTag(ComboBox cb, string tagValue)
+    {
+        foreach (var item in cb.Items)
+        {
+            if (item is ComboBoxItem cbi && string.Equals(cbi.Tag?.ToString(), tagValue, StringComparison.OrdinalIgnoreCase))
+            {
+                cb.SelectedItem = cbi;
+                return;
+            }
+        }
+        if (cb.Items.Count > 0) cb.SelectedIndex = 0;
+    }
+
+    private static int GetComboTagInt(ComboBox cb, int defVal)
+    {
+        if (cb.SelectedItem is ComboBoxItem cbi && int.TryParse(cbi.Tag?.ToString(), out int v)) return v;
+        return defVal;
+    }
+
+    private async Task RefreshHardwareDiscoveryAndConfigAsync()
+    {
+        var enumResp = await _rpc.CallAsync("hardware.enumerate");
+        if (enumResp.Ok && enumResp.Result.TryGetProperty("devices", out var devsEl))
+        {
+            var devs = JsonSerializer.Deserialize<List<DetectedDeviceDto>>(devsEl.GetRawText()) ?? new();
+            _detectedDevices.Clear();
+            foreach (var d in devs) _detectedDevices.Add(d);
+        }
+
+        var cfgResp = await _rpc.CallAsync("hardware.get_config");
+        if (cfgResp.Ok)
+        {
+            var cfg = JsonSerializer.Deserialize<HardwareConfigDto>(cfgResp.Result.GetRawText());
+            if (cfg != null)
+            {
+                var match = _detectedDevices.FirstOrDefault(d =>
+                    d.Backend.Equals(cfg.Backend, StringComparison.OrdinalIgnoreCase) &&
+                    d.DeviceIndex == cfg.DeviceIndex);
+                if (match != null) HwDeviceCombo.SelectedItem = match;
+                else if (_detectedDevices.Count > 0) HwDeviceCombo.SelectedIndex = 0;
+
+                SelectComboByTag(HwSdiOut1Combo, cfg.SdiOutputChannel.ToString());
+                SelectComboByTag(HwSdiOut2Combo, cfg.SdiOutputMirrorChannel.ToString());
+                SelectComboByTag(HwSdiIn1Combo, cfg.SdiInputChannel.ToString());
+                SelectComboByTag(HwSdiIn2Combo, cfg.SdiInputSecondaryChannel.ToString());
+                SelectComboByTag(HwRefCombo, cfg.ReferenceSource);
+                HwClipsDirBox.Text = cfg.ClipsDirectory;
+                HwRecDirBox.Text = cfg.RecordingsDirectory;
+            }
+        }
+    }
+
+    private async void ApplyHardwareBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        var dev = HwDeviceCombo.SelectedItem as DetectedDeviceDto;
+        string backend = dev?.Backend ?? "aja";
+        int devIdx = dev?.DeviceIndex ?? 0;
+        string refSrc = (HwRefCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "external";
+
+        HwApplyStatusText.Text = "Uygulanıyor...";
+        HwApplyStatusText.Foreground = Brushes.Gold;
+
+        var resp = await _rpc.CallAsync("hardware.apply_config", new
+        {
+            backend,
+            device_index = devIdx,
+            sdi_output_channel = GetComboTagInt(HwSdiOut1Combo, 1),
+            sdi_output_mirror_channel = GetComboTagInt(HwSdiOut2Combo, 2),
+            sdi_input_channel = GetComboTagInt(HwSdiIn1Combo, 3),
+            sdi_input_secondary_channel = GetComboTagInt(HwSdiIn2Combo, 4),
+            reference_source = refSrc,
+            clips_directory = HwClipsDirBox.Text.Trim(),
+            recordings_directory = HwRecDirBox.Text.Trim()
+        });
+
+        if (resp.Ok)
+        {
+            HwApplyStatusText.Text = "✓ Kaydedildi ve donanıma uygulandı!";
+            HwApplyStatusText.Foreground = Brushes.LightGreen;
+            await RefreshHardwareDiscoveryAndConfigAsync();
+            await RefreshClipsAsync(true);
+        }
+        else
+        {
+            HwApplyStatusText.Text = "Hata: " + resp.Error;
+            HwApplyStatusText.Foreground = Brushes.LightCoral;
+        }
     }
 }

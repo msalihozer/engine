@@ -76,6 +76,12 @@ struct EngineTelemetry {
     uint64_t total_capture_frames = 0;
     uint64_t underrun_frames = 0;
     uint64_t gapless_switches = 0;
+    uint64_t audio_shortfall_frames = 0;
+    uint64_t audio_silence_frames = 0;
+    uint64_t audio_clip_frames = 0;
+    uint64_t frame_pool_overflows = 0;
+    double avg_decode_ms = 0.0;
+    double max_decode_ms = 0.0;
 
     size_t playout_buffer_depth = 0;
     size_t playout_buffer_capacity = 0;
@@ -170,6 +176,7 @@ public:
 
     // Telemetry & Persistence
     EngineTelemetry GetTelemetry() const;
+    void ResetHealthCounters();
     bool SaveState() const;
     bool LoadState();
 
@@ -226,6 +233,14 @@ private:
     std::atomic<uint64_t> total_capture_frames_{0};
     std::atomic<uint64_t> underrun_frames_{0};
     std::atomic<uint64_t> gapless_switches_{0};
+    std::atomic<uint64_t> audio_shortfall_frames_{0};
+    std::atomic<uint64_t> audio_silence_frames_{0};
+    std::atomic<uint64_t> audio_clip_frames_{0};
+    uint64_t consecutive_silent_frames_ = 0;
+    bool silence_alarm_active_ = false;
+    double decode_ms_sum_ = 0.0;
+    uint64_t decode_ms_count_ = 0;
+    double max_decode_ms_ = 0.0;
     std::atomic<uint64_t> id_counter_{1};
 
     mutable std::mutex telemetry_mutex_;

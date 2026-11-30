@@ -8,8 +8,27 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace broadcast {
+
+struct SdiPortInfo {
+    int port_number = 1;           // 1..8
+    std::string direction;         // "OUT" | "IN" | "UNUSED"
+    std::string role;              // "Program Out" | "Mirror Out" | "Live/Ingest In" | "Secondary In"
+    std::string signal_format;     // e.g. "1080i50" or "No Signal"
+    bool locked = false;
+};
+
+struct DetectedDeviceInfo {
+    std::string backend;           // "aja" | "decklink" | "virtual"
+    int device_index = 0;
+    std::string display_name;      // e.g. "Corvid44 - 0"
+    std::string serial_number;
+    int num_sdi_ports = 4;
+    bool bidirectional_sdi = true;
+    std::vector<SdiPortInfo> ports;
+};
 
 struct HardwareStatus {
     std::string backend_name;      // "VirtualSDI" | "AJA NTV2" | "Blackmagic DeckLink"
@@ -28,6 +47,7 @@ struct HardwareStatus {
     double max_frame_jitter_ms = 0.0;
     double temperature_c = 0.0;
     std::string last_error;
+    std::vector<SdiPortInfo> sdi_ports;
 };
 
 class IVideoIOBackend {
@@ -47,5 +67,6 @@ public:
 };
 
 std::unique_ptr<IVideoIOBackend> CreateVideoIOBackend(const std::string& backend_type);
+std::vector<DetectedDeviceInfo> EnumerateVideoDevices();
 
 } // namespace broadcast

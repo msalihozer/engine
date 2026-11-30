@@ -10,6 +10,7 @@ public sealed class EngineStatusDto
     [JsonPropertyName("clips_directory")] public string ClipsDirectory { get; set; } = "";
     [JsonPropertyName("recordings_directory")] public string RecordingsDirectory { get; set; } = "";
     [JsonPropertyName("preview_shm")] public string PreviewShm { get; set; } = "Local\\BroadcastEngine_Preview_v1";
+    [JsonPropertyName("telemetry_csv_path")] public string TelemetryCsvPath { get; set; } = "";
 
     [JsonPropertyName("transport_state")] public string TransportState { get; set; } = "STOPPED";
     [JsonPropertyName("live_override")] public bool LiveOverride { get; set; }
@@ -31,6 +32,12 @@ public sealed class EngineStatusDto
     [JsonPropertyName("total_capture_frames")] public long TotalCaptureFrames { get; set; }
     [JsonPropertyName("underrun_frames")] public long UnderrunFrames { get; set; }
     [JsonPropertyName("gapless_switches")] public long GaplessSwitches { get; set; }
+    [JsonPropertyName("audio_shortfall_frames")] public long AudioShortfallFrames { get; set; }
+    [JsonPropertyName("audio_silence_frames")] public long AudioSilenceFrames { get; set; }
+    [JsonPropertyName("audio_clip_frames")] public long AudioClipFrames { get; set; }
+    [JsonPropertyName("frame_pool_overflows")] public long FramePoolOverflows { get; set; }
+    [JsonPropertyName("avg_decode_ms")] public double AvgDecodeMs { get; set; }
+    [JsonPropertyName("max_decode_ms")] public double MaxDecodeMs { get; set; }
     [JsonPropertyName("playout_buffer_depth")] public int PlayoutBufferDepth { get; set; }
     [JsonPropertyName("playout_buffer_capacity")] public int PlayoutBufferCapacity { get; set; }
     [JsonPropertyName("capture_buffer_depth")] public int CaptureBufferDepth { get; set; }
@@ -40,8 +47,57 @@ public sealed class EngineStatusDto
     [JsonPropertyName("program_vu_dbfs")] public double[] ProgramVuDbfs { get; set; } = new double[8];
     [JsonPropertyName("sdi_in_vu_dbfs")] public double[] SdiInVuDbfs { get; set; } = new double[8];
 
+    [JsonPropertyName("system")] public SystemMetricsDto System { get; set; } = new();
     [JsonPropertyName("hardware")] public HardwareStatusDto Hardware { get; set; } = new();
     [JsonPropertyName("ingest")] public IngestStatusDto Ingest { get; set; } = new();
+}
+
+public sealed class SystemMetricsDto
+{
+    [JsonPropertyName("process_cpu_percent")] public double ProcessCpuPercent { get; set; }
+    [JsonPropertyName("system_cpu_percent")] public double SystemCpuPercent { get; set; }
+    [JsonPropertyName("process_ram_mb")] public double ProcessRamMb { get; set; }
+    [JsonPropertyName("process_private_mb")] public double ProcessPrivateMb { get; set; }
+    [JsonPropertyName("system_ram_used_mb")] public double SystemRamUsedMb { get; set; }
+    [JsonPropertyName("system_ram_total_mb")] public double SystemRamTotalMb { get; set; }
+    [JsonPropertyName("uptime_seconds")] public long UptimeSeconds { get; set; }
+}
+
+public sealed class SdiPortInfoDto
+{
+    [JsonPropertyName("port_number")] public int PortNumber { get; set; }
+    [JsonPropertyName("direction")] public string Direction { get; set; } = "";
+    [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("signal_format")] public string SignalFormat { get; set; } = "";
+    [JsonPropertyName("locked")] public bool Locked { get; set; }
+    public string Summary => $"SDI {PortNumber} [{Direction}] {Role} — {SignalFormat}";
+}
+
+public sealed class DetectedDeviceDto
+{
+    [JsonPropertyName("backend")] public string Backend { get; set; } = "";
+    [JsonPropertyName("device_index")] public int DeviceIndex { get; set; }
+    [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
+    [JsonPropertyName("serial_number")] public string SerialNumber { get; set; } = "";
+    [JsonPropertyName("num_sdi_ports")] public int NumSdiPorts { get; set; }
+    [JsonPropertyName("bidirectional_sdi")] public bool BidirectionalSdi { get; set; }
+    [JsonPropertyName("ports")] public List<SdiPortInfoDto> Ports { get; set; } = new();
+    public string Label => $"[{Backend.ToUpperInvariant()} #{DeviceIndex}] {DisplayName} ({NumSdiPorts} SDI, SN:{SerialNumber})";
+}
+
+public sealed class HardwareConfigDto
+{
+    [JsonPropertyName("backend")] public string Backend { get; set; } = "aja";
+    [JsonPropertyName("device_index")] public int DeviceIndex { get; set; }
+    [JsonPropertyName("video_standard")] public string VideoStandard { get; set; } = "1080i50";
+    [JsonPropertyName("audio_channels")] public int AudioChannels { get; set; } = 8;
+    [JsonPropertyName("sdi_output_channel")] public int SdiOutputChannel { get; set; } = 1;
+    [JsonPropertyName("sdi_output_mirror_channel")] public int SdiOutputMirrorChannel { get; set; } = 2;
+    [JsonPropertyName("sdi_input_channel")] public int SdiInputChannel { get; set; } = 3;
+    [JsonPropertyName("sdi_input_secondary_channel")] public int SdiInputSecondaryChannel { get; set; } = 4;
+    [JsonPropertyName("reference_source")] public string ReferenceSource { get; set; } = "external";
+    [JsonPropertyName("clips_directory")] public string ClipsDirectory { get; set; } = "D:\\Clips";
+    [JsonPropertyName("recordings_directory")] public string RecordingsDirectory { get; set; } = "D:\\Recordings";
 }
 
 public sealed class HardwareStatusDto
@@ -59,6 +115,7 @@ public sealed class HardwareStatusDto
     [JsonPropertyName("avg_frame_jitter_ms")] public double AvgFrameJitterMs { get; set; }
     [JsonPropertyName("max_frame_jitter_ms")] public double MaxFrameJitterMs { get; set; }
     [JsonPropertyName("temperature_c")] public double TemperatureC { get; set; }
+    [JsonPropertyName("sdi_ports")] public List<SdiPortInfoDto> SdiPorts { get; set; } = new();
 }
 
 public sealed class IngestStatusDto
