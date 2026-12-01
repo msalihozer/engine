@@ -148,9 +148,9 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
         impl_->card.DisableChannels(prev_enabled);
     }
 
-    // Single unified 1080i50 clock domain across the entire card (zero inter-channel clock drift!)
+    // Take full clean OEM control (MultiFormatMode=true matches AJA Corvid44 simultaneous In/Out)
     impl_->card.SetTaskMode(NTV2_OEM_TASKS);
-    impl_->card.SetMultiFormatMode(false);
+    impl_->card.SetMultiFormatMode(true);
     impl_->card.ClearRouting();
 
     // Disable mechanical SDI bypass watchdog relays if present so relays NEVER click into bypass mid-clip
@@ -489,10 +489,9 @@ void AjaNtv2Backend::PlayoutLoop() {
     const NTV2FrameRate play_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(impl_->ntv2_format));
 
     while (running_.load(std::memory_order_acquire)) {
-        // Maintain a steady 3..4 frame queue inside the 7-frame SDRAM ring (never cram to bufLevel=6 / availOut=1!)
+        // Official AJA NTV2Player pacing: transfer whenever CanAcceptMoreOutputFrames() is true
         if (!impl_->card.AutoCirculateGetStatus(impl_->playout_channel, ac_status) ||
-            !ac_status.CanAcceptMoreOutputFrames() ||
-            ac_status.GetBufferLevel() >= 4) {
+            !ac_status.CanAcceptMoreOutputFrames()) {
             impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel);
             continue;
         }
