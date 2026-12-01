@@ -355,11 +355,16 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         hw["device_name"] = h.device_name;
         hw["running"] = h.running;
         hw["genlock_locked"] = h.genlock_locked;
+        hw["reference_source_active"] = h.reference_source_active;
+        hw["reference_format"] = h.reference_format;
+        hw["reference_rate_match"] = h.reference_rate_match;
+        hw["genlock_unlock_events"] = h.genlock_unlock_events;
         hw["sdi_input_locked"] = h.sdi_input_locked;
         hw["sdi_input_format"] = h.sdi_input_format;
         hw["bypass_relay_engaged"] = h.bypass_relay_engaged;
         hw["output_frames"] = h.output_frames;
         hw["output_dropped_frames"] = h.output_dropped_frames;
+        hw["output_bad_xfers"] = h.output_bad_xfers;
         hw["input_frames"] = h.input_frames;
         hw["input_dropped_frames"] = h.input_dropped_frames;
         hw["avg_frame_jitter_ms"] = h.avg_frame_jitter_ms;

@@ -36,11 +36,16 @@ struct HardwareStatus {
     bool initialized = false;
     bool running = false;
     bool genlock_locked = false;
+    std::string reference_source_active; // e.g. "External", "FreeRun", "SDI In 3"
+    std::string reference_format;        // e.g. "1080i50", "625i50", "No Signal"
+    bool reference_rate_match = true;    // True if ref frequency matches playout standard (50Hz)
+    uint64_t genlock_unlock_events = 0;  // Count of Genlock lock-loss transitions
     bool sdi_input_locked = false;
     std::string sdi_input_format;
     bool bypass_relay_engaged = false;
     uint64_t output_frames = 0;
     uint64_t output_dropped_frames = 0;
+    uint64_t output_bad_xfers = 0;
     uint64_t input_frames = 0;
     uint64_t input_dropped_frames = 0;
     double avg_frame_jitter_ms = 0.0;

@@ -313,9 +313,9 @@ void EngineRunner::HealthAuditLoop() {
         std::ofstream csv(csv_path, std::ios::out | std::ios::app);
         if (csv.is_open()) {
             if (write_header) {
-                csv << "timestamp,transport,active_clip,program_tc,program_frames,hw_out_drops,underruns,"
+                csv << "timestamp,transport,active_clip,program_tc,program_frames,hw_out_drops,hw_bad_xfers,underruns,"
                        "gapless_switches,buf_depth,buf_cap,audio_shortfalls,audio_silence_frames,audio_clip_frames,"
-                       "pgm_ch1_db,pgm_ch2_db,sdi_in_locked,sdi_in_drops,genlock_locked,"
+                       "pgm_ch1_db,pgm_ch2_db,sdi_in_locked,sdi_in_drops,genlock_locked,ref_source,ref_format,genlock_unlocks,"
                        "proc_cpu_pct,sys_cpu_pct,proc_ram_mb,proc_priv_mb,sys_ram_used_mb,"
                        "pool_in_use,pool_overflows,avg_decode_ms,max_decode_ms\n";
             }
@@ -323,11 +323,13 @@ void EngineRunner::HealthAuditLoop() {
                                  (tel.transport_state == TransportState::Paused) ? "PAUSED" : "STOPPED";
             csv << ts_buf << ',' << tstate << ",\"" << tel.active_item_title << "\","
                 << tel.program_tc.ToString() << ',' << tel.total_program_frames << ','
-                << hw.output_dropped_frames << ',' << tel.underrun_frames << ','
+                << hw.output_dropped_frames << ',' << hw.output_bad_xfers << ',' << tel.underrun_frames << ','
                 << tel.gapless_switches << ',' << tel.playout_buffer_depth << ',' << tel.playout_buffer_capacity << ','
                 << tel.audio_shortfall_frames << ',' << tel.audio_silence_frames << ',' << tel.audio_clip_frames << ','
                 << std::fixed << std::setprecision(1) << tel.program_vu_dbfs[0] << ',' << tel.program_vu_dbfs[1] << ','
-                << (hw.sdi_input_locked ? 1 : 0) << ',' << hw.input_dropped_frames << ',' << (hw.genlock_locked ? 1 : 0) << ','
+                << (hw.sdi_input_locked ? 1 : 0) << ',' << hw.input_dropped_frames << ','
+                << (hw.genlock_locked ? 1 : 0) << ",\"" << hw.reference_source_active << "\",\"" << hw.reference_format << "\","
+                << hw.genlock_unlock_events << ','
                 << std::setprecision(2) << sys.process_cpu_percent << ',' << sys.system_cpu_percent << ','
                 << std::setprecision(1) << sys.process_ram_mb << ',' << sys.process_private_mb << ',' << sys.system_ram_used_mb << ','
                 << tel.frame_pool_in_use << ',' << tel.frame_pool_overflows << ','
@@ -341,9 +343,10 @@ void EngineRunner::HealthAuditLoop() {
             oss << std::fixed << std::setprecision(1)
                 << "HEALTH | frames=" << tel.total_program_frames
                 << " hwDrop=" << hw.output_dropped_frames
+                << " badXfer=" << hw.output_bad_xfers
                 << " underrun=" << tel.underrun_frames
                 << " audDrop=" << tel.audio_shortfall_frames
-                << " silence=" << tel.audio_silence_frames
+                << " ref=" << hw.reference_source_active << "(" << hw.reference_format << ",ulk=" << hw.genlock_unlock_events << ")"
                 << " buf=" << tel.playout_buffer_depth << "/" << tel.playout_buffer_capacity
                 << " dec=" << std::setprecision(2) << tel.avg_decode_ms << "ms(max " << tel.max_decode_ms << ")"
                 << " | CPU=" << std::setprecision(1) << sys.process_cpu_percent << "%(sys " << sys.system_cpu_percent << "%)"

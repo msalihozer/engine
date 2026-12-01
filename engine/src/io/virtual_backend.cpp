@@ -31,6 +31,9 @@ bool VirtualVideoIOBackend::Initialize(const EngineConfig& config, std::shared_p
     status_.device_name = "Virtual Broadcast SDI (" + config_.format.StandardName() + ")";
     status_.initialized = true;
     status_.genlock_locked = true;
+    status_.reference_source_active = "FreeRun";
+    status_.reference_format = config_.format.StandardName();
+    status_.reference_rate_match = true;
     status_.sdi_input_locked = true;
     status_.sdi_input_format = config_.format.StandardName();
     status_.temperature_c = 38.0;

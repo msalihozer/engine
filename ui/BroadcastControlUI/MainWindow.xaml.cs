@@ -247,11 +247,27 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(ClipsDirLabel.Text) || ClipsDirLabel.Text == "D:\\Clips")
             ClipsDirLabel.Text = st.ClipsDirectory;
 
-        BadgeGenlock.Text = st.Hardware.GenlockLocked ? "GENLOCK: LOCK" : "GENLOCK: UNLOCK";
-        BadgeGenlockBorder.Background = st.Hardware.GenlockLocked
+        string refSrc = string.IsNullOrEmpty(st.Hardware.ReferenceSourceActive) ? "Ref" : st.Hardware.ReferenceSourceActive;
+        string refFmt = string.IsNullOrEmpty(st.Hardware.ReferenceFormat) ? "--" : st.Hardware.ReferenceFormat;
+        bool refOk = st.Hardware.GenlockLocked && st.Hardware.ReferenceRateMatch;
+
+        BadgeGenlock.Text = !st.Hardware.ReferenceRateMatch
+            ? $"REF MISMATCH ({refFmt})"
+            : (st.Hardware.GenlockLocked ? $"REF: {refSrc} ({refFmt})" : $"REF: UNLOCK ({refFmt})");
+        BadgeGenlockBorder.Background = refOk
             ? new SolidColorBrush(Color.FromRgb(27, 58, 36))
-            : new SolidColorBrush(Color.FromRgb(64, 24, 24));
-        BadgeGenlock.Foreground = st.Hardware.GenlockLocked ? Brushes.LightGreen : Brushes.LightCoral;
+            : new SolidColorBrush(Color.FromRgb(84, 24, 24));
+        BadgeGenlock.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
+
+        TransportRefStatusText.Text = !st.Hardware.ReferenceRateMatch
+            ? $"UYUMSUZ! BNC={refFmt} → {refSrc} (Kopma:{st.Hardware.GenlockUnlockEvents})"
+            : $"{refSrc} | BNC: {refFmt} | {(st.Hardware.GenlockLocked ? "KİLİTLİ" : "KOPUK")} (Kopma:{st.Hardware.GenlockUnlockEvents})";
+        TransportRefStatusText.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
+
+        HwRefDiagText.Text =
+            $"Aktif Saat: {refSrc} | BNC Sinyal: {refFmt} | 50Hz Uyum: {(st.Hardware.ReferenceRateMatch ? "OK" : "UYUMSUZ!")} | " +
+            $"Durum: {(st.Hardware.GenlockLocked ? "KİLİTLİ" : "KİLİTSİZ")} | Kopma: {st.Hardware.GenlockUnlockEvents}";
+        HwRefDiagText.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
 
         BadgeSdiIn.Text = st.Hardware.SdiInputLocked ? $"SDI IN: {st.Hardware.SdiInputFormat}" : "SDI IN: NO SIGNAL";
         BadgeSdiInBorder.Background = st.Hardware.SdiInputLocked
@@ -266,10 +282,10 @@ public partial class MainWindow : Window
         var up = TimeSpan.FromSeconds(Math.Max(0, st.System.UptimeSeconds));
         HealthVideoText.Text =
             $"Toplam Kare : {st.TotalProgramFrames:N0}\n" +
-            $"HW Drop     : {st.Hardware.OutputDroppedFrames}\n" +
-            $"Underrun    : {st.UnderrunFrames}\n" +
-            $"Gapless     : {st.GaplessSwitches}\n" +
-            $"Decode (ms) : {st.AvgDecodeMs:F2} / max {st.MaxDecodeMs:F2}";
+            $"HW Drop/DMA : {st.Hardware.OutputDroppedFrames} (BadXfer:{st.Hardware.OutputBadXfers})\n" +
+            $"Underrun    : {st.UnderrunFrames} | Gapless: {st.GaplessSwitches}\n" +
+            $"Decode (ms) : {st.AvgDecodeMs:F2} / max {st.MaxDecodeMs:F2}\n" +
+            $"Ref/Genlock : {refSrc} ({refFmt}, Kopma:{st.Hardware.GenlockUnlockEvents})";
 
         double ch1 = st.ProgramVuDbfs.Length > 0 ? st.ProgramVuDbfs[0] : -96;
         double ch2 = st.ProgramVuDbfs.Length > 1 ? st.ProgramVuDbfs[1] : -96;
@@ -278,7 +294,7 @@ public partial class MainWindow : Window
             $"Sessizlik   : {st.AudioSilenceFrames} kare\n" +
             $"Clipping    : {st.AudioClipFrames} kare\n" +
             $"Ch1 / Ch2   : {ch1:F1} / {ch2:F1} dBFS\n" +
-            $"SDI In Drop : {st.Hardware.InputFrames} ({st.Hardware.SdiInputFormat})";
+            $"SDI In      : {st.Hardware.InputFrames:N0} ({st.Hardware.SdiInputFormat})";
 
         HealthSysText.Text =
             $"Motor CPU   : {st.System.ProcessCpuPercent:F1}%\n" +
@@ -345,19 +361,6 @@ public partial class MainWindow : Window
         BypassRelayBtn.Background = _bypassRelayActive
             ? new SolidColorBrush(Color.FromRgb(251, 140, 0))
             : new SolidColorBrush(Color.FromRgb(38, 50, 56));
-
-        // Ingest status
-        if (st.Ingest.Active)
-        {
-            string fname = string.IsNullOrEmpty(st.Ingest.CurrentFile) ? "" : Path.GetFileName(st.Ingest.CurrentFile);
-            IngestStatusText.Text = $"● REC {st.Ingest.DurationTc} ({fname})";
-            IngestStatusText.Foreground = Brushes.Red;
-        }
-        else
-        {
-            IngestStatusText.Text = "HAZIR (MXF OP1a)";
-            IngestStatusText.Foreground = new SolidColorBrush(Color.FromRgb(142, 155, 178));
-        }
     }
 
     private async Task RefreshPlaylistAsync()
@@ -505,17 +508,6 @@ public partial class MainWindow : Window
         _audioMonitor.Volume = (float)(e.NewValue / 100.0);
     }
 
-    private async void RecStartBtn_Click(object sender, RoutedEventArgs e)
-    {
-        string source = (IngestSourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "sdi_in";
-        string prefix = string.IsNullOrWhiteSpace(IngestPrefixBox.Text) ? "INGEST" : IngestPrefixBox.Text.Trim();
-        var r = await _rpc.CallAsync("ingest.start", new { source, prefix, segment_minutes = 60 });
-        if (!r.Ok) MessageBox.Show(r.Error, "MXF Kayıt Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
-    }
-
-    private async void RecStopBtn_Click(object sender, RoutedEventArgs e) =>
-        await _rpc.CallAsync("ingest.stop");
-
     private async void RefreshClipsBtn_Click(object sender, RoutedEventArgs e) => await RefreshClipsAsync(true);
     private void ClipFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyClipFilter();
 
@@ -635,7 +627,6 @@ public partial class MainWindow : Window
                 SelectComboByTag(HwSdiIn2Combo, cfg.SdiInputSecondaryChannel.ToString());
                 SelectComboByTag(HwRefCombo, cfg.ReferenceSource);
                 HwClipsDirBox.Text = cfg.ClipsDirectory;
-                HwRecDirBox.Text = cfg.RecordingsDirectory;
             }
         }
     }
@@ -660,8 +651,7 @@ public partial class MainWindow : Window
             sdi_input_channel = GetComboTagInt(HwSdiIn1Combo, 3),
             sdi_input_secondary_channel = GetComboTagInt(HwSdiIn2Combo, 4),
             reference_source = refSrc,
-            clips_directory = HwClipsDirBox.Text.Trim(),
-            recordings_directory = HwRecDirBox.Text.Trim()
+            clips_directory = HwClipsDirBox.Text.Trim()
         });
 
         if (resp.Ok)

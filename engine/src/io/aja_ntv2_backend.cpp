@@ -129,13 +129,39 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
 
     // Configure Reference / Genlock AFTER SetVideoFormat (matches official AJA NTV2Player)
     NTV2ReferenceSource ref = NTV2_REFERENCE_FREERUN;
-    if (config_.reference_source == "external") ref = NTV2_REFERENCE_EXTERNAL;
-    else if (config_.reference_source == "sdi_in") ref = NTV2_REFERENCE_INPUT1;
-    impl_->card.SetReference(ref);
-    if (ref == NTV2_REFERENCE_EXTERNAL && impl_->card.GetReferenceVideoFormat() == NTV2_FORMAT_UNKNOWN) {
-        BC_LOG_WARN("AjaNtv2", "External Genlock not detected; switching temporarily to FreeRun so SDI output stays active.");
-        impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
+    if (config_.reference_source == "external") {
+        ref = NTV2_REFERENCE_EXTERNAL;
+    } else if (config_.reference_source == "sdi_in") {
+        ref = ::NTV2InputSourceToReferenceSource(::NTV2ChannelToInputSource(impl_->capture_channel));
     }
+    impl_->card.SetReference(ref);
+
+    const NTV2VideoFormat ref_fmt_init = impl_->card.GetReferenceVideoFormat();
+    const NTV2FrameRate play_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(impl_->ntv2_format));
+    bool ref_rate_match_init = true;
+    if (ref == NTV2_REFERENCE_EXTERNAL) {
+        if (ref_fmt_init == NTV2_FORMAT_UNKNOWN) {
+            BC_LOG_WARN("GenlockHealth", "External Genlock BNC signal NOT detected; switching to FreeRun so SDI output stays clean.");
+            impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
+            ref = NTV2_REFERENCE_FREERUN;
+        } else {
+            const NTV2FrameRate ref_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(ref_fmt_init));
+            if (ref_fam != play_fam) {
+                ref_rate_match_init = false;
+                BC_LOG_ERROR("GenlockHealth", "EXTERNAL REFERENCE RATE MISMATCH! Ref=" +
+                                              ::NTV2VideoFormatToString(ref_fmt_init) + " vs Playout=" +
+                                              ::NTV2VideoFormatToString(impl_->ntv2_format) +
+                                              " — switching to FreeRun to prevent mid-clip glitches!");
+                impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
+                ref = NTV2_REFERENCE_FREERUN;
+            }
+        }
+    }
+    NTV2ReferenceSource active_ref = ref;
+    impl_->card.GetReference(active_ref);
+    BC_LOG_INFO("GenlockHealth", "Reference active=" + ::NTV2ReferenceSourceToString(active_ref, true) +
+                                 " RefBNC=" + (ref_fmt_init != NTV2_FORMAT_UNKNOWN ? ::NTV2VideoFormatToString(ref_fmt_init) : std::string("No Signal")) +
+                                 " RateMatch=" + (ref_rate_match_init ? "OK" : "MISMATCH"));
 
     if (impl_->card.features().HasBiDirectionalSDI()) {
         impl_->card.SetSDITransmitEnable(impl_->playout_channel, true);
@@ -225,7 +251,10 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
         status_.backend_name = "AJA NTV2";
         status_.device_name = impl_->card.GetDisplayName();
         status_.initialized = true;
-        status_.genlock_locked = (impl_->card.GetReferenceVideoFormat() != NTV2_FORMAT_UNKNOWN);
+        status_.genlock_locked = (active_ref == NTV2_REFERENCE_FREERUN) || (ref_fmt_init != NTV2_FORMAT_UNKNOWN && ref_rate_match_init);
+        status_.reference_source_active = ::NTV2ReferenceSourceToString(active_ref, true);
+        status_.reference_format = (ref_fmt_init != NTV2_FORMAT_UNKNOWN) ? ::NTV2VideoFormatToString(ref_fmt_init) : "No Signal";
+        status_.reference_rate_match = ref_rate_match_init;
     }
     BC_LOG_INFO("AjaNtv2", "Initialized AJA card: " + impl_->card.GetDisplayName() +
                            " (Standard=" + ::NTV2VideoFormatToString(impl_->ntv2_format) +
@@ -381,10 +410,14 @@ void AjaNtv2Backend::PlayoutLoop() {
     int64_t seq = 0;
     uint64_t good_xfers = 0;
     uint64_t bad_xfers = 0;
+    uint64_t genlock_unlocks = 0;
+    bool prev_ref_locked = true;
+    bool prev_ref_init = false;
     bool ac_started = false;
     AUTOCIRCULATE_STATUS ac_status;
     AUTOCIRCULATE_TRANSFER xfer;
     const NTV2TCIndex tc_index = ::NTV2ChannelToTimecodeIndex(impl_->playout_channel, false);
+    const NTV2FrameRate play_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(impl_->ntv2_format));
 
     while (running_.load(std::memory_order_acquire)) {
         if (!impl_->card.AutoCirculateGetStatus(impl_->playout_channel, ac_status) ||
@@ -439,7 +472,29 @@ void AjaNtv2Backend::PlayoutLoop() {
         }
 
         if ((seq & 15) == 0) {
-            bool ref_locked = (impl_->card.GetReferenceVideoFormat() != NTV2_FORMAT_UNKNOWN);
+            NTV2ReferenceSource cur_ref = NTV2_REFERENCE_FREERUN;
+            impl_->card.GetReference(cur_ref);
+            const NTV2VideoFormat ref_fmt = impl_->card.GetReferenceVideoFormat();
+            const bool ref_present = (ref_fmt != NTV2_FORMAT_UNKNOWN);
+            const bool rate_match = !ref_present ||
+                                    (::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(ref_fmt)) == play_fam);
+            const bool ref_locked = (cur_ref == NTV2_REFERENCE_FREERUN)
+                                        ? true
+                                        : (ref_present && rate_match);
+            const std::string ref_src_str = ::NTV2ReferenceSourceToString(cur_ref, true);
+            const std::string ref_fmt_str = ref_present ? ::NTV2VideoFormatToString(ref_fmt) : "No Signal";
+
+            if (prev_ref_init && prev_ref_locked && !ref_locked) {
+                genlock_unlocks++;
+                BC_LOG_WARN("GenlockHealth", "GENLOCK_UNLOCKED count=" + std::to_string(genlock_unlocks) +
+                                             " src=" + ref_src_str + " refBnc=" + ref_fmt_str +
+                                             " rateMatch=" + (rate_match ? "OK" : "MISMATCH"));
+            } else if (prev_ref_init && !prev_ref_locked && ref_locked) {
+                BC_LOG_INFO("GenlockHealth", "GENLOCK_RECOVERED src=" + ref_src_str + " refBnc=" + ref_fmt_str);
+            }
+            prev_ref_locked = ref_locked;
+            prev_ref_init = true;
+
             std::vector<SdiPortInfo> ports;
             for (int p = 1; p <= 4; ++p) {
                 SdiPortInfo pi;
@@ -456,7 +511,7 @@ void AjaNtv2Backend::PlayoutLoop() {
                     pi.locked = true;
                 } else {
                     pi.direction = "IN";
-                    pi.role = (p == config_.sdi_input_channel) ? "Live/Ingest In" : "Secondary In";
+                    pi.role = (p == config_.sdi_input_channel) ? "Live In" : "Secondary In";
                     NTV2VideoFormat inf = impl_->card.GetInputVideoFormat(NTV2ChannelToInputSource(static_cast<NTV2Channel>(p - 1)));
                     pi.locked = (inf != NTV2_FORMAT_UNKNOWN);
                     pi.signal_format = pi.locked ? ::NTV2VideoFormatToString(inf) : "No Signal";
@@ -466,7 +521,12 @@ void AjaNtv2Backend::PlayoutLoop() {
             std::lock_guard<std::mutex> lock(status_mutex_);
             status_.output_frames = good_xfers;
             status_.output_dropped_frames = ac_status.acFramesDropped + bad_xfers;
+            status_.output_bad_xfers = bad_xfers;
             status_.genlock_locked = ref_locked;
+            status_.reference_source_active = ref_src_str;
+            status_.reference_format = ref_fmt_str;
+            status_.reference_rate_match = rate_match;
+            status_.genlock_unlock_events = genlock_unlocks;
             status_.sdi_ports = std::move(ports);
         }
     }

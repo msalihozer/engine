@@ -106,11 +106,16 @@ public sealed class HardwareStatusDto
     [JsonPropertyName("device_name")] public string DeviceName { get; set; } = "";
     [JsonPropertyName("running")] public bool Running { get; set; }
     [JsonPropertyName("genlock_locked")] public bool GenlockLocked { get; set; }
+    [JsonPropertyName("reference_source_active")] public string ReferenceSourceActive { get; set; } = "";
+    [JsonPropertyName("reference_format")] public string ReferenceFormat { get; set; } = "";
+    [JsonPropertyName("reference_rate_match")] public bool ReferenceRateMatch { get; set; } = true;
+    [JsonPropertyName("genlock_unlock_events")] public long GenlockUnlockEvents { get; set; }
     [JsonPropertyName("sdi_input_locked")] public bool SdiInputLocked { get; set; }
     [JsonPropertyName("sdi_input_format")] public string SdiInputFormat { get; set; } = "";
     [JsonPropertyName("bypass_relay_engaged")] public bool BypassRelayEngaged { get; set; }
     [JsonPropertyName("output_frames")] public long OutputFrames { get; set; }
     [JsonPropertyName("output_dropped_frames")] public long OutputDroppedFrames { get; set; }
+    [JsonPropertyName("output_bad_xfers")] public long OutputBadXfers { get; set; }
     [JsonPropertyName("input_frames")] public long InputFrames { get; set; }
     [JsonPropertyName("avg_frame_jitter_ms")] public double AvgFrameJitterMs { get; set; }
     [JsonPropertyName("max_frame_jitter_ms")] public double MaxFrameJitterMs { get; set; }
