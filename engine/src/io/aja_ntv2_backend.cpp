@@ -33,6 +33,9 @@ struct AjaNtv2Backend::Impl {
     NTV2AudioSystem capture_audio_sys = NTV2_AUDIOSYSTEM_3;
     NTV2VideoFormat ntv2_format = NTV2_FORMAT_1080i_5000;
     NTV2FrameBufferFormat ntv2_fbf = NTV2_FBF_8BIT_YCBCR;
+    bool stream_acquired = false;
+    uint32_t app_signature = NTV2_FOURCC('B', 'C', 'P', 'O');
+    int32_t app_pid = 0;
 #endif
     bool has_mirror_output = false;
     bool has_capture_channel = false;
@@ -111,10 +114,51 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
 
     const NTV2Standard ntv2_std = ::GetNTV2StandardFromVideoFormat(impl_->ntv2_format);
 
-    // Take full clean control of the AJA card (matches official AJA NTV2Player setup)
-    impl_->card.SetEveryFrameServices(NTV2_OEM_TASKS);
-    impl_->card.SetMultiFormatMode(true);
+    // Inspect previous card owner & take exclusive OEM control (prevents AJA Control Panel / AJAAgent interference!)
+    ULWord prev_sig = 0;
+    int32_t prev_pid = 0;
+    impl_->card.GetStreamingApplication(prev_sig, prev_pid);
+    if (prev_sig != 0 || prev_pid != 0) {
+        char sig_str[5] = {
+            static_cast<char>((prev_sig >> 24) & 0xFF),
+            static_cast<char>((prev_sig >> 16) & 0xFF),
+            static_cast<char>((prev_sig >> 8) & 0xFF),
+            static_cast<char>(prev_sig & 0xFF),
+            '\0'
+        };
+        BC_LOG_WARN("AjaNtv2", "Previous AJA card owner detected: sig='" + std::string(sig_str) +
+                               "' pid=" + std::to_string(prev_pid) + " — taking exclusive OEM control.");
+    }
+#ifdef _WIN32
+    impl_->app_pid = static_cast<int32_t>(GetCurrentProcessId());
+#else
+    impl_->app_pid = 1;
+#endif
+    impl_->stream_acquired = impl_->card.AcquireStreamForApplication(impl_->app_signature, impl_->app_pid);
+    if (!impl_->stream_acquired) {
+        BC_LOG_WARN("AjaNtv2", "AcquireStreamForApplication returned false (another app holds stream lock); forcing OEM task mode.");
+    }
+
+    // Stop any stale AutoCirculate on ALL 4 channels and disable all FrameStores before clean setup
+    for (int ch = 0; ch < 4; ++ch) {
+        impl_->card.AutoCirculateStop(static_cast<NTV2Channel>(ch));
+    }
+    NTV2ChannelSet prev_enabled;
+    if (impl_->card.GetEnabledChannels(prev_enabled) && !prev_enabled.empty()) {
+        impl_->card.DisableChannels(prev_enabled);
+    }
+
+    // Single unified 1080i50 clock domain across the entire card (zero inter-channel clock drift!)
+    impl_->card.SetTaskMode(NTV2_OEM_TASKS);
+    impl_->card.SetMultiFormatMode(false);
     impl_->card.ClearRouting();
+
+    // Disable mechanical SDI bypass watchdog relays if present so relays NEVER click into bypass mid-clip
+    if (impl_->card.features().HasSDIRelays()) {
+        impl_->card.SetSDIWatchdogEnable(false, 0);
+        impl_->card.SetSDIWatchdogEnable(false, 1);
+        BC_LOG_INFO("AjaNtv2", "Hardware SDI bypass relays detected; watchdog auto-bypass disabled.");
+    }
 
     // ------------------------------------------------------------------------
     // Configure Playout Channel (FrameStore -> SDI Out, e.g. Corvid44 SDI 1)
@@ -166,6 +210,11 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     if (impl_->card.features().HasBiDirectionalSDI()) {
         impl_->card.SetSDITransmitEnable(impl_->playout_channel, true);
     }
+    const bool is_3g = (config_.format.standard == VideoStandard::HD_1080p50);
+    impl_->card.SetSDIOut3GEnable(impl_->playout_channel, is_3g);
+    impl_->card.SetSDIOut3GbEnable(impl_->playout_channel, false);
+    impl_->card.SetSDIOutLevelAtoLevelBConversion(static_cast<UWord>(impl_->playout_channel), false);
+    impl_->card.SetSDIOutRGBLevelAConversion(static_cast<UWord>(impl_->playout_channel), false);
     impl_->card.SetSDIOutputStandard(impl_->playout_channel, ntv2_std);
     impl_->card.SetRP188Mode(impl_->playout_channel, NTV2_RP188_OUTPUT);
     impl_->card.SetRP188SourceFilter(impl_->playout_channel, 0);
@@ -197,6 +246,10 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
         if (impl_->card.features().HasBiDirectionalSDI()) {
             impl_->card.SetSDITransmitEnable(impl_->playout_mirror_channel, true);
         }
+        impl_->card.SetSDIOut3GEnable(impl_->playout_mirror_channel, is_3g);
+        impl_->card.SetSDIOut3GbEnable(impl_->playout_mirror_channel, false);
+        impl_->card.SetSDIOutLevelAtoLevelBConversion(static_cast<UWord>(impl_->playout_mirror_channel), false);
+        impl_->card.SetSDIOutRGBLevelAConversion(static_cast<UWord>(impl_->playout_mirror_channel), false);
         impl_->card.SetSDIOutputStandard(impl_->playout_mirror_channel, ntv2_std);
         impl_->card.SetRP188Mode(impl_->playout_mirror_channel, NTV2_RP188_OUTPUT);
         impl_->card.SetRP188SourceFilter(impl_->playout_mirror_channel, 0);
@@ -300,6 +353,18 @@ bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback 
     BC_LOG_INFO("AjaNtv2", "Playout AutoCirculate SDRAM frames allocated: " +
                            std::to_string(out_st.GetStartFrame()) + ".." + std::to_string(out_st.GetEndFrame()));
 
+    // Pre-clear every allocated SDRAM frame to clean broadcast Black (eliminates stale AJA test patterns!)
+    if (pool_) {
+        auto blk = pool_->Acquire();
+        blk->ClearToBlackAndSilence();
+        for (uint16_t fn = out_st.GetStartFrame(); fn <= out_st.GetEndFrame(); ++fn) {
+            impl_->card.DMAWriteFrame(static_cast<ULWord>(fn),
+                                      reinterpret_cast<const ULWord*>(blk->video_data.data()),
+                                      static_cast<ULWord>(blk->video_data.size()),
+                                      impl_->playout_channel);
+        }
+    }
+
     if (impl_->has_capture_channel) {
         if (impl_->card.AutoCirculateInitForInput(
                 impl_->capture_channel, 7, impl_->capture_audio_sys,
@@ -356,6 +421,10 @@ void AjaNtv2Backend::Shutdown() {
         impl_->card.UnsubscribeOutputVerticalEvent(impl_->playout_channel);
         if (impl_->has_capture_channel) {
             impl_->card.UnsubscribeInputVerticalEvent(impl_->capture_channel);
+        }
+        if (impl_->stream_acquired) {
+            impl_->card.ReleaseStreamForApplication(impl_->app_signature, impl_->app_pid);
+            impl_->stream_acquired = false;
         }
         impl_->card.Close();
     }
@@ -420,8 +489,10 @@ void AjaNtv2Backend::PlayoutLoop() {
     const NTV2FrameRate play_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(impl_->ntv2_format));
 
     while (running_.load(std::memory_order_acquire)) {
+        // Maintain a steady 3..4 frame queue inside the 7-frame SDRAM ring (never cram to bufLevel=6 / availOut=1!)
         if (!impl_->card.AutoCirculateGetStatus(impl_->playout_channel, ac_status) ||
-            !ac_status.CanAcceptMoreOutputFrames()) {
+            !ac_status.CanAcceptMoreOutputFrames() ||
+            ac_status.GetBufferLevel() >= 4) {
             impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel);
             continue;
         }
@@ -471,7 +542,20 @@ void AjaNtv2Backend::PlayoutLoop() {
             }
         }
 
-        if ((seq & 15) == 0) {
+        if ((seq & 3) == 0) {
+            // Detect if any external process (AJA Control Panel / AJAAgent) hijacked TaskMode!
+            NTV2TaskMode cur_mode = NTV2_OEM_TASKS;
+            if (impl_->card.GetTaskMode(cur_mode) && cur_mode != NTV2_OEM_TASKS) {
+                ULWord owner_sig = 0;
+                int32_t owner_pid = 0;
+                impl_->card.GetStreamingApplication(owner_sig, owner_pid);
+                BC_LOG_ERROR("AjaNtv2", "EXTERNAL APP HIJACKED AJA TASK MODE! mode=" +
+                                        std::to_string(static_cast<int>(cur_mode)) +
+                                        " owner_pid=" + std::to_string(owner_pid) +
+                                        " — restoring NTV2_OEM_TASKS.");
+                impl_->card.SetTaskMode(NTV2_OEM_TASKS);
+            }
+
             NTV2ReferenceSource cur_ref = NTV2_REFERENCE_FREERUN;
             impl_->card.GetReference(cur_ref);
             const NTV2VideoFormat ref_fmt = impl_->card.GetReferenceVideoFormat();
@@ -495,39 +579,41 @@ void AjaNtv2Backend::PlayoutLoop() {
             prev_ref_locked = ref_locked;
             prev_ref_init = true;
 
-            std::vector<SdiPortInfo> ports;
-            for (int p = 1; p <= 4; ++p) {
-                SdiPortInfo pi;
-                pi.port_number = p;
-                if (p == config_.sdi_output_channel) {
-                    pi.direction = "OUT";
-                    pi.role = "Program Out";
-                    pi.signal_format = config_.format.StandardName();
-                    pi.locked = true;
-                } else if (impl_->has_mirror_output && p == config_.sdi_output_mirror_channel) {
-                    pi.direction = "OUT";
-                    pi.role = "Mirror Out";
-                    pi.signal_format = config_.format.StandardName();
-                    pi.locked = true;
-                } else {
-                    pi.direction = "IN";
-                    pi.role = (p == config_.sdi_input_channel) ? "Live In" : "Secondary In";
-                    NTV2VideoFormat inf = impl_->card.GetInputVideoFormat(NTV2ChannelToInputSource(static_cast<NTV2Channel>(p - 1)));
-                    pi.locked = (inf != NTV2_FORMAT_UNKNOWN);
-                    pi.signal_format = pi.locked ? ::NTV2VideoFormatToString(inf) : "No Signal";
+            if ((seq & 15) == 0) {
+                std::vector<SdiPortInfo> ports;
+                for (int p = 1; p <= 4; ++p) {
+                    SdiPortInfo pi;
+                    pi.port_number = p;
+                    if (p == config_.sdi_output_channel) {
+                        pi.direction = "OUT";
+                        pi.role = "Program Out";
+                        pi.signal_format = config_.format.StandardName();
+                        pi.locked = true;
+                    } else if (impl_->has_mirror_output && p == config_.sdi_output_mirror_channel) {
+                        pi.direction = "OUT";
+                        pi.role = "Mirror Out";
+                        pi.signal_format = config_.format.StandardName();
+                        pi.locked = true;
+                    } else {
+                        pi.direction = "IN";
+                        pi.role = (p == config_.sdi_input_channel) ? "Live In" : "Secondary In";
+                        NTV2VideoFormat inf = impl_->card.GetInputVideoFormat(NTV2ChannelToInputSource(static_cast<NTV2Channel>(p - 1)));
+                        pi.locked = (inf != NTV2_FORMAT_UNKNOWN);
+                        pi.signal_format = pi.locked ? ::NTV2VideoFormatToString(inf) : "No Signal";
+                    }
+                    ports.push_back(std::move(pi));
                 }
-                ports.push_back(std::move(pi));
+                std::lock_guard<std::mutex> lock(status_mutex_);
+                status_.output_frames = good_xfers;
+                status_.output_dropped_frames = ac_status.acFramesDropped + bad_xfers;
+                status_.output_bad_xfers = bad_xfers;
+                status_.genlock_locked = ref_locked;
+                status_.reference_source_active = ref_src_str;
+                status_.reference_format = ref_fmt_str;
+                status_.reference_rate_match = rate_match;
+                status_.genlock_unlock_events = genlock_unlocks;
+                status_.sdi_ports = std::move(ports);
             }
-            std::lock_guard<std::mutex> lock(status_mutex_);
-            status_.output_frames = good_xfers;
-            status_.output_dropped_frames = ac_status.acFramesDropped + bad_xfers;
-            status_.output_bad_xfers = bad_xfers;
-            status_.genlock_locked = ref_locked;
-            status_.reference_source_active = ref_src_str;
-            status_.reference_format = ref_fmt_str;
-            status_.reference_rate_match = rate_match;
-            status_.genlock_unlock_events = genlock_unlocks;
-            status_.sdi_ports = std::move(ports);
         }
     }
 #ifdef _WIN32
