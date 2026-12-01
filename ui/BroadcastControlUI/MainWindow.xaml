@@ -10,7 +10,7 @@
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="330"/>
+            <RowDefinition Height="340"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
@@ -22,7 +22,7 @@
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border x:Name="ConnectionDot" Width="10" Height="10" CornerRadius="5" Background="#E53935" Margin="0,0,8,0"/>
                     <TextBlock Text="ENGINE:" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"/>
-                    <TextBox x:Name="HostBox" Text="127.0.0.1" Width="115" Background="#0D0F14" Foreground="White"
+                    <TextBox x:Name="HostBox" Text="192.168.3.206" Width="115" Background="#0D0F14" Foreground="White"
                              BorderBrush="#364156" Padding="6,3" VerticalContentAlignment="Center" Margin="0,0,4,0"/>
                     <TextBox x:Name="PortBox" Text="9550" Width="56" Background="#0D0F14" Foreground="White"
                              BorderBrush="#364156" Padding="6,3" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
@@ -37,10 +37,7 @@
                         <TextBlock x:Name="BadgeHardware" Text="HW: OFFLINE" FontSize="11" Foreground="#CFD8DC"/>
                     </Border>
                     <Border x:Name="BadgeGenlockBorder" Background="#2B1E1E" CornerRadius="4" Padding="8,4" Margin="6,0,0,0">
-                        <TextBlock x:Name="BadgeGenlock" Text="GENLOCK: --" FontWeight="SemiBold" FontSize="11" Foreground="#EF9A9A"/>
-                    </Border>
-                    <Border x:Name="BadgeSdiInBorder" Background="#2B1E1E" CornerRadius="4" Padding="8,4" Margin="6,0,0,0">
-                        <TextBlock x:Name="BadgeSdiIn" Text="SDI IN: --" FontWeight="SemiBold" FontSize="11" Foreground="#EF9A9A"/>
+                        <TextBlock x:Name="BadgeGenlock" Text="REF: --" FontWeight="SemiBold" FontSize="11" Foreground="#EF9A9A"/>
                     </Border>
                     <Border Background="#1E2636" CornerRadius="4" Padding="8,4" Margin="6,0,0,0">
                         <TextBlock x:Name="BadgeBuffer" Text="BUF: 0/0 | DROP: 0 | AUD: 0" FontFamily="Consolas" FontSize="11" Foreground="#A5D6A7"/>
@@ -52,7 +49,7 @@
             </DockPanel>
         </Border>
 
-        <!-- ROW 1: DUAL MONITORS (PROGRAM ON-AIR & SDI IN LIVE FEED) + VU METERS + TIMECODE -->
+        <!-- ROW 1: SINGLE PROGRAM MONITOR + 8-CH VU (LEFT) & BROADCAST TIMING / RUNDOWN SUMMARY (RIGHT) -->
         <Grid Grid.Row="1" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.25*"/>
@@ -60,7 +57,7 @@
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- PROGRAM MONITOR (ON-AIR) -->
+            <!-- SINGLE PROGRAM (ON-AIR) MONITOR + 8-CH PGM VU -->
             <Border Grid.Column="0" Background="{StaticResource BgPanel}" BorderBrush="{StaticResource BorderSubtle}"
                     BorderThickness="1" CornerRadius="6" Padding="10">
                 <Grid>
@@ -74,7 +71,6 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <DockPanel Grid.Row="0" Margin="0,0,0,6">
@@ -82,33 +78,12 @@
                                 <TextBlock x:Name="ProgramTallyText" Text="STANDBY" FontWeight="Bold" FontSize="12" Foreground="White"/>
                             </Border>
                             <TextBlock x:Name="ActiveClipTitle" Text="Aktif klip yok" Margin="10,0,0,0" VerticalAlignment="Center"
-                                       FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="CuedClipTitle" DockPanel.Dock="Right" Text="NEXT: --" VerticalAlignment="Center"
-                                       Foreground="#81C784" FontSize="12" FontWeight="SemiBold"/>
+                                       FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
 
                         <Border Grid.Row="1" Background="Black" BorderBrush="#2E3648" BorderThickness="1" CornerRadius="4">
                             <Image x:Name="ProgramPreviewImage" Stretch="Uniform"/>
                         </Border>
-
-                        <Grid Grid.Row="2" Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="#0D0F14" CornerRadius="4" Padding="10,4" Margin="0,0,4,0">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="PGM TC " Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="ProgramTcText" Text="00:00:00:00" FontFamily="Consolas" FontSize="20" FontWeight="Bold" Foreground="#FF5252"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="1" Background="#0D0F14" CornerRadius="4" Padding="10,4" Margin="4,0,0,0">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="KALAN  " Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="RemainingTcText" Text="00:00:00:00" FontFamily="Consolas" FontSize="20" FontWeight="Bold" Foreground="#FFD54F"/>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
                     </Grid>
 
                     <!-- 8-Channel Program Audio VU Meter -->
@@ -127,100 +102,127 @@
                 </Grid>
             </Border>
 
-            <!-- SDI INPUT (LIVE FEED) MONITOR -->
+            <!-- BROADCAST TIMING, COUNTDOWN & PLAYLIST DURATION DASHBOARD -->
             <Border Grid.Column="2" Background="{StaticResource BgPanel}" BorderBrush="{StaticResource BorderSubtle}"
-                    BorderThickness="1" CornerRadius="6" Padding="10">
+                    BorderThickness="1" CornerRadius="6" Padding="12">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="92"/>
-                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                    <Grid Grid.Column="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
+                    <!-- Active Clip Countdown & Progress -->
+                    <Border Grid.Row="0" Background="#0D1017" BorderBrush="#273144" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,8">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,2">
+                                <TextBlock Text="AKTİF KLİP — KALAN SÜRE" FontSize="10" FontWeight="Bold" Foreground="#90CAF9" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ClipProgressPctText" DockPanel.Dock="Right" Text="0%" FontFamily="Consolas" FontSize="11"
+                                           FontWeight="Bold" Foreground="#FFD54F" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <TextBlock x:Name="RemainingTcText" Text="00:00:00:00" FontFamily="Consolas" FontSize="30"
+                                       FontWeight="Bold" Foreground="#FFD54F" Margin="0,0,0,6"/>
+                            <ProgressBar x:Name="ClipProgressBar" Height="8" Minimum="0" Maximum="100" Value="0"
+                                         Background="#1E2534" Foreground="#43A047" BorderThickness="0" Margin="0,0,0,8"/>
 
-                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                            <Border Background="#E65100" CornerRadius="4" Padding="8,3" DockPanel.Dock="Left">
-                                <TextBlock Text="SDI IN (LIVE)" FontWeight="Bold" FontSize="11" Foreground="White"/>
+                            <UniformGrid Columns="3">
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="KLİP SÜRESİ" FontSize="9" FontWeight="Bold" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock x:Name="ClipTotalTcText" Text="00:00:00:00" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="#E0E6F0"/>
+                                </StackPanel>
+                                <StackPanel Margin="3,0,3,0">
+                                    <TextBlock Text="GEÇEN SÜRE" FontSize="9" FontWeight="Bold" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock x:Name="ClipElapsedTcText" Text="00:00:00:00" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="#81C784"/>
+                                </StackPanel>
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="PGM TC" FontSize="9" FontWeight="Bold" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock x:Name="ProgramTcText" Text="00:00:00:00" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="#FF6B6B"/>
+                                </StackPanel>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Next Clip Card -->
+                    <Border Grid.Row="1" Background="#0F141D" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10,7" Margin="0,0,0,8">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Background="#1B5E20" CornerRadius="3" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock Text="SIRADAKİ" FontSize="9" FontWeight="Bold" Foreground="White"/>
                             </Border>
-                            <TextBlock x:Name="SdiInFormatText" Text="1080i50" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" FontSize="12"/>
+                            <TextBlock x:Name="CuedClipDurText" DockPanel.Dock="Right" Text="00:00:00:00" FontFamily="Consolas"
+                                       FontSize="12" FontWeight="Bold" Foreground="#A5D6A7" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            <TextBlock x:Name="CuedClipTitle" Text="--" VerticalAlignment="Center"
+                                       Foreground="#E0E6F0" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
+                    </Border>
 
-                        <Border Grid.Row="1" Background="Black" BorderBrush="#2E3648" BorderThickness="1" CornerRadius="4">
-                            <Image x:Name="SdiInPreviewImage" Stretch="Uniform"/>
-                        </Border>
-
-                        <Border Grid.Row="2" Background="#0D0F14" CornerRadius="4" Padding="10,4" Margin="0,8,0,0">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="SDI IN TC " Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="SdiInTcText" Text="00:00:00:00" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Foreground="#FFB74D"/>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-
-                    <!-- 8-Channel SDI In VU Meter -->
-                    <Border Grid.Column="2" Background="#0D0F14" BorderBrush="#262D3D" BorderThickness="1" CornerRadius="4" Padding="6">
-                        <Grid>
+                    <!-- Playlist / Rundown Totals -->
+                    <Border Grid.Row="2" Background="#0D1017" BorderBrush="#273144" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,8">
+                        <Grid VerticalAlignment="Center">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="SDI IN VU" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                            <UniformGrid x:Name="SdiInVuGrid" Grid.Row="1" Columns="8" Margin="2"/>
-                            <TextBlock Grid.Row="2" Text="1 2 3 4 5 6 7 8" FontFamily="Consolas" FontSize="9" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            <UniformGrid Grid.Row="0" Columns="2" Margin="0,0,0,6">
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="LİSTEDE KALAN TOPLAM" FontSize="9" FontWeight="Bold" Foreground="#80DEEA"/>
+                                    <TextBlock x:Name="PlaylistRemainingText" Text="00:00:00:00" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Foreground="#80DEEA"/>
+                                </StackPanel>
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="LİSTE TOPLAM SÜRE" FontSize="9" FontWeight="Bold" Foreground="#B0BEC5"/>
+                                    <TextBlock x:Name="PlaylistTotalText" Text="00:00:00:00" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Foreground="#E0E6F0"/>
+                                </StackPanel>
+                            </UniformGrid>
+                            <UniformGrid Grid.Row="1" Columns="2">
+                                <TextBlock x:Name="PlaylistCountText" Text="Liste: 0 klip (0 tamamlandı)" FontSize="11" Foreground="#90A4AE"/>
+                                <TextBlock x:Name="PlaylistEtaText" Text="Tahmini Bitiş: --:--:--" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="#FFE082"/>
+                            </UniformGrid>
                         </Grid>
+                    </Border>
+
+                    <!-- Compact Reference / Genlock Strip -->
+                    <Border Grid.Row="3" Background="#121620" BorderBrush="#2E3648" BorderThickness="1" CornerRadius="4" Padding="8,5">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="REF / GENLOCK:" FontWeight="Bold" FontSize="10" Foreground="#90CAF9" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="TransportRefStatusText" Text="--" FontFamily="Consolas" FontSize="11"
+                                       Foreground="#CFD8DC" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
                     </Border>
                 </Grid>
             </Border>
         </Grid>
 
-        <!-- ROW 2: PLAYOUT TRANSPORT DECK + LIVE/FAILSAFE SWITCHER + HEADPHONE & REF MONITOR -->
+        <!-- ROW 2: PLAYOUT TRANSPORT DECK + HEADPHONE MONITOR (NO INGEST/RECORDING) -->
         <Border Grid.Row="2" Background="{StaticResource BgPanel}" BorderBrush="{StaticResource BorderSubtle}"
                 BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
             <DockPanel LastChildFill="True">
-                <!-- Transport Buttons -->
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="▶ PLAY" Style="{StaticResource McrButton}" Background="#2E7D32" BorderBrush="#43A047" Click="PlayBtn_Click" Margin="0,0,6,0" MinWidth="82"/>
+                    <Button Content="▶ PLAY" Style="{StaticResource McrButton}" Background="#2E7D32" BorderBrush="#43A047" Click="PlayBtn_Click" Margin="0,0,6,0" MinWidth="88"/>
                     <Button Content="⏭ TAKE NEXT" Style="{StaticResource McrButton}" Background="#1565C0" BorderBrush="#1E88E5" Click="TakeNextBtn_Click" Margin="0,0,6,0"/>
                     <Button Content="⏸ HOLD" Style="{StaticResource McrButton}" Click="PauseBtn_Click" Margin="0,0,6,0"/>
-                    <Button Content="■ STOP" Style="{StaticResource McrButton}" Click="StopBtn_Click" Margin="0,0,14,0"/>
+                    <Button Content="■ STOP" Style="{StaticResource McrButton}" Click="StopBtn_Click" Margin="0,0,16,0"/>
 
                     <Button x:Name="LiveOverrideBtn" Content="LIVE SDI PASS-THROUGH" Style="{StaticResource McrButton}"
                             Background="#5D4037" BorderBrush="#FB8C00" Click="LiveOverrideBtn_Click" Margin="0,0,6,0"/>
                     <Button x:Name="EmergencySlateBtn" Content="ACİL SLATE" Style="{StaticResource McrButton}"
                             Background="#4A1C1C" BorderBrush="#E53935" Click="EmergencySlateBtn_Click" Margin="0,0,6,0"/>
                     <Button x:Name="BypassRelayBtn" Content="BYPASS RELAY" Style="{StaticResource McrButton}"
-                            Background="#263238" BorderBrush="#78909C" Click="BypassRelayBtn_Click" Margin="0,0,10,0"/>
-
-                    <!-- Live Headphone Audio Monitor -->
-                    <Border Background="#121620" BorderBrush="#2E3648" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="HeadphoneBtn" Content="🎧 KULAKLIK: KAPALI" Style="{StaticResource McrButton}"
-                                    Background="#263238" BorderBrush="#546E7A" Click="HeadphoneBtn_Click" Padding="8,4" Margin="0,0,6,0"/>
-                            <Slider x:Name="VolumeSlider" Width="75" Minimum="0" Maximum="100" Value="85"
-                                    VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" ToolTip="Kulaklık Ses Seviyesi"/>
-                        </StackPanel>
-                    </Border>
+                            Background="#263238" BorderBrush="#78909C" Click="BypassRelayBtn_Click" Margin="0,0,12,0"/>
                 </StackPanel>
 
-                <!-- Live Reference / Genlock Quick Monitor -->
-                <Border DockPanel.Dock="Right" Background="#121620" BorderBrush="#2E3648" BorderThickness="1" CornerRadius="4" Padding="10,5" HorizontalAlignment="Right">
+                <!-- Live Headphone Audio Monitor (PGM) -->
+                <Border DockPanel.Dock="Right" Background="#121620" BorderBrush="#2E3648" BorderThickness="1" CornerRadius="4" Padding="8,3" HorizontalAlignment="Right">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="REF / GENLOCK:" FontWeight="Bold" FontSize="11" Foreground="#90CAF9" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBlock x:Name="TransportRefStatusText" Text="--" FontFamily="Consolas" FontSize="12"
-                                   Foreground="#CFD8DC" VerticalAlignment="Center" MinWidth="220"/>
+                        <Button x:Name="HeadphoneBtn" Content="🎧 KULAKLIK: KAPALI" Style="{StaticResource McrButton}"
+                                Background="#263238" BorderBrush="#546E7A" Click="HeadphoneBtn_Click" Padding="10,4" Margin="0,0,8,0"/>
+                        <Slider x:Name="VolumeSlider" Width="90" Minimum="0" Maximum="100" Value="85"
+                                VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" ToolTip="Kulaklık Ses Seviyesi"/>
                     </StackPanel>
                 </Border>
             </DockPanel>
         </Border>
 
-        <!-- ROW 3: RUNDOWN PLAYLIST (LEFT) + CLIPS LIBRARY & LOGS (RIGHT) -->
+        <!-- ROW 3: RUNDOWN PLAYLIST (LEFT) + CLIPS LIBRARY, LOGS, HEALTH & HARDWARE (RIGHT) -->
         <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.15*"/>
@@ -238,7 +240,11 @@
                     </Grid.RowDefinitions>
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                        <TextBlock Text="YAYIN AKIŞI (RUNDOWN / PLAYLIST)" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="YAYIN AKIŞI (LİSTE)" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="PlaylistHeaderSummary" Text="  —  0 öğe | Toplam: 00:00:00" FontFamily="Consolas"
+                                       FontSize="11" Foreground="#80DEEA" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </StackPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="Cue Seçili" Style="{StaticResource McrButton}" Click="CueSelectedBtn_Click" Padding="8,4" Margin="0,0,4,0"/>
                             <Button Content="+ LIVE Ekle" Style="{StaticResource McrButton}" Click="AddLiveItemBtn_Click" Padding="8,4" Margin="0,0,4,0"/>
@@ -272,7 +278,7 @@
                 </Grid>
             </Border>
 
-            <!-- CLIPS LIBRARY & ENGINE LOGS -->
+            <!-- CLIPS LIBRARY, GROUPED LOGS, HEALTH & HARDWARE -->
             <Border Grid.Column="2" Background="{StaticResource BgPanel}" BorderBrush="{StaticResource BorderSubtle}"
                     BorderThickness="1" CornerRadius="6" Padding="10">
                 <TabControl Background="Transparent" BorderThickness="0">
@@ -455,7 +461,7 @@
                                 <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="8">
                                     <StackPanel>
                                         <TextBlock Text="OTOMATİK 5 SANİYELİK CSV KAYDI (SUNUCU):" FontSize="10" FontWeight="Bold" Foreground="#B0BEC5"/>
-                                        <TextBlock x:Name="HealthCsvPathText" Text="logs\telemetry_YYYY-MM-DD.csv" FontFamily="Consolas" FontSize="11" Foreground="#80CBC4" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="HealthCsvPathText" Text="logs\YYYY-MM-DD\telemetry.csv" FontFamily="Consolas" FontSize="11" Foreground="#80CBC4" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

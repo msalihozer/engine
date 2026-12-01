@@ -32,17 +32,20 @@ public partial class MainWindow : Window
     private bool _wasConnected;
 
     private readonly ProgressBar[] _pgmVuBars = new ProgressBar[8];
-    private readonly ProgressBar[] _sdiVuBars = new ProgressBar[8];
 
     private bool _liveOverrideActive;
     private bool _emergencySlateActive;
     private bool _bypassRelayActive;
-    private int _headphoneMode; // 0 = OFF, 1 = PGM, 2 = SDI IN
+    private bool _headphoneActive;
     private bool _pollingBusy;
     private bool _remotePreviewBusy;
     private bool _clipsIndexing;
     private int _tickCounter;
     private long _lastRemotePreviewSeq;
+    private long _lastClipRemainingFrames;
+    private string _lastActiveItemId = "";
+    private string _lastCuedItemId = "";
+    private string _lastTransportState = "STOPPED";
 
     public MainWindow()
     {
@@ -56,7 +59,6 @@ public partial class MainWindow : Window
         RefreshVisibleLogs();
 
         BuildVuMeters(ProgramVuGrid, _pgmVuBars);
-        BuildVuMeters(SdiInVuGrid, _sdiVuBars);
 
         _telemetryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _telemetryTimer.Tick += TelemetryTimer_Tick;
@@ -179,12 +181,6 @@ public partial class MainWindow : Window
                 if (!string.IsNullOrEmpty(b64))
                     ProgramPreviewImage.Source = DecodeBase64Jpeg(b64);
             }
-            if (resp.Result.TryGetProperty("sdi_in_jpeg", out var iEl))
-            {
-                string? b64 = iEl.GetString();
-                if (!string.IsNullOrEmpty(b64))
-                    SdiInPreviewImage.Source = DecodeBase64Jpeg(b64);
-            }
         }
         catch { }
         finally
@@ -252,6 +248,88 @@ public partial class MainWindow : Window
         }
     }
 
+    private static string FramesToTc(long frames, bool allowOver24Hours = false)
+    {
+        if (frames < 0) frames = 0;
+        const long fps = 25;
+        long ff = frames % fps;
+        long totalSec = frames / fps;
+        long ss = totalSec % 60;
+        long totalMin = totalSec / 60;
+        long mm = totalMin % 60;
+        long hh = allowOver24Hours ? (totalMin / 60) : ((totalMin / 60) % 24);
+        return $"{hh:D2}:{mm:D2}:{ss:D2}:{ff:D2}";
+    }
+
+    private static string FramesToHms(long frames)
+    {
+        if (frames < 0) frames = 0;
+        long totalSec = frames / 25;
+        long ss = totalSec % 60;
+        long totalMin = totalSec / 60;
+        long mm = totalMin % 60;
+        long hh = totalMin / 60;
+        return $"{hh:D2}:{mm:D2}:{ss:D2}";
+    }
+
+    private void UpdatePlaylistDurationStats()
+    {
+        long totalFrames = 0;
+        long remainingFrames = 0;
+        int doneCount = 0;
+        int activeIdx = -1;
+
+        for (int i = 0; i < _playlist.Count; i++)
+        {
+            var it = _playlist[i];
+            totalFrames += Math.Max(0, it.DurationFrames);
+            if (it.State == "DONE") doneCount++;
+            if (it.State == "ON_AIR" || (!string.IsNullOrEmpty(_lastActiveItemId) && it.Id == _lastActiveItemId))
+                activeIdx = i;
+        }
+
+        if (_lastTransportState == "PLAYING" || _lastTransportState == "PAUSED")
+        {
+            remainingFrames = Math.Max(0, _lastClipRemainingFrames);
+            int startAfter = activeIdx >= 0 ? activeIdx + 1 : 0;
+            for (int i = startAfter; i < _playlist.Count; i++)
+            {
+                if (_playlist[i].State != "ERROR")
+                    remainingFrames += Math.Max(0, _playlist[i].DurationFrames);
+            }
+        }
+        else
+        {
+            foreach (var it in _playlist)
+            {
+                if (it.State != "DONE" && it.State != "ERROR")
+                    remainingFrames += Math.Max(0, it.DurationFrames);
+            }
+            if (remainingFrames == 0) remainingFrames = totalFrames;
+        }
+
+        PlaylistTotalText.Text = FramesToTc(totalFrames, allowOver24Hours: true);
+        PlaylistRemainingText.Text = FramesToTc(remainingFrames, allowOver24Hours: true);
+        PlaylistCountText.Text = $"Liste: {_playlist.Count} klip ({doneCount} tamamlandı)";
+        PlaylistHeaderSummary.Text = $"  —  {_playlist.Count} öğe | Kalan: {FramesToHms(remainingFrames)} | Toplam: {FramesToHms(totalFrames)}";
+
+        if (remainingFrames > 0)
+        {
+            var eta = DateTime.Now.AddSeconds(remainingFrames / 25.0);
+            int dayDiff = (eta.Date - DateTime.Now.Date).Days;
+            string dayPrefix = dayDiff > 0 ? $"+{dayDiff}g " : "";
+            PlaylistEtaText.Text = $"Tahmini Bitiş: {dayPrefix}{eta:HH:mm:ss}";
+        }
+        else
+        {
+            PlaylistEtaText.Text = "Tahmini Bitiş: --:--:--";
+        }
+
+        var cued = _playlist.FirstOrDefault(x =>
+            (!string.IsNullOrEmpty(_lastCuedItemId) && x.Id == _lastCuedItemId) || x.State == "CUED");
+        CuedClipDurText.Text = cued != null ? cued.DurationTc : "--:--:--:--";
+    }
+
     private void ApplyStatus(EngineStatusDto st)
     {
         // Attach zero-copy Shared Memory preview if connecting locally
@@ -260,7 +338,6 @@ public partial class MainWindow : Window
             if (_shm.TryOpen(st.PreviewShm))
             {
                 ProgramPreviewImage.Source = _shm.ProgramBitmap;
-                SdiInPreviewImage.Source = _shm.SdiInBitmap;
             }
         }
 
@@ -290,12 +367,6 @@ public partial class MainWindow : Window
             $"Aktif Saat: {refSrc} | BNC Sinyal: {refFmt} | 50Hz Uyum: {(st.Hardware.ReferenceRateMatch ? "OK" : "UYUMSUZ!")} | " +
             $"Durum: {(st.Hardware.GenlockLocked ? "KİLİTLİ" : "KİLİTSİZ")} | Kopma: {st.Hardware.GenlockUnlockEvents}";
         HwRefDiagText.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
-
-        BadgeSdiIn.Text = st.Hardware.SdiInputLocked ? $"SDI IN: {st.Hardware.SdiInputFormat}" : "SDI IN: NO SIGNAL";
-        BadgeSdiInBorder.Background = st.Hardware.SdiInputLocked
-            ? new SolidColorBrush(Color.FromRgb(27, 58, 36))
-            : new SolidColorBrush(Color.FromRgb(64, 24, 24));
-        BadgeSdiIn.Foreground = st.Hardware.SdiInputLocked ? Brushes.LightGreen : Brushes.LightCoral;
 
         BadgeBuffer.Text = $"BUF: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | DROP: {st.Hardware.OutputDroppedFrames} | AUD: {st.AudioShortfallFrames}";
         BadgeSys.Text = $"CPU: {st.System.ProcessCpuPercent:F1}% | RAM: {st.System.ProcessRamMb:F0} MB";
@@ -335,6 +406,10 @@ public partial class MainWindow : Window
         _liveOverrideActive = st.LiveOverride;
         _emergencySlateActive = st.EmergencySlate;
         _bypassRelayActive = st.Hardware.BypassRelayEngaged;
+        _lastClipRemainingFrames = st.ClipRemainingFrames;
+        _lastActiveItemId = st.ActiveItemId;
+        _lastCuedItemId = st.CuedItemId;
+        _lastTransportState = st.TransportState;
 
         if (st.EmergencySlate)
         {
@@ -363,15 +438,39 @@ public partial class MainWindow : Window
         }
 
         ActiveClipTitle.Text = string.IsNullOrEmpty(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
-        CuedClipTitle.Text = string.IsNullOrEmpty(st.CuedItemTitle) ? "NEXT: --" : $"NEXT: {st.CuedItemTitle}";
+        CuedClipTitle.Text = string.IsNullOrEmpty(st.CuedItemTitle) ? "--" : st.CuedItemTitle;
 
+        // Active Clip Timing, Progress & Color Countdown
         ProgramTcText.Text = st.ProgramTc;
         RemainingTcText.Text = st.ClipRemainingTc;
-        SdiInTcText.Text = st.SdiInTc;
-        SdiInFormatText.Text = string.IsNullOrEmpty(st.Hardware.SdiInputFormat) ? st.VideoStandard : st.Hardware.SdiInputFormat;
+        ClipTotalTcText.Text = FramesToTc(st.ClipTotalFrames);
+        ClipElapsedTcText.Text = FramesToTc(st.ClipCurrentFrame);
 
+        double pct = st.ClipTotalFrames > 0
+            ? Math.Clamp(100.0 * st.ClipCurrentFrame / st.ClipTotalFrames, 0.0, 100.0)
+            : 0.0;
+        ClipProgressBar.Value = pct;
+        ClipProgressPctText.Text = $"{pct:F0}%";
+
+        double remSec = st.ClipRemainingFrames / 25.0;
+        if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 10.0)
+        {
+            RemainingTcText.Foreground = new SolidColorBrush(Color.FromRgb(255, 82, 82));
+            ClipProgressBar.Foreground = new SolidColorBrush(Color.FromRgb(229, 57, 53));
+        }
+        else if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 30.0)
+        {
+            RemainingTcText.Foreground = new SolidColorBrush(Color.FromRgb(255, 167, 38));
+            ClipProgressBar.Foreground = new SolidColorBrush(Color.FromRgb(251, 140, 0));
+        }
+        else
+        {
+            RemainingTcText.Foreground = new SolidColorBrush(Color.FromRgb(255, 213, 79));
+            ClipProgressBar.Foreground = new SolidColorBrush(Color.FromRgb(67, 160, 71));
+        }
+
+        UpdatePlaylistDurationStats();
         UpdateVuBars(_pgmVuBars, st.ProgramVuDbfs);
-        UpdateVuBars(_sdiVuBars, st.SdiInVuDbfs);
 
         // Button highlights
         LiveOverrideBtn.Background = _liveOverrideActive
@@ -400,6 +499,7 @@ public partial class MainWindow : Window
             var match = _playlist.FirstOrDefault(x => x.Id == selectedId);
             if (match != null) PlaylistGrid.SelectedItem = match;
         }
+        UpdatePlaylistDurationStats();
     }
 
     private async Task RefreshClipsAsync(bool rescan = false)
@@ -620,24 +720,19 @@ public partial class MainWindow : Window
         if (!_rpc.IsConnected)
         {
             _audioMonitor.Stop();
-            _headphoneMode = 0;
+            _headphoneActive = false;
             UpdateHeadphoneButton();
             return;
         }
 
-        _headphoneMode = (_headphoneMode + 1) % 3;
+        _headphoneActive = !_headphoneActive;
         string host = HostBox.Text.Trim();
         if (!int.TryParse(PortBox.Text.Trim(), out int port)) port = 9550;
 
-        if (_headphoneMode == 1)
+        if (_headphoneActive)
         {
             _audioMonitor.Start(host, port, "program");
             _ctrlLog.Info("AudioMonitor", "Kulaklık dinleme açıldı: PGM");
-        }
-        else if (_headphoneMode == 2)
-        {
-            _audioMonitor.Start(host, port, "sdi_in");
-            _ctrlLog.Info("AudioMonitor", "Kulaklık dinleme açıldı: SDI IN");
         }
         else
         {
@@ -650,17 +745,11 @@ public partial class MainWindow : Window
 
     private void UpdateHeadphoneButton()
     {
-        if (_headphoneMode == 1)
+        if (_headphoneActive)
         {
-            HeadphoneBtn.Content = "🎧 KULAKLIK: PGM";
+            HeadphoneBtn.Content = "🎧 KULAKLIK: AÇIK (PGM)";
             HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
             HeadphoneBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(102, 187, 106));
-        }
-        else if (_headphoneMode == 2)
-        {
-            HeadphoneBtn.Content = "🎧 KULAKLIK: SDI IN";
-            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(230, 81, 0));
-            HeadphoneBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(255, 167, 38));
         }
         else
         {
