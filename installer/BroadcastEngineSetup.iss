@@ -166,9 +166,11 @@ var
   ResultCode: Integer;
 begin
   Result := '';
-  // Stop running service cleanly before overwriting binaries during upgrade
+  // Stop running service cleanly AND terminate any stray console BroadcastEngineService.exe instances!
   Exec(ExpandConstant('{sys}\sc.exe'), 'stop {#MyServiceName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(1500);
+  Sleep(1200);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM BroadcastEngineService.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(600);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

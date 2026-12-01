@@ -100,8 +100,8 @@ bool ControlServer::Start(const std::string& bind_address, int port) {
         return false;
     }
 
-    BOOL reuse = TRUE;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+    BOOL excl = TRUE;
+    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;

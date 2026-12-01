@@ -106,6 +106,15 @@ int main(int argc, char** argv) {
     }
 
 #ifdef _WIN32
+    // Enforce strict single-instance across Service & Console modes so two engines NEVER fight over the AJA SDI card!
+    HANDLE single_instance_mutex = CreateMutexW(nullptr, TRUE, L"Global\\BroadcastEngineService_SingleInstance_v1");
+    if (!single_instance_mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
+        std::cerr << "[FATAL] Another instance of BroadcastEngineService.exe is ALREADY running! "
+                  << "Refusing to start a duplicate engine on the same SDI hardware.\n";
+        if (single_instance_mutex) CloseHandle(single_instance_mutex);
+        return 2;
+    }
+
     // Resolve default config path next to executable (prefers installed config\engine.json over engine.default.json)
     wchar_t exe_buf[MAX_PATH];
     std::filesystem::path exe_dir;
