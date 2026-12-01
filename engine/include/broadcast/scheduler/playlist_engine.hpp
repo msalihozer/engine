@@ -116,7 +116,7 @@ public:
     int64_t RemainingFrames(int64_t played_frame) const;
 
 private:
-    void DecodeLoop();
+    void DecodeLoop(std::unique_ptr<MxfReader> reader);
 
     std::shared_ptr<FramePool> pool_;
     VideoFormatSpec format_;
@@ -190,6 +190,7 @@ private:
     void PrerollWorkerLoop();
     void AdvanceToNextOnAir();
     MediaFramePtr MakeFailsafeFrame(int64_t output_seq, const std::string& reason);
+    MediaFramePtr MakeHoldOrBlackFrame(int64_t output_seq, const MediaFramePtr& hold_src, const std::string& reason);
     std::string GenerateItemId();
 
     EngineConfig config_;

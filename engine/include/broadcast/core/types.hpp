@@ -4,12 +4,58 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <malloc.h>
+#endif
 
 namespace broadcast {
+
+// 4096-byte page-aligned allocator for optimal AJA/DeckLink PCIe scatter-gather DMA
+template <typename T, size_t Alignment = 4096>
+struct PageAlignedAllocator {
+    using value_type = T;
+    template <typename U>
+    struct rebind {
+        using other = PageAlignedAllocator<U, Alignment>;
+    };
+    PageAlignedAllocator() noexcept = default;
+    template <typename U>
+    PageAlignedAllocator(const PageAlignedAllocator<U, Alignment>&) noexcept {}
+
+    T* allocate(size_t n) {
+        if (n == 0) return nullptr;
+        size_t bytes = n * sizeof(T);
+#ifdef _WIN32
+        void* p = _aligned_malloc(bytes, Alignment);
+        if (!p) throw std::bad_alloc();
+        return static_cast<T*>(p);
+#else
+        void* p = nullptr;
+        if (posix_memalign(&p, Alignment, bytes) != 0 || !p) throw std::bad_alloc();
+        return static_cast<T*>(p);
+#endif
+    }
+
+    void deallocate(T* p, size_t) noexcept {
+        if (!p) return;
+#ifdef _WIN32
+        _aligned_free(p);
+#else
+        std::free(p);
+#endif
+    }
+
+    template <typename U>
+    bool operator==(const PageAlignedAllocator<U, Alignment>&) const noexcept { return true; }
+    template <typename U>
+    bool operator!=(const PageAlignedAllocator<U, Alignment>&) const noexcept { return false; }
+};
 
 constexpr int kMaxAudioChannels = 16;
 
@@ -200,11 +246,11 @@ struct Timecode {
     }
 };
 
-// Pre-allocated broadcast media frame (zero heap allocations on hot path)
+// Pre-allocated broadcast media frame (zero heap allocations on hot path, 4KB DMA-aligned)
 struct MediaFrame {
     VideoFormatSpec format;
-    std::vector<uint8_t> video_data;      // Aligned UYVY / v210 video buffer
-    std::vector<int32_t> audio_data;      // Interleaved 32-bit signed PCM (24-bit in upper bits or full s32)
+    std::vector<uint8_t, PageAlignedAllocator<uint8_t>> video_data;  // 4KB page-aligned UYVY / v210 video buffer
+    std::vector<int32_t, PageAlignedAllocator<int32_t>> audio_data;  // 4KB page-aligned interleaved 32-bit PCM
     int audio_samples = 0;                // Actual valid samples per channel (1920 at 1080i50)
     Timecode timecode;
     int64_t frame_index = 0;              // Monotonic clip or capture frame index

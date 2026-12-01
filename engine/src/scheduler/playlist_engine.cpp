@@ -25,16 +25,15 @@ DecoderSlot::~DecoderSlot() {
 bool DecoderSlot::Load(const PlaylistItem& item, std::string* error_out) {
     Unload();
 
-    // Quick validation open before spawning worker thread
-    MxfReader test_reader;
+    // Open MXF once and hand ownership directly to DecodeLoop (avoids slow double-open)
+    auto reader = std::make_unique<MxfReader>();
     std::string err;
-    if (!test_reader.Open(item.file_path, format_, &err)) {
+    if (!reader->Open(item.file_path, format_, &err)) {
         if (error_out) *error_out = err;
         has_error_.store(true, std::memory_order_release);
         return false;
     }
-    int64_t file_frames = test_reader.TotalFrames();
-    test_reader.Close();
+    int64_t file_frames = reader->TotalFrames();
 
     {
         std::lock_guard<std::mutex> lock(meta_mutex_);
@@ -52,7 +51,7 @@ bool DecoderSlot::Load(const PlaylistItem& item, std::string* error_out) {
     decoded_frame_.store(0, std::memory_order_release);
     loaded_.store(true, std::memory_order_release);
 
-    worker_ = std::thread(&DecoderSlot::DecodeLoop, this);
+    worker_ = std::thread(&DecoderSlot::DecodeLoop, this, std::move(reader));
     return true;
 }
 
@@ -88,21 +87,24 @@ int64_t DecoderSlot::RemainingFrames(int64_t played_frame) const {
     return std::max<int64_t>(0, total - played_frame);
 }
 
-void DecoderSlot::DecodeLoop() {
+void DecoderSlot::DecodeLoop(std::unique_ptr<MxfReader> reader_ptr) {
     PlaylistItem local_item;
     {
         std::lock_guard<std::mutex> lock(meta_mutex_);
         local_item = item_;
     }
 
-    MxfReader reader;
-    std::string err;
-    if (!reader.Open(local_item.file_path, format_, &err)) {
-        BC_LOG_ERROR("DecoderSlot", "Open failed: " + err);
-        has_error_.store(true, std::memory_order_release);
-        eof_.store(true, std::memory_order_release);
-        return;
+    if (!reader_ptr || !reader_ptr->IsOpen()) {
+        reader_ptr = std::make_unique<MxfReader>();
+        std::string err;
+        if (!reader_ptr->Open(local_item.file_path, format_, &err)) {
+            BC_LOG_ERROR("DecoderSlot", "Open failed: " + err);
+            has_error_.store(true, std::memory_order_release);
+            eof_.store(true, std::memory_order_release);
+            return;
+        }
     }
+    MxfReader& reader = *reader_ptr;
 
     if (local_item.in_frame > 0) {
         reader.SeekToFrame(local_item.in_frame);
@@ -164,12 +166,20 @@ PlaylistEngine::~PlaylistEngine() {
 }
 
 bool PlaylistEngine::Initialize() {
-    // Allocate frame pool sized for: 2 decoder rings + capture ring + writer queue + headroom
-    size_t pool_size = static_cast<size_t>(config_.playout_ring_frames * 2 + config_.capture_ring_frames + 64);
+    // Compute ACTUAL power-of-two SpscRingBuffer capacities so FramePool NEVER overflows on hot path!
+    auto actual_ring_cap = [](size_t requested) -> size_t {
+        size_t cap = 2;
+        while (cap < requested + 1) cap <<= 1;
+        return cap - 1;
+    };
+    size_t playout_cap = actual_ring_cap(static_cast<size_t>(std::max(8, config_.playout_ring_frames)));
+    size_t capture_cap = capture_ring_.Capacity();
+    // 2 decoder rings + capture ring + ingest writer queue + hold/preview headroom
+    size_t pool_size = playout_cap * 2 + capture_cap + 64;
     pool_ = FramePool::Create(config_.format, pool_size);
 
-    slots_[0] = std::make_unique<DecoderSlot>(pool_, config_.format, static_cast<size_t>(config_.playout_ring_frames));
-    slots_[1] = std::make_unique<DecoderSlot>(pool_, config_.format, static_cast<size_t>(config_.playout_ring_frames));
+    slots_[0] = std::make_unique<DecoderSlot>(pool_, config_.format, static_cast<size_t>(std::max(8, config_.playout_ring_frames)));
+    slots_[1] = std::make_unique<DecoderSlot>(pool_, config_.format, static_cast<size_t>(std::max(8, config_.playout_ring_frames)));
 
     preroll_stop_ = false;
     preroll_thread_ = std::thread(&PlaylistEngine::PrerollWorkerLoop, this);
@@ -481,8 +491,8 @@ bool PlaylistEngine::Play(std::string* error_out) {
             }
             return false;
         }
-        // Brief pre-buffer wait (up to 250ms) so first frame is immediately ready
-        for (int i = 0; i < 50 && slots_[active_slot_idx_]->BufferDepth() < 4 && !slots_[active_slot_idx_]->IsEof(); ++i) {
+        // Pre-buffer wait (up to 1500ms) so first frame is immediately ready even on large MXF files
+        for (int i = 0; i < 300 && slots_[active_slot_idx_]->BufferDepth() < 4 && !slots_[active_slot_idx_]->IsEof(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
@@ -676,6 +686,25 @@ MediaFramePtr PlaylistEngine::MakeFailsafeFrame(int64_t output_seq, const std::s
     return f;
 }
 
+MediaFramePtr PlaylistEngine::MakeHoldOrBlackFrame(int64_t output_seq, const MediaFramePtr& hold_src, const std::string& reason) {
+    auto f = pool_->Acquire();
+    f->timecode = Timecode::FromFrameCount(output_seq, config_.format.fps_num / std::max(1, config_.format.fps_den));
+    f->frame_index = output_seq;
+    if (hold_src && hold_src->video_data.size() == f->video_data.size()) {
+        // Hold last clean on-air video frame with SILENT audio (zero color-bar flash, zero audio buzz)
+        std::memcpy(f->video_data.data(), hold_src->video_data.data(), f->video_data.size());
+        std::memset(f->audio_data.data(), 0, f->audio_data.size() * sizeof(int32_t));
+        f->audio_samples = f->format.samples_per_frame;
+        f->audio_peak_dbfs.fill(-96.0f);
+        f->source = hold_src->source;
+        f->source_label = reason;
+    } else {
+        FailsafeGenerator::FillBlack(*f);
+        f->source_label = reason;
+    }
+    return f;
+}
+
 MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
     MediaFramePtr out_frame;
 
@@ -721,12 +750,12 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
             if (done) AdvanceToNextOnAir();
         }
     } else if (tstate == TransportState::Paused) {
-        std::lock_guard<std::mutex> lock(state_mutex_);
-        if (paused_hold_frame_) {
-            out_frame = paused_hold_frame_;
-        } else {
-            out_frame = MakeFailsafeFrame(output_seq, "PAUSED");
+        MediaFramePtr hold;
+        {
+            std::lock_guard<std::mutex> lock(state_mutex_);
+            hold = paused_hold_frame_;
         }
+        out_frame = MakeHoldOrBlackFrame(output_seq, hold, "PAUSED");
     } else if (tstate == TransportState::Playing) {
         DecoderSlot* active = slots_[active_slot_idx_].get();
         if (active->TryPopFrame(out_frame)) {
@@ -742,28 +771,51 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
         } else if (active->IsEof()) {
             // Exact frame boundary reached -> switch atomically to standby slot!
             AdvanceToNextOnAir();
-            DecoderSlot* new_active = slots_[active_slot_idx_].get();
-            if (new_active->TryPopFrame(out_frame)) {
+            bool still_playing = false;
+            bool next_is_live = false;
+            MediaFramePtr hold;
+            {
                 std::lock_guard<std::mutex> lock(state_mutex_);
-                active_clip_played_frames_ = 1;
-                paused_hold_frame_ = out_frame;
-            } else {
+                still_playing = (transport_state_ == TransportState::Playing);
+                if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
+                    next_is_live = (playlist_[active_index_].type == PlaylistItemType::LiveSdi);
+                }
+                hold = paused_hold_frame_;
+            }
+            if (!still_playing) {
                 out_frame = MakeFailsafeFrame(output_seq, "RUNDOWN STANDBY");
+            } else if (next_is_live) {
+                MediaFramePtr cap;
+                if (!capture_ring_.TryPop(cap)) {
+                    std::lock_guard<std::mutex> cl(latest_capture_mutex_);
+                    cap = latest_capture_frame_;
+                }
+                out_frame = cap ? cap : MakeHoldOrBlackFrame(output_seq, hold, "LIVE TRANSITION");
+            } else {
+                DecoderSlot* new_active = slots_[active_slot_idx_].get();
+                if (new_active->TryPopFrame(out_frame)) {
+                    std::lock_guard<std::mutex> lock(state_mutex_);
+                    active_clip_played_frames_ = 1;
+                    paused_hold_frame_ = out_frame;
+                } else {
+                    // Next clip is still buffering frame 0 -> hold last clean frame (NEVER flash color bars!)
+                    out_frame = MakeHoldOrBlackFrame(output_seq, hold, "CLIP TRANSITION HOLD");
+                }
             }
         } else {
-            // Brief decode stall / underrun protection: never freeze hardware DMA!
+            // Brief decode stall / underrun protection: never freeze hardware DMA and NEVER flash color bars!
             uint64_t ucount = underrun_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
             if (ucount <= 10 || (ucount % 25) == 0) {
                 BC_LOG_WARN("VideoHealth", "PLAYOUT_UNDERRUN total=" + std::to_string(ucount) +
                                            " buf=" + std::to_string(active->BufferDepth()) + "/" +
                                            std::to_string(active->BufferCapacity()));
             }
-            std::lock_guard<std::mutex> lock(state_mutex_);
-            if (paused_hold_frame_) {
-                out_frame = paused_hold_frame_;
-            } else {
-                out_frame = MakeFailsafeFrame(output_seq, "BUFFER UNDERRUN");
+            MediaFramePtr hold;
+            {
+                std::lock_guard<std::mutex> lock(state_mutex_);
+                hold = paused_hold_frame_;
             }
+            out_frame = MakeHoldOrBlackFrame(output_seq, hold, "BUFFER UNDERRUN HOLD");
         }
     } else {
         out_frame = MakeFailsafeFrame(output_seq, "STANDBY");

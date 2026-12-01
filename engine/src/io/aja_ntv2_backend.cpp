@@ -116,16 +116,6 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     impl_->card.SetMultiFormatMode(true);
     impl_->card.ClearRouting();
 
-    // Configure Reference / Genlock (fallback cleanly to FreeRun if external ref not locked)
-    NTV2ReferenceSource ref = NTV2_REFERENCE_FREERUN;
-    if (config_.reference_source == "external") ref = NTV2_REFERENCE_EXTERNAL;
-    else if (config_.reference_source == "sdi_in") ref = NTV2_REFERENCE_INPUT1;
-    impl_->card.SetReference(ref);
-    if (ref == NTV2_REFERENCE_EXTERNAL && impl_->card.GetReferenceVideoFormat() == NTV2_FORMAT_UNKNOWN) {
-        BC_LOG_WARN("AjaNtv2", "External Genlock not detected; switching temporarily to FreeRun so SDI output stays active.");
-        impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
-    }
-
     // ------------------------------------------------------------------------
     // Configure Playout Channel (FrameStore -> SDI Out, e.g. Corvid44 SDI 1)
     // ------------------------------------------------------------------------
@@ -136,6 +126,16 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     impl_->card.SetVideoFormat(impl_->ntv2_format, false, false, impl_->playout_channel);
     impl_->card.SetFrameBufferFormat(impl_->playout_channel, impl_->ntv2_fbf);
     impl_->card.SubscribeOutputVerticalEvent(impl_->playout_channel);
+
+    // Configure Reference / Genlock AFTER SetVideoFormat (matches official AJA NTV2Player)
+    NTV2ReferenceSource ref = NTV2_REFERENCE_FREERUN;
+    if (config_.reference_source == "external") ref = NTV2_REFERENCE_EXTERNAL;
+    else if (config_.reference_source == "sdi_in") ref = NTV2_REFERENCE_INPUT1;
+    impl_->card.SetReference(ref);
+    if (ref == NTV2_REFERENCE_EXTERNAL && impl_->card.GetReferenceVideoFormat() == NTV2_FORMAT_UNKNOWN) {
+        BC_LOG_WARN("AjaNtv2", "External Genlock not detected; switching temporarily to FreeRun so SDI output stays active.");
+        impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
+    }
 
     if (impl_->card.features().HasBiDirectionalSDI()) {
         impl_->card.SetSDITransmitEnable(impl_->playout_channel, true);
@@ -253,22 +253,35 @@ bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback 
 
     // Stop any previous AutoCirculate session cleanly
     impl_->card.AutoCirculateStop(impl_->playout_channel);
-    impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel, 2);
+    if (impl_->has_capture_channel) {
+        impl_->card.AutoCirculateStop(impl_->capture_channel);
+    }
+    impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel, 3);
 
-    // Initialize AutoCirculate Output ring (frames 0..6 on card SDRAM)
+    // Initialize AutoCirculate Output ring using AJA SDRAMAuditor (start=0, end=0 -> FindUnallocatedFrames)
+    // Guarantees zero SDRAM collision with 4MB audio buffers or capture frames on Corvid44!
     if (!impl_->card.AutoCirculateInitForOutput(
             impl_->playout_channel, 7, impl_->playout_audio_sys,
-            AUTOCIRCULATE_WITH_RP188, 1, 0, 6)) {
+            AUTOCIRCULATE_WITH_RP188, 1, 0, 0)) {
         if (error_out) *error_out = "AJA AutoCirculateInitForOutput failed";
         return false;
     }
+    AUTOCIRCULATE_STATUS out_st;
+    impl_->card.AutoCirculateGetStatus(impl_->playout_channel, out_st);
+    BC_LOG_INFO("AjaNtv2", "Playout AutoCirculate SDRAM frames allocated: " +
+                           std::to_string(out_st.GetStartFrame()) + ".." + std::to_string(out_st.GetEndFrame()));
 
     if (impl_->has_capture_channel) {
-        impl_->card.AutoCirculateStop(impl_->capture_channel);
         if (impl_->card.AutoCirculateInitForInput(
                 impl_->capture_channel, 7, impl_->capture_audio_sys,
-                AUTOCIRCULATE_WITH_RP188, 1, 8, 14)) {
+                AUTOCIRCULATE_WITH_RP188, 1, 0, 0)) {
+            AUTOCIRCULATE_STATUS in_st;
+            impl_->card.AutoCirculateGetStatus(impl_->capture_channel, in_st);
+            BC_LOG_INFO("AjaNtv2", "Capture AutoCirculate SDRAM frames allocated: " +
+                                   std::to_string(in_st.GetStartFrame()) + ".." + std::to_string(in_st.GetEndFrame()));
             impl_->card.AutoCirculateStart(impl_->capture_channel);
+        } else {
+            BC_LOG_WARN("AjaNtv2", "AJA AutoCirculateInitForInput failed on capture channel.");
         }
     }
 
@@ -367,14 +380,15 @@ void AjaNtv2Backend::PlayoutLoop() {
 #endif
     int64_t seq = 0;
     uint64_t good_xfers = 0;
+    uint64_t bad_xfers = 0;
     bool ac_started = false;
     AUTOCIRCULATE_STATUS ac_status;
     AUTOCIRCULATE_TRANSFER xfer;
     const NTV2TCIndex tc_index = ::NTV2ChannelToTimecodeIndex(impl_->playout_channel, false);
 
     while (running_.load(std::memory_order_acquire)) {
-        impl_->card.AutoCirculateGetStatus(impl_->playout_channel, ac_status);
-        if (!ac_status.CanAcceptMoreOutputFrames()) {
+        if (!impl_->card.AutoCirculateGetStatus(impl_->playout_channel, ac_status) ||
+            !ac_status.CanAcceptMoreOutputFrames()) {
             impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel);
             continue;
         }
@@ -397,7 +411,14 @@ void AjaNtv2Backend::PlayoutLoop() {
                      ((bcd & 0x0F000000u) >> 8) | ((bcd & 0xF0000000u) >> 4);
         xfer.SetOutputTimeCode(NTV2_RP188(rp188), tc_index);
 
-        if (impl_->card.AutoCirculateTransfer(impl_->playout_channel, xfer)) {
+        bool ok = impl_->card.AutoCirculateTransfer(impl_->playout_channel, xfer);
+        if (!ok && running_.load(std::memory_order_acquire)) {
+            // Wait 1 VBI and retry once with the exact same frame so we never silently discard frames
+            impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel);
+            ok = impl_->card.AutoCirculateTransfer(impl_->playout_channel, xfer);
+        }
+
+        if (ok) {
             good_xfers++;
             // Pre-buffer 3 frames into AJA SDRAM before starting output clock (matches AJA NTV2Player)
             if (!ac_started && good_xfers >= 3) {
@@ -405,6 +426,15 @@ void AjaNtv2Backend::PlayoutLoop() {
                 ac_started = true;
                 BC_LOG_INFO("AjaNtv2", "SDI Output active (pre-buffered 3 frames, streaming to SDI" +
                                        std::to_string(config_.sdi_output_channel) + ").");
+            }
+        } else {
+            bad_xfers++;
+            if (bad_xfers <= 10 || (bad_xfers % 50) == 0) {
+                impl_->card.AutoCirculateGetStatus(impl_->playout_channel, ac_status);
+                BC_LOG_WARN("AjaNtv2", "AutoCirculateTransfer FAILED bad_xfers=" + std::to_string(bad_xfers) +
+                                       " acState=" + std::to_string(static_cast<int>(ac_status.GetState())) +
+                                       " bufLevel=" + std::to_string(ac_status.GetBufferLevel()) +
+                                       " availOut=" + std::to_string(ac_status.GetNumAvailableOutputFrames()));
             }
         }
 
@@ -435,7 +465,7 @@ void AjaNtv2Backend::PlayoutLoop() {
             }
             std::lock_guard<std::mutex> lock(status_mutex_);
             status_.output_frames = good_xfers;
-            status_.output_dropped_frames = ac_status.acFramesDropped;
+            status_.output_dropped_frames = ac_status.acFramesDropped + bad_xfers;
             status_.genlock_locked = ref_locked;
             status_.sdi_ports = std::move(ports);
         }
@@ -458,8 +488,8 @@ void AjaNtv2Backend::CaptureLoop() {
     AUTOCIRCULATE_TRANSFER xfer;
 
     while (running_.load(std::memory_order_acquire)) {
-        impl_->card.AutoCirculateGetStatus(impl_->capture_channel, ac_status);
-        if (ac_status.GetBufferLevel() < 1) {
+        if (!impl_->card.AutoCirculateGetStatus(impl_->capture_channel, ac_status) ||
+            ac_status.GetBufferLevel() <= 1) {
             impl_->card.WaitForInputVerticalInterrupt(impl_->capture_channel);
             continue;
         }
