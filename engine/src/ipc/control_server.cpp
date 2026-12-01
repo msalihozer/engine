@@ -398,19 +398,26 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
     }
 
     if (method == "system.get_logs") {
-        size_t limit = params.Find("limit") ? static_cast<size_t>(params.Find("limit")->AsInt(100)) : 100;
-        auto entries = Logger::Instance().GetRecentEntries(limit);
+        size_t limit = params.Find("limit") ? static_cast<size_t>(params.Find("limit")->AsInt(250)) : 250;
+        std::string cat_filter = params.Find("category") ? params.Find("category")->AsString("") : "";
+        std::string min_lvl_str = params.Find("min_level") ? params.Find("min_level")->AsString("") : "";
+        LogLevel min_lvl = min_lvl_str.empty() ? LogLevel::Trace : Logger::LevelFromString(min_lvl_str);
+
+        auto entries = Logger::Instance().GetRecentEntries(limit, cat_filter, min_lvl);
         JsonValue arr = JsonValue::MakeArray();
         for (const auto& e : entries) {
             JsonValue o = JsonValue::MakeObject();
             o["timestamp"] = e.timestamp;
             o["level"] = Logger::LevelToString(e.level);
+            o["category"] = Logger::CategoryToString(e.category);
             o["component"] = e.component;
             o["message"] = e.message;
             arr.PushBack(std::move(o));
         }
         JsonValue res = JsonValue::MakeObject();
         res["entries"] = std::move(arr);
+        res["alarm_count"] = static_cast<int64_t>(Logger::Instance().GetAlarmCount());
+        res["log_day_dir"] = Logger::Instance().GetCurrentDayDir();
         return res;
     }
 

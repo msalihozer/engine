@@ -1,5 +1,6 @@
 #include "broadcast/core/logger.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -34,6 +35,35 @@ LogLevel Logger::LevelFromString(const std::string& s) {
     return LogLevel::Info;
 }
 
+const char* Logger::CategoryToString(LogCategory cat) {
+    switch (cat) {
+        case LogCategory::Playout:  return "PLAYOUT";
+        case LogCategory::Video:    return "VIDEO";
+        case LogCategory::Audio:    return "AUDIO";
+        case LogCategory::Hardware: return "HARDWARE";
+        case LogCategory::System:   return "SYSTEM";
+    }
+    return "SYSTEM";
+}
+
+LogCategory Logger::InferCategory(const std::string& component) {
+    if (component == "PlaylistEngine" || component == "ClipAudit" ||
+        component == "MxfReader" || component == "DecoderSlot" || component == "MxfWriter") {
+        return LogCategory::Playout;
+    }
+    if (component == "VideoHealth" || component == "HardwareHealth") {
+        return LogCategory::Video;
+    }
+    if (component == "AudioHealth") {
+        return LogCategory::Audio;
+    }
+    if (component == "AjaNtv2" || component == "GenlockHealth" ||
+        component == "DeckLink" || component == "VirtualSDI" || component == "BackendFactory") {
+        return LogCategory::Hardware;
+    }
+    return LogCategory::System;
+}
+
 void Logger::Initialize(const std::string& log_dir, LogLevel min_level, bool console_output) {
     std::lock_guard<std::mutex> lock(mutex_);
     log_dir_ = log_dir;
@@ -45,21 +75,53 @@ void Logger::Initialize(const std::string& log_dir, LogLevel min_level, bool con
     }
 }
 
-void Logger::Shutdown() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (file_.is_open()) {
-        file_.flush();
-        file_.close();
-    }
+void Logger::CloseAllFilesLocked() {
+    auto close_one = [](std::ofstream& f) {
+        if (f.is_open()) {
+            f.flush();
+            f.close();
+        }
+    };
+    close_one(file_all_);
+    close_one(file_alarms_);
+    close_one(file_playout_);
+    close_one(file_av_);
+    close_one(file_hardware_);
 }
 
-void Logger::RotateFileIfNeeded(const std::string& date_str) {
+void Logger::Shutdown() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    CloseAllFilesLocked();
+}
+
+void Logger::RotateFilesIfNeeded(const std::string& date_str) {
     if (log_dir_.empty()) return;
-    if (date_str != current_date_ || !file_.is_open()) {
-        if (file_.is_open()) file_.close();
+    if (date_str != current_date_ || !file_all_.is_open()) {
+        CloseAllFilesLocked();
         current_date_ = date_str;
-        std::filesystem::path p = std::filesystem::path(log_dir_) / ("broadcast_engine_" + date_str + ".log");
-        file_.open(p, std::ios::out | std::ios::app);
+        std::filesystem::path day_dir = std::filesystem::path(log_dir_) / date_str;
+        std::error_code ec;
+        std::filesystem::create_directories(day_dir, ec);
+        current_day_dir_ = day_dir.string();
+
+        auto open_with_header = [](std::ofstream& f, const std::filesystem::path& p, const char* title) {
+            std::error_code sec;
+            bool need_hdr = !std::filesystem::exists(p, sec) || (std::filesystem::file_size(p, sec) == 0);
+            f.open(p, std::ios::out | std::ios::app);
+            if (f.is_open() && need_hdr) {
+                f << "# ==========================================================================\n";
+                f << "# Broadcast Engine — " << title << "\n";
+                f << "# Tarih/Saat              | Seviye | Grup     | Kaynak         | Aciklama\n";
+                f << "# ==========================================================================\n";
+                f.flush();
+            }
+        };
+
+        open_with_header(file_all_,      day_dir / "all.log",           "TUM GUNLUKLER (ALL)");
+        open_with_header(file_alarms_,   day_dir / "alarms.log",        "ALARMLAR (WARN / ERROR / FATAL)");
+        open_with_header(file_playout_,  day_dir / "playout.log",       "YAYIN AKISI & KLIP DENETIMI (PLAYOUT)");
+        open_with_header(file_av_,       day_dir / "video_audio.log",   "VIDEO & SES SAGLIGI (DROP / UNDERRUN / SILENCE)");
+        open_with_header(file_hardware_, day_dir / "hardware_ref.log",  "DONANIM & GENLOCK / REFERENCE (AJA SDI)");
     }
 }
 
@@ -86,37 +148,99 @@ void Logger::Log(LogLevel level, const std::string& component, const std::string
                   tm_local.tm_hour, tm_local.tm_min, tm_local.tm_sec,
                   static_cast<int>(ms.count()));
 
-    std::lock_guard<std::mutex> lock(mutex_);
-    RotateFileIfNeeded(date_buf);
+    const LogCategory cat = InferCategory(component);
 
-    std::string line = std::string(ts_buf) + " [" + LevelToString(level) + "] [" + component + "] " + message;
+    char prefix[96];
+    std::snprintf(prefix, sizeof(prefix), "%s | %-5s | %-8s | %-14s | ",
+                  ts_buf, LevelToString(level), CategoryToString(cat), component.c_str());
+    std::string line = std::string(prefix) + message;
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    RotateFilesIfNeeded(date_buf);
+
     if (console_output_) {
         std::ostream& os = (level >= LogLevel::Error) ? std::cerr : std::cout;
         os << line << "\n";
         os.flush();
     }
-    if (file_.is_open()) {
-        file_ << line << "\n";
-        file_.flush();
+
+    auto write_line = [&line](std::ofstream& f) {
+        if (f.is_open()) {
+            f << line << "\n";
+            f.flush();
+        }
+    };
+
+    write_line(file_all_);
+    if (level >= LogLevel::Warn) {
+        write_line(file_alarms_);
+    }
+    switch (cat) {
+        case LogCategory::Playout:
+            write_line(file_playout_);
+            break;
+        case LogCategory::Video:
+        case LogCategory::Audio:
+            write_line(file_av_);
+            break;
+        case LogCategory::Hardware:
+            write_line(file_hardware_);
+            break;
+        case LogCategory::System:
+            break;
     }
 
-    recent_.push_back(LogEntry{ts_buf, level, component, message});
+    LogEntry entry{ts_buf, level, cat, component, message};
+    recent_.push_back(entry);
     if (recent_.size() > kMaxRecent) {
         recent_.pop_front();
     }
+    if (level >= LogLevel::Warn) {
+        alarms_.push_back(std::move(entry));
+        if (alarms_.size() > kMaxAlarms) {
+            alarms_.pop_front();
+        }
+    }
 }
 
-std::vector<LogEntry> Logger::GetRecentEntries(size_t limit) const {
+std::vector<LogEntry> Logger::GetRecentEntries(
+    size_t limit,
+    const std::string& category_filter,
+    LogLevel min_level) const {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<LogEntry> out;
-    if (recent_.empty()) return out;
-    size_t count = std::min(limit, recent_.size());
-    out.reserve(count);
-    auto start_it = recent_.end() - static_cast<std::ptrdiff_t>(count);
-    for (auto it = start_it; it != recent_.end(); ++it) {
-        out.push_back(*it);
+
+    const bool alarms_only = (category_filter == "ALARMS" || category_filter == "ALARM");
+    const auto& src = alarms_only ? alarms_ : recent_;
+    if (src.empty()) return out;
+
+    for (const auto& e : src) {
+        if (e.level < min_level) continue;
+        if (!alarms_only && !category_filter.empty() && category_filter != "ALL") {
+            std::string cat_str = CategoryToString(e.category);
+            if (category_filter == "AV") {
+                if (e.category != LogCategory::Video && e.category != LogCategory::Audio) continue;
+            } else if (cat_str != category_filter) {
+                continue;
+            }
+        }
+        out.push_back(e);
+    }
+
+    if (out.size() > limit) {
+        out.erase(out.begin(), out.end() - static_cast<std::ptrdiff_t>(limit));
     }
     return out;
+}
+
+size_t Logger::GetAlarmCount() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return alarms_.size();
+}
+
+std::string Logger::GetCurrentDayDir() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return current_day_dir_;
 }
 
 } // namespace broadcast

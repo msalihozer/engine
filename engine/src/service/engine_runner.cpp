@@ -300,7 +300,8 @@ void EngineRunner::HealthAuditLoop() {
             std::lock_guard<std::mutex> cl(config_mutex_);
             log_dir = config_.log_directory;
         }
-        std::filesystem::path csv_path = std::filesystem::path(log_dir) / ("telemetry_" + std::string(date_buf) + ".csv");
+        std::filesystem::path day_dir = std::filesystem::path(log_dir) / date_buf;
+        std::filesystem::path csv_path = day_dir / "telemetry.csv";
         {
             std::lock_guard<std::mutex> sl(sys_metrics_mutex_);
             last_sys_metrics_ = sys;
@@ -308,7 +309,7 @@ void EngineRunner::HealthAuditLoop() {
         }
 
         std::error_code ec;
-        std::filesystem::create_directories(log_dir, ec);
+        std::filesystem::create_directories(day_dir, ec);
         bool write_header = !std::filesystem::exists(csv_path, ec) || (std::filesystem::file_size(csv_path, ec) == 0);
         std::ofstream csv(csv_path, std::ios::out | std::ios::app);
         if (csv.is_open()) {
@@ -337,21 +338,20 @@ void EngineRunner::HealthAuditLoop() {
             csv.flush();
         }
 
-        // Every 30 seconds log a concise broadcast soak-test summary into the main engine log
-        if ((++tick % 6) == 0) {
+        // Every 60 seconds log a concise, clean broadcast soak-test summary (5s detail goes to telemetry.csv)
+        if ((++tick % 12) == 0) {
             std::ostringstream oss;
             oss << std::fixed << std::setprecision(1)
-                << "HEALTH | frames=" << tel.total_program_frames
-                << " hwDrop=" << hw.output_dropped_frames
-                << " badXfer=" << hw.output_bad_xfers
-                << " underrun=" << tel.underrun_frames
-                << " audDrop=" << tel.audio_shortfall_frames
-                << " ref=" << hw.reference_source_active << "(" << hw.reference_format << ",ulk=" << hw.genlock_unlock_events << ")"
-                << " buf=" << tel.playout_buffer_depth << "/" << tel.playout_buffer_capacity
-                << " dec=" << std::setprecision(2) << tel.avg_decode_ms << "ms(max " << tel.max_decode_ms << ")"
-                << " | CPU=" << std::setprecision(1) << sys.process_cpu_percent << "%(sys " << sys.system_cpu_percent << "%)"
+                << "Kare=" << tel.total_program_frames
+                << " | Drop=" << hw.output_dropped_frames << "(DMA:" << hw.output_bad_xfers << ")"
+                << " Underrun=" << tel.underrun_frames
+                << " SesKaybi=" << tel.audio_shortfall_frames
+                << " | Ref=" << hw.reference_source_active << "(" << hw.reference_format << ",Kopma:" << hw.genlock_unlock_events << ")"
+                << " | Buf=" << tel.playout_buffer_depth << "/" << tel.playout_buffer_capacity
+                << " Dec=" << std::setprecision(2) << tel.avg_decode_ms << "ms"
+                << " | CPU=" << std::setprecision(1) << sys.process_cpu_percent << "%"
                 << " RAM=" << sys.process_ram_mb << "MB"
-                << " pool=" << tel.frame_pool_in_use << "/" << tel.frame_pool_capacity;
+                << " Pool=" << tel.frame_pool_in_use << "/" << tel.frame_pool_capacity;
             BC_LOG_INFO("HealthMonitor", oss.str());
         }
     }

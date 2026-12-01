@@ -317,10 +317,105 @@
                         </Grid>
                     </TabItem>
 
-                    <TabItem Header="Motor Günlüğü (Logs)" Foreground="White" Background="#1E2534">
+                    <TabItem x:Name="LogsTabItem" Header="📋 Günlükler (Logs)" Foreground="White" Background="#1E2534">
                         <Grid Margin="0,6,0,0">
-                            <ListBox x:Name="LogsListBox" Background="#0D0F14" Foreground="#CFD8DC"
-                                     FontFamily="Consolas" FontSize="11" BorderBrush="#2A3142"/>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Category Group Filter Strip -->
+                            <WrapPanel Grid.Row="0" Margin="0,0,0,5">
+                                <Button x:Name="LogCatAllBtn" Content="Tümü" Tag="ALL" Style="{StaticResource McrButton}"
+                                        Background="#1565C0" Padding="8,3" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
+                                <Button x:Name="LogCatAlarmsBtn" Content="⚠ Alarmlar (0)" Tag="ALARMS" Style="{StaticResource McrButton}"
+                                        Background="#3B2020" BorderBrush="#C62828" Padding="8,3" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
+                                <Button x:Name="LogCatPlayoutBtn" Content="▶ Yayın" Tag="PLAYOUT" Style="{StaticResource McrButton}"
+                                        Padding="8,3" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
+                                <Button x:Name="LogCatAvBtn" Content="🎞 Video &amp; Ses" Tag="AV" Style="{StaticResource McrButton}"
+                                        Padding="8,3" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
+                                <Button x:Name="LogCatHwBtn" Content="🔌 Donanım &amp; Ref" Tag="HARDWARE" Style="{StaticResource McrButton}"
+                                        Padding="8,3" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
+                                <Button x:Name="LogCatSysBtn" Content="🖥 Sistem" Tag="SYSTEM" Style="{StaticResource McrButton}"
+                                        Padding="8,3" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
+                                <Button x:Name="LogCatCtrlBtn" Content="🎛 Controller" Tag="CONTROLLER" Style="{StaticResource McrButton}"
+                                        Padding="8,3" Margin="0,0,0,3" Click="LogCategoryBtn_Click"/>
+                            </WrapPanel>
+
+                            <!-- Search + Level Filter + Controls -->
+                            <DockPanel Grid.Row="1" Margin="0,0,0,6">
+                                <TextBox x:Name="LogSearchBox" Width="165" Background="#0D0F14" Foreground="White"
+                                         BorderBrush="#364156" Padding="6,3" VerticalContentAlignment="Center"
+                                         TextChanged="LogFilterChanged" ToolTip="Log mesajı veya kaynakta ara"/>
+                                <ComboBox x:Name="LogLevelCombo" Width="115" SelectedIndex="0" Margin="6,0,0,0"
+                                          SelectionChanged="LogFilterChanged">
+                                    <ComboBoxItem Content="Tüm Seviyeler" Tag="ALL"/>
+                                    <ComboBoxItem Content="Uyarı + Hata" Tag="WARN"/>
+                                    <ComboBoxItem Content="Sadece Hata" Tag="ERROR"/>
+                                </ComboBox>
+                                <CheckBox x:Name="LogAutoScrollCheck" Content="Otomatik Kaydır" IsChecked="True"
+                                          Foreground="#B0BEC5" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="11"/>
+                                <Button DockPanel.Dock="Right" Content="📂 Controller Logları" Style="{StaticResource McrButton}"
+                                        Padding="8,3" HorizontalAlignment="Right" Click="OpenControllerLogsBtn_Click"
+                                        ToolTip="Yerel Controller günlük klasörünü aç"/>
+                            </DockPanel>
+
+                            <!-- Structured Color-Coded Logs DataGrid -->
+                            <DataGrid x:Name="LogsGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+                                      SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                      Background="#0D0F14" Foreground="#E6ECF5" RowBackground="#11151E" AlternatingRowBackground="#151A25"
+                                      BorderBrush="#2A3142" HorizontalGridLinesBrush="#1F2633" FontFamily="Consolas" FontSize="11">
+                                <DataGrid.ColumnHeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background" Value="#1E2534"/>
+                                        <Setter Property="Foreground" Value="#B0BEC5"/>
+                                        <Setter Property="Padding" Value="6,5"/>
+                                        <Setter Property="FontFamily" Value="Segoe UI"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </Style>
+                                </DataGrid.ColumnHeaderStyle>
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Setter Property="Background" Value="{Binding RowBgBrush}"/>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Saat" Binding="{Binding ShortTime}" Width="66"/>
+                                    <DataGridTextColumn Header="Seviye" Binding="{Binding Level}" Width="54">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{Binding LevelBrush}"/>
+                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                <Setter Property="Padding" Value="2,0"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="Grup" Binding="{Binding GroupLabel}" Width="78">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{Binding GroupBrush}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                <Setter Property="Padding" Value="2,0"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="Kaynak" Binding="{Binding Component}" Width="105"/>
+                                    <DataGridTextColumn Header="Açıklama" Binding="{Binding Message}" Width="*">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                                <Setter Property="Padding" Value="2,1"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <TextBlock x:Name="LogFolderInfoText" Grid.Row="3" Text="Sunucu Günlük Klasörü: logs\YYYY-MM-DD\"
+                                       FontFamily="Consolas" FontSize="10" Foreground="#78909C" Margin="0,4,0,0"
+                                       TextTrimming="CharacterEllipsis"/>
                         </Grid>
                     </TabItem>
 

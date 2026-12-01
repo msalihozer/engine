@@ -175,6 +175,69 @@ public sealed class LogEntryDto
 {
     [JsonPropertyName("timestamp")] public string Timestamp { get; set; } = "";
     [JsonPropertyName("level")] public string Level { get; set; } = "INFO";
+    [JsonPropertyName("category")] public string Category { get; set; } = "";
     [JsonPropertyName("component")] public string Component { get; set; } = "";
     [JsonPropertyName("message")] public string Message { get; set; } = "";
+
+    public string ResolvedCategory
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(Category)) return Category.ToUpperInvariant();
+            return Component switch
+            {
+                "PlaylistEngine" or "ClipAudit" or "MxfReader" or "DecoderSlot" => "PLAYOUT",
+                "VideoHealth" or "HardwareHealth" => "VIDEO",
+                "AudioHealth" => "AUDIO",
+                "AjaNtv2" or "GenlockHealth" or "DeckLink" or "VirtualSDI" or "BackendFactory" => "HARDWARE",
+                "Controller" or "Connection" or "Operator" or "AudioMonitor" => "CONTROLLER",
+                _ => "SYSTEM"
+            };
+        }
+    }
+
+    public string ShortTime
+    {
+        get
+        {
+            if (Timestamp.Length >= 19) return Timestamp.Substring(11, 8);
+            return Timestamp;
+        }
+    }
+
+    public string GroupLabel => ResolvedCategory switch
+    {
+        "PLAYOUT" => "YAYIN",
+        "VIDEO" => "VİDEO",
+        "AUDIO" => "SES",
+        "HARDWARE" => "DONANIM",
+        "CONTROLLER" => "CONTROLLER",
+        _ => "SİSTEM"
+    };
+
+    public bool IsAlarm => Level is "WARN" or "ERROR" or "FATAL";
+
+    public string LevelBrush => Level switch
+    {
+        "ERROR" or "FATAL" => "#FF6B6B",
+        "WARN" => "#FFD54F",
+        _ => "#81D4FA"
+    };
+
+    public string GroupBrush => ResolvedCategory switch
+    {
+        "PLAYOUT" => "#81C784",
+        "VIDEO" => "#CE93D8",
+        "AUDIO" => "#4DD0E1",
+        "HARDWARE" => "#64B5F6",
+        "CONTROLLER" => "#FFB74D",
+        _ => "#B0BEC5"
+    };
+
+    public string RowBgBrush => Level switch
+    {
+        "ERROR" or "FATAL" => "#2C1518",
+        "WARN" => "#2B2414",
+        _ => "Transparent"
+    };
 }

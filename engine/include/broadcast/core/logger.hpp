@@ -17,9 +17,18 @@ enum class LogLevel {
     Fatal = 5
 };
 
+enum class LogCategory {
+    Playout = 0,
+    Video = 1,
+    Audio = 2,
+    Hardware = 3,
+    System = 4
+};
+
 struct LogEntry {
     std::string timestamp;
     LogLevel level = LogLevel::Info;
+    LogCategory category = LogCategory::System;
     std::string component;
     std::string message;
 };
@@ -32,23 +41,38 @@ public:
     void Shutdown();
 
     void Log(LogLevel level, const std::string& component, const std::string& message);
-    std::vector<LogEntry> GetRecentEntries(size_t limit = 200) const;
+    std::vector<LogEntry> GetRecentEntries(
+        size_t limit = 250,
+        const std::string& category_filter = "",
+        LogLevel min_level = LogLevel::Trace) const;
+    size_t GetAlarmCount() const;
+    std::string GetCurrentDayDir() const;
 
     static const char* LevelToString(LogLevel level);
     static LogLevel LevelFromString(const std::string& s);
+    static const char* CategoryToString(LogCategory cat);
+    static LogCategory InferCategory(const std::string& component);
 
 private:
     Logger() = default;
-    void RotateFileIfNeeded(const std::string& date_str);
+    void RotateFilesIfNeeded(const std::string& date_str);
+    void CloseAllFilesLocked();
 
     mutable std::mutex mutex_;
     std::string log_dir_;
     std::string current_date_;
-    std::ofstream file_;
+    std::string current_day_dir_;
+    std::ofstream file_all_;
+    std::ofstream file_alarms_;
+    std::ofstream file_playout_;
+    std::ofstream file_av_;
+    std::ofstream file_hardware_;
     LogLevel min_level_ = LogLevel::Info;
     bool console_output_ = true;
     std::deque<LogEntry> recent_;
-    static constexpr size_t kMaxRecent = 1000;
+    std::deque<LogEntry> alarms_;
+    static constexpr size_t kMaxRecent = 2000;
+    static constexpr size_t kMaxAlarms = 500;
 };
 
 #define BC_LOG_TRACE(comp, msg) ::broadcast::Logger::Instance().Log(::broadcast::LogLevel::Trace, comp, msg)

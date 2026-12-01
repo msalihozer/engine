@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -17,13 +18,18 @@ public partial class MainWindow : Window
     private readonly EngineRpcClient _rpc = new();
     private readonly PreviewShmReader _shm = new();
     private readonly AudioMonitorPlayer _audioMonitor = new();
+    private readonly ControllerLogger _ctrlLog = new();
     private readonly DispatcherTimer _telemetryTimer;
     private readonly DispatcherTimer _previewTimer;
 
     private readonly ObservableCollection<PlaylistItemDto> _playlist = new();
     private readonly ObservableCollection<ClipMetadataDto> _filteredClips = new();
     private readonly ObservableCollection<DetectedDeviceDto> _detectedDevices = new();
+    private readonly ObservableCollection<LogEntryDto> _visibleLogs = new();
     private List<ClipMetadataDto> _allClips = new();
+    private List<LogEntryDto> _engineLogsCache = new();
+    private string _selectedLogCategory = "ALL";
+    private bool _wasConnected;
 
     private readonly ProgressBar[] _pgmVuBars = new ProgressBar[8];
     private readonly ProgressBar[] _sdiVuBars = new ProgressBar[8];
@@ -45,6 +51,9 @@ public partial class MainWindow : Window
         PlaylistGrid.ItemsSource = _playlist;
         ClipsGrid.ItemsSource = _filteredClips;
         HwDeviceCombo.ItemsSource = _detectedDevices;
+        LogsGrid.ItemsSource = _visibleLogs;
+        _ctrlLog.Info("Controller", "Broadcast Playout MCR Controller başlatıldı.");
+        RefreshVisibleLogs();
 
         BuildVuMeters(ProgramVuGrid, _pgmVuBars);
         BuildVuMeters(SdiInVuGrid, _sdiVuBars);
@@ -118,14 +127,27 @@ public partial class MainWindow : Window
         UpdateConnectionIndicator(ok);
         if (ok)
         {
+            _ctrlLog.Info("Connection", $"Engine bağlantısı kuruldu: {host}:{port}");
             await RefreshClipsAsync();
             await RefreshPlaylistAsync();
             await RefreshHardwareDiscoveryAndConfigAsync();
+            await RefreshLogsAsync();
+        }
+        else
+        {
+            _ctrlLog.Warn("Connection", $"Engine bağlantısı başarısız: {host}:{port}");
+            RefreshVisibleLogs();
         }
     }
 
     private void UpdateConnectionIndicator(bool connected)
     {
+        if (_wasConnected && !connected)
+        {
+            _ctrlLog.Error("Connection", "Engine bağlantısı koptu!");
+            RefreshVisibleLogs();
+        }
+        _wasConnected = connected;
         ConnectionDot.Background = connected
             ? new SolidColorBrush(Color.FromRgb(67, 160, 71))
             : new SolidColorBrush(Color.FromRgb(229, 57, 53));
@@ -408,17 +430,120 @@ public partial class MainWindow : Window
 
     private async Task RefreshLogsAsync()
     {
-        var resp = await _rpc.CallAsync("system.get_logs", new { limit = 80 });
-        if (!resp.Ok || !resp.Result.TryGetProperty("entries", out var entriesEl)) return;
-        var entries = JsonSerializer.Deserialize<List<LogEntryDto>>(entriesEl.GetRawText()) ?? new();
-        LogsListBox.Items.Clear();
-        foreach (var e in entries)
+        if (!_rpc.IsConnected)
         {
-            LogsListBox.Items.Add($"{e.Timestamp} [{e.Level}] [{e.Component}] {e.Message}");
+            RefreshVisibleLogs();
+            return;
         }
-        if (LogsListBox.Items.Count > 0)
+
+        string catParam = _selectedLogCategory == "CONTROLLER" ? "ALL" : _selectedLogCategory;
+        var resp = await _rpc.CallAsync("system.get_logs", new { limit = 300, category = catParam });
+        if (!resp.Ok || !resp.Result.TryGetProperty("entries", out var entriesEl)) return;
+
+        _engineLogsCache = JsonSerializer.Deserialize<List<LogEntryDto>>(entriesEl.GetRawText()) ?? new();
+
+        long engineAlarmCount = resp.Result.TryGetProperty("alarm_count", out var acEl)
+            ? acEl.GetInt64()
+            : _engineLogsCache.Count(e => e.IsAlarm);
+        long ctrlAlarmCount = _ctrlLog.GetEntries().Count(e => e.IsAlarm);
+        long totalAlarms = engineAlarmCount + ctrlAlarmCount;
+
+        LogCatAlarmsBtn.Content = $"⚠ Alarmlar ({totalAlarms})";
+        LogCatAlarmsBtn.Background = totalAlarms > 0
+            ? new SolidColorBrush(Color.FromRgb(150, 32, 32))
+            : new SolidColorBrush(Color.FromRgb(42, 32, 34));
+
+        if (resp.Result.TryGetProperty("log_day_dir", out var dirEl))
         {
-            LogsListBox.ScrollIntoView(LogsListBox.Items[^1]);
+            string? d = dirEl.GetString();
+            if (!string.IsNullOrEmpty(d))
+                LogFolderInfoText.Text = $"Sunucu Günlükleri: {d}  |  Controller: {_ctrlLog.CurrentDayDir}";
+        }
+
+        RefreshVisibleLogs();
+    }
+
+    private void RefreshVisibleLogs()
+    {
+        if (LogsGrid == null || LogSearchBox == null || LogLevelCombo == null) return;
+
+        string search = LogSearchBox.Text.Trim();
+        string levelTag = (LogLevelCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "ALL";
+
+        IEnumerable<LogEntryDto> source;
+        if (_selectedLogCategory == "CONTROLLER")
+        {
+            source = _ctrlLog.GetEntries();
+        }
+        else if (_selectedLogCategory == "ALL")
+        {
+            source = _engineLogsCache
+                .Concat(_ctrlLog.GetEntries())
+                .OrderBy(e => e.Timestamp, StringComparer.Ordinal);
+        }
+        else if (_selectedLogCategory == "ALARMS")
+        {
+            source = _engineLogsCache.Where(e => e.IsAlarm)
+                .Concat(_ctrlLog.GetEntries().Where(e => e.IsAlarm))
+                .OrderBy(e => e.Timestamp, StringComparer.Ordinal);
+        }
+        else if (_selectedLogCategory == "AV")
+        {
+            source = _engineLogsCache.Where(e => e.ResolvedCategory is "VIDEO" or "AUDIO");
+        }
+        else
+        {
+            source = _engineLogsCache.Where(e => e.ResolvedCategory == _selectedLogCategory);
+        }
+
+        if (levelTag == "WARN")
+            source = source.Where(e => e.Level is "WARN" or "ERROR" or "FATAL");
+        else if (levelTag == "ERROR")
+            source = source.Where(e => e.Level is "ERROR" or "FATAL");
+
+        if (!string.IsNullOrEmpty(search))
+        {
+            source = source.Where(e =>
+                e.Message.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                e.Component.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                e.GroupLabel.Contains(search, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var list = source.TakeLast(300).ToList();
+        _visibleLogs.Clear();
+        foreach (var item in list) _visibleLogs.Add(item);
+
+        if (LogAutoScrollCheck?.IsChecked == true && _visibleLogs.Count > 0)
+        {
+            LogsGrid.ScrollIntoView(_visibleLogs[^1]);
+        }
+    }
+
+    private async void LogCategoryBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string cat) return;
+        _selectedLogCategory = cat;
+
+        var defaultBg = new SolidColorBrush(Color.FromRgb(30, 37, 52));
+        var activeBg = new SolidColorBrush(Color.FromRgb(21, 101, 192));
+        Button[] allBtns = { LogCatAllBtn, LogCatPlayoutBtn, LogCatAvBtn, LogCatHwBtn, LogCatSysBtn, LogCatCtrlBtn };
+        foreach (var b in allBtns) b.Background = (b == btn) ? activeBg : defaultBg;
+
+        await RefreshLogsAsync();
+    }
+
+    private void LogFilterChanged(object sender, EventArgs e) => RefreshVisibleLogs();
+
+    private void OpenControllerLogsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(_ctrlLog.CurrentDayDir);
+            Process.Start(new ProcessStartInfo("explorer.exe", _ctrlLog.CurrentDayDir) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _ctrlLog.Warn("Controller", "Log klasörü açılamadı: " + ex.Message);
         }
     }
 
@@ -430,27 +555,65 @@ public partial class MainWindow : Window
 
     private async void PlayBtn_Click(object sender, RoutedEventArgs e)
     {
+        _ctrlLog.Info("Operator", "Komut: PLAY");
         var r = await _rpc.CallAsync("transport.play");
-        if (!r.Ok) MessageBox.Show(r.Error, "Play Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (!r.Ok)
+        {
+            _ctrlLog.Error("Operator", "PLAY hatası: " + r.Error);
+            MessageBox.Show(r.Error, "Play Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        RefreshVisibleLogs();
     }
 
     private async void TakeNextBtn_Click(object sender, RoutedEventArgs e)
     {
+        _ctrlLog.Info("Operator", "Komut: TAKE NEXT");
         var r = await _rpc.CallAsync("transport.next");
-        if (!r.Ok) MessageBox.Show(r.Error, "Take Next", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (!r.Ok)
+        {
+            _ctrlLog.Warn("Operator", "TAKE NEXT: " + r.Error);
+            MessageBox.Show(r.Error, "Take Next", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        RefreshVisibleLogs();
     }
 
-    private async void PauseBtn_Click(object sender, RoutedEventArgs e) => await _rpc.CallAsync("transport.pause");
-    private async void StopBtn_Click(object sender, RoutedEventArgs e) => await _rpc.CallAsync("transport.stop");
+    private async void PauseBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _ctrlLog.Info("Operator", "Komut: HOLD / PAUSE");
+        await _rpc.CallAsync("transport.pause");
+        RefreshVisibleLogs();
+    }
 
-    private async void LiveOverrideBtn_Click(object sender, RoutedEventArgs e) =>
-        await _rpc.CallAsync("transport.take_live", new { enabled = !_liveOverrideActive });
+    private async void StopBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _ctrlLog.Info("Operator", "Komut: STOP");
+        await _rpc.CallAsync("transport.stop");
+        RefreshVisibleLogs();
+    }
 
-    private async void EmergencySlateBtn_Click(object sender, RoutedEventArgs e) =>
-        await _rpc.CallAsync("transport.emergency_slate", new { enabled = !_emergencySlateActive });
+    private async void LiveOverrideBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool next = !_liveOverrideActive;
+        _ctrlLog.Info("Operator", $"LIVE SDI OVERRIDE -> {(next ? "AÇIK" : "KAPALI")}");
+        await _rpc.CallAsync("transport.take_live", new { enabled = next });
+        RefreshVisibleLogs();
+    }
 
-    private async void BypassRelayBtn_Click(object sender, RoutedEventArgs e) =>
-        await _rpc.CallAsync("hardware.set_bypass", new { enabled = !_bypassRelayActive });
+    private async void EmergencySlateBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool next = !_emergencySlateActive;
+        _ctrlLog.Warn("Operator", $"ACİL SLATE -> {(next ? "AÇIK" : "KAPALI")}");
+        await _rpc.CallAsync("transport.emergency_slate", new { enabled = next });
+        RefreshVisibleLogs();
+    }
+
+    private async void BypassRelayBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool next = !_bypassRelayActive;
+        _ctrlLog.Warn("Operator", $"BYPASS RELAY -> {(next ? "AÇIK (E-E)" : "KAPALI (PLAYOUT)")}");
+        await _rpc.CallAsync("hardware.set_bypass", new { enabled = next });
+        RefreshVisibleLogs();
+    }
 
     private void HeadphoneBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -469,16 +632,20 @@ public partial class MainWindow : Window
         if (_headphoneMode == 1)
         {
             _audioMonitor.Start(host, port, "program");
+            _ctrlLog.Info("AudioMonitor", "Kulaklık dinleme açıldı: PGM");
         }
         else if (_headphoneMode == 2)
         {
             _audioMonitor.Start(host, port, "sdi_in");
+            _ctrlLog.Info("AudioMonitor", "Kulaklık dinleme açıldı: SDI IN");
         }
         else
         {
             _audioMonitor.Stop();
+            _ctrlLog.Info("AudioMonitor", "Kulaklık dinleme kapatıldı.");
         }
         UpdateHeadphoneButton();
+        RefreshVisibleLogs();
     }
 
     private void UpdateHeadphoneButton()
@@ -518,12 +685,19 @@ public partial class MainWindow : Window
     {
         if (ClipsGrid.SelectedItem is not ClipMetadataDto clip) return;
         var r = await _rpc.CallAsync("playlist.add_clip", new { path = clip.FilePath, in_frame = 0, out_frame = -1, loop = false });
-        if (!r.Ok) MessageBox.Show(r.Error, "Klip Ekleme Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (r.Ok) _ctrlLog.Info("Operator", "Akışa klip eklendi: " + clip.FileName);
+        else
+        {
+            _ctrlLog.Error("Operator", "Klip ekleme hatası: " + r.Error);
+            MessageBox.Show(r.Error, "Klip Ekleme Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         await RefreshPlaylistAsync();
+        RefreshVisibleLogs();
     }
 
     private async void AddLiveItemBtn_Click(object sender, RoutedEventArgs e)
     {
+        _ctrlLog.Info("Operator", "Akışa LIVE SDI IN eklendi.");
         await _rpc.CallAsync("playlist.add_live", new { title = "LIVE SDI IN", duration_frames = 0 });
         await RefreshPlaylistAsync();
     }
@@ -532,8 +706,14 @@ public partial class MainWindow : Window
     {
         if (PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
         var r = await _rpc.CallAsync("transport.cue", new { item_id = item.Id });
-        if (!r.Ok) MessageBox.Show(r.Error, "Cue Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (r.Ok) _ctrlLog.Info("Operator", "Cue edildi: " + item.Title);
+        else
+        {
+            _ctrlLog.Error("Operator", "Cue hatası: " + r.Error);
+            MessageBox.Show(r.Error, "Cue Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         await RefreshPlaylistAsync();
+        RefreshVisibleLogs();
     }
 
     private async void MoveUpBtn_Click(object sender, RoutedEventArgs e)
@@ -561,8 +741,10 @@ public partial class MainWindow : Window
 
     private async void ClearPlaylistBtn_Click(object sender, RoutedEventArgs e)
     {
+        _ctrlLog.Warn("Operator", "Yayın akışı temizlendi.");
         await _rpc.CallAsync("playlist.clear");
         await RefreshPlaylistAsync();
+        RefreshVisibleLogs();
     }
 
     // =========================================================================
@@ -571,6 +753,7 @@ public partial class MainWindow : Window
 
     private async void ResetHealthBtn_Click(object sender, RoutedEventArgs e)
     {
+        _ctrlLog.Info("Operator", "Test / sağlık sayaçları sıfırlandı.");
         await _rpc.CallAsync("health.reset");
         await RefreshLogsAsync();
     }
@@ -656,15 +839,19 @@ public partial class MainWindow : Window
 
         if (resp.Ok)
         {
+            _ctrlLog.Info("Operator", $"Donanım ayarları uygulandı: backend={backend}, ref={refSrc}, out=SDI{GetComboTagInt(HwSdiOut1Combo, 1)}+SDI{GetComboTagInt(HwSdiOut2Combo, 2)}, in=SDI{GetComboTagInt(HwSdiIn1Combo, 3)}+SDI{GetComboTagInt(HwSdiIn2Combo, 4)}");
             HwApplyStatusText.Text = "✓ Kaydedildi ve donanıma uygulandı!";
             HwApplyStatusText.Foreground = Brushes.LightGreen;
             await RefreshHardwareDiscoveryAndConfigAsync();
             await RefreshClipsAsync(true);
+            await RefreshLogsAsync();
         }
         else
         {
+            _ctrlLog.Error("Operator", "Donanım uygulama hatası: " + resp.Error);
             HwApplyStatusText.Text = "Hata: " + resp.Error;
             HwApplyStatusText.Foreground = Brushes.LightCoral;
+            RefreshVisibleLogs();
         }
     }
 }
