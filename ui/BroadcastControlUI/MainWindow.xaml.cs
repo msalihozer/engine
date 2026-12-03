@@ -26,10 +26,16 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ClipMetadataDto> _filteredClips = new();
     private readonly ObservableCollection<DetectedDeviceDto> _detectedDevices = new();
     private readonly ObservableCollection<LogEntryDto> _visibleLogs = new();
+    private readonly ObservableCollection<LogoFileDto> _logoFiles = new();
+    private readonly ObservableCollection<string> _systemFonts = new();
     private List<ClipMetadataDto> _allClips = new();
     private List<LogEntryDto> _engineLogsCache = new();
     private string _selectedLogCategory = "ALL";
     private bool _wasConnected;
+    private bool _cgLogoOn;
+    private bool _cgClockOn;
+    private bool _cgHtmlOn;
+    private bool _cgUpdatingUi;
 
     private readonly ProgressBar[] _pgmVuBars = new ProgressBar[8];
 
@@ -55,6 +61,8 @@ public partial class MainWindow : Window
         ClipsGrid.ItemsSource = _filteredClips;
         HwDeviceCombo.ItemsSource = _detectedDevices;
         LogsGrid.ItemsSource = _visibleLogs;
+        CgLogoFileCombo.ItemsSource = _logoFiles;
+        CgClockFontCombo.ItemsSource = _systemFonts;
         _ctrlLog.Info("Controller", "Broadcast Playout MCR Controller başlatıldı.");
         RefreshVisibleLogs();
 
@@ -133,6 +141,7 @@ public partial class MainWindow : Window
             await RefreshClipsAsync();
             await RefreshPlaylistAsync();
             await RefreshHardwareDiscoveryAndConfigAsync();
+            await RefreshGraphicsAllAsync();
             await RefreshLogsAsync();
         }
         else
@@ -482,6 +491,11 @@ public partial class MainWindow : Window
         BypassRelayBtn.Background = _bypassRelayActive
             ? new SolidColorBrush(Color.FromRgb(251, 140, 0))
             : new SolidColorBrush(Color.FromRgb(38, 50, 56));
+
+        if (st.Graphics != null)
+        {
+            UpdateCgTallyButtons(st.Graphics);
+        }
     }
 
     private async Task RefreshPlaylistAsync()
@@ -942,5 +956,330 @@ public partial class MainWindow : Window
             HwApplyStatusText.Foreground = Brushes.LightCoral;
             RefreshVisibleLogs();
         }
+    }
+
+    // =========================================================================
+    // BROADCAST GRAPHICS / CG OVERLAYS (LOGO, CLOCK, HTML / IMSAKIYE)
+    // =========================================================================
+
+    private void UpdateCgTallyButtons(GraphicsSummaryDto g)
+    {
+        _cgLogoOn = g.LogoEnabled;
+        _cgClockOn = g.ClockEnabled;
+        _cgHtmlOn = g.HtmlEnabled;
+
+        var onBg = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+        var onBorder = new SolidColorBrush(Color.FromRgb(102, 187, 106));
+        var offBg = new SolidColorBrush(Color.FromRgb(31, 41, 55));
+        var offBorder = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+
+        QuickLogoBtn.Content = _cgLogoOn ? "● LOGO: ON" : "LOGO";
+        QuickLogoBtn.Background = _cgLogoOn ? onBg : offBg;
+        QuickLogoBtn.BorderBrush = _cgLogoOn ? onBorder : offBorder;
+        CgLogoToggleBtn.Content = _cgLogoOn ? "● LOGO AL (ON-AIR)" : "● LOGO VER (OFF)";
+        CgLogoToggleBtn.Background = _cgLogoOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(46, 125, 50));
+
+        string logoMsg = !string.IsNullOrEmpty(g.LogoError)
+            ? $"  •  Hata: {g.LogoError}"
+            : (g.LogoLoading ? "  •  Yükleniyor..." : (g.LogoEnabled ? $"  •  YAYINDA ({Path.GetFileName(g.LogoFile)})" : "  •  Kapalı"));
+        CgLogoStatusText.Text = logoMsg;
+        CgLogoStatusText.Foreground = !string.IsNullOrEmpty(g.LogoError) ? Brushes.LightCoral : (g.LogoEnabled ? Brushes.LightGreen : Brushes.LightGray);
+
+        QuickClockBtn.Content = _cgClockOn ? "● SAAT: ON" : "SAAT";
+        QuickClockBtn.Background = _cgClockOn ? onBg : offBg;
+        QuickClockBtn.BorderBrush = _cgClockOn ? onBorder : offBorder;
+        CgClockToggleBtn.Content = _cgClockOn ? "● SAAT AL (ON-AIR)" : "● SAAT VER (OFF)";
+        CgClockToggleBtn.Background = _cgClockOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(46, 125, 50));
+
+        QuickHtmlBtn.Content = _cgHtmlOn ? "● İMSAKİYE: ON" : "İMSAKİYE";
+        QuickHtmlBtn.Background = _cgHtmlOn ? onBg : offBg;
+        QuickHtmlBtn.BorderBrush = _cgHtmlOn ? onBorder : offBorder;
+        CgHtmlToggleBtn.Content = _cgHtmlOn ? "● İMSAKİYE AL (ON-AIR)" : "● İMSAKİYE VER (OFF)";
+        CgHtmlToggleBtn.Background = _cgHtmlOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(46, 125, 50));
+
+        string htmlStatus = string.IsNullOrEmpty(g.HtmlStatus) ? (_cgHtmlOn ? "YAYINDA" : "Kapalı") : g.HtmlStatus;
+        CgHtmlStatusText.Text = $"  •  {htmlStatus}";
+        CgHtmlStatusText.Foreground = _cgHtmlOn ? (g.HtmlReady ? Brushes.LightGreen : Brushes.Gold) : Brushes.LightGray;
+
+        HighlightLogoPreset(g.LogoFile);
+    }
+
+    private void HighlightLogoPreset(string activeFile)
+    {
+        string fn = Path.GetFileName(activeFile ?? "");
+        var buttons = new[] { PresetLogoNormalBtn, PresetLogoCanliBtn, PresetLogoReklamBtn, PresetLogoTekrarBtn };
+        foreach (var b in buttons)
+        {
+            bool match = !string.IsNullOrEmpty(fn) && string.Equals(fn, b.Tag?.ToString(), StringComparison.OrdinalIgnoreCase);
+            b.Background = match ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(30, 37, 52));
+            b.BorderBrush = match ? new SolidColorBrush(Color.FromRgb(100, 181, 246)) : new SolidColorBrush(Color.FromRgb(54, 65, 86));
+        }
+    }
+
+    private async Task RefreshGraphicsAllAsync()
+    {
+        if (!_rpc.IsConnected) return;
+        _cgUpdatingUi = true;
+        try
+        {
+            var fontsResp = await _rpc.CallAsync("graphics.list_fonts");
+            if (fontsResp.Ok && fontsResp.Result.TryGetProperty("fonts", out var fEl))
+            {
+                var fonts = JsonSerializer.Deserialize<List<string>>(fEl.GetRawText()) ?? new();
+                _systemFonts.Clear();
+                foreach (var f in fonts) _systemFonts.Add(f);
+            }
+
+            var stResp = await _rpc.CallAsync("graphics.get_state");
+            if (stResp.Ok)
+            {
+                var st = JsonSerializer.Deserialize<GraphicsFullStateDto>(stResp.Result.GetRawText());
+                if (st != null)
+                {
+                    CgLogoDirBox.Text = string.IsNullOrEmpty(st.Logo.LogoDirectory) ? "D:\\Logo" : st.Logo.LogoDirectory;
+                    CgLogoOffsetXBox.Text = st.Logo.OffsetX.ToString();
+                    CgLogoOffsetYBox.Text = st.Logo.OffsetY.ToString();
+                    CgLogoOpacityBox.Text = Math.Round(st.Logo.Opacity * 100.0).ToString("F0");
+                    CgLogoFadeBox.Text = st.Logo.FadeMs.ToString();
+
+                    CgClockXBox.Text = st.Clock.X.ToString();
+                    CgClockYBox.Text = st.Clock.Y.ToString();
+                    CgClockFontCombo.Text = st.Clock.FontFamily;
+                    CgClockSizeBox.Text = st.Clock.FontSize.ToString();
+                    CgClockBoldCheck.IsChecked = st.Clock.Bold;
+                    SelectComboByTag(CgClockFormatCombo, st.Clock.Format);
+                    CgClockColorBox.Text = st.Clock.TextColor;
+                    CgClockBoxCheck.IsChecked = st.Clock.BoxEnabled;
+                    CgClockShadowCheck.IsChecked = st.Clock.ShadowEnabled;
+
+                    CgHtmlUrlBox.Text = st.Html.Url;
+                    CgHtmlOpacityBox.Text = Math.Round(st.Html.Opacity * 100.0).ToString("F0");
+                    CgHtmlFadeBox.Text = st.Html.FadeMs.ToString();
+
+                    await RefreshLogoFilesInternalAsync(CgLogoDirBox.Text.Trim(), st.Logo.FilePath);
+                    HighlightLogoPreset(st.Logo.FilePath);
+                }
+            }
+        }
+        finally
+        {
+            _cgUpdatingUi = false;
+        }
+    }
+
+    private async Task RefreshLogoFilesInternalAsync(string directory, string? selectFile = null)
+    {
+        var resp = await _rpc.CallAsync("graphics.list_logos", new { directory });
+        if (!resp.Ok || !resp.Result.TryGetProperty("files", out var filesEl)) return;
+        var list = JsonSerializer.Deserialize<List<LogoFileDto>>(filesEl.GetRawText()) ?? new();
+        _logoFiles.Clear();
+        foreach (var f in list) _logoFiles.Add(f);
+
+        if (!string.IsNullOrEmpty(selectFile))
+        {
+            string target = Path.GetFileName(selectFile);
+            var match = _logoFiles.FirstOrDefault(x =>
+                x.FileName.Equals(target, StringComparison.OrdinalIgnoreCase) ||
+                x.FullPath.Equals(selectFile, StringComparison.OrdinalIgnoreCase));
+            if (match != null) CgLogoFileCombo.SelectedItem = match;
+        }
+    }
+
+    private async void RefreshLogosBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        _cgUpdatingUi = true;
+        try
+        {
+            string dir = CgLogoDirBox.Text.Trim();
+            await _rpc.CallAsync("graphics.set_logo", new { logo_directory = dir });
+            await RefreshLogoFilesInternalAsync(dir, (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName);
+        }
+        finally
+        {
+            _cgUpdatingUi = false;
+        }
+    }
+
+    private async void LogoPresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected || sender is not Button btn || btn.Tag is not string fileName) return;
+        string dir = CgLogoDirBox.Text.Trim();
+        _cgUpdatingUi = true;
+        try
+        {
+            var match = _logoFiles.FirstOrDefault(x => x.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase));
+            if (match != null) CgLogoFileCombo.SelectedItem = match;
+        }
+        finally
+        {
+            _cgUpdatingUi = false;
+        }
+
+        _ctrlLog.Info("Operator", $"Logo seçildi: {fileName}");
+        await SendLogoUpdateAsync(filePathOverride: fileName, enabledOverride: null);
+    }
+
+    private async void CgLogoFileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_cgUpdatingUi || !_rpc.IsConnected) return;
+        if (CgLogoFileCombo.SelectedItem is not LogoFileDto item) return;
+        _ctrlLog.Info("Operator", $"Logo seçildi: {item.FileName}");
+        await SendLogoUpdateAsync(filePathOverride: item.FileName, enabledOverride: null);
+    }
+
+    private async void QuickLogoBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        bool next = !_cgLogoOn;
+        string? file = (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName;
+        if (next && string.IsNullOrEmpty(file))
+        {
+            file = "Semerkand_Tv_Logo_Corner_Hd.mov";
+        }
+        _ctrlLog.Info("Operator", next ? $"LOGO YAYINA VERİLDİ ({file})" : "LOGO YAYINDAN ALINDI");
+        await SendLogoUpdateAsync(filePathOverride: file, enabledOverride: next);
+    }
+
+    private async void ApplyLogoBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        string? file = (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName;
+        await SendLogoUpdateAsync(filePathOverride: file, enabledOverride: null);
+    }
+
+    private async Task SendLogoUpdateAsync(string? filePathOverride, bool? enabledOverride)
+    {
+        int.TryParse(CgLogoOffsetXBox.Text.Trim(), out int ox);
+        int.TryParse(CgLogoOffsetYBox.Text.Trim(), out int oy);
+        if (!double.TryParse(CgLogoOpacityBox.Text.Trim(), out double opPct)) opPct = 100.0;
+        if (!int.TryParse(CgLogoFadeBox.Text.Trim(), out int fadeMs)) fadeMs = 400;
+
+        var payload = new Dictionary<string, object>
+        {
+            ["logo_directory"] = CgLogoDirBox.Text.Trim(),
+            ["offset_x"] = ox,
+            ["offset_y"] = oy,
+            ["opacity"] = Math.Clamp(opPct / 100.0, 0.0, 1.0),
+            ["fade_ms"] = Math.Clamp(fadeMs, 0, 5000)
+        };
+        if (!string.IsNullOrEmpty(filePathOverride)) payload["file_path"] = filePathOverride;
+        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
+
+        var resp = await _rpc.CallAsync("graphics.set_logo", payload);
+        if (!resp.Ok)
+            _ctrlLog.Error("Operator", "Logo hatası: " + resp.Error);
+        RefreshVisibleLogs();
+    }
+
+    private async void ClockCornerPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string coords) return;
+        var parts = coords.Split(',');
+        if (parts.Length == 2)
+        {
+            CgClockXBox.Text = parts[0];
+            CgClockYBox.Text = parts[1];
+            if (_rpc.IsConnected) await SendClockUpdateAsync(enabledOverride: null);
+        }
+    }
+
+    private async void QuickClockBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        bool next = !_cgClockOn;
+        _ctrlLog.Info("Operator", next ? "SAAT YAYINA VERİLDİ" : "SAAT YAYINDAN ALINDI");
+        await SendClockUpdateAsync(enabledOverride: next);
+    }
+
+    private async void ApplyClockBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        _ctrlLog.Info("Operator", $"Saat güncellendi: pos={CgClockXBox.Text},{CgClockYBox.Text} font={CgClockFontCombo.Text} {CgClockSizeBox.Text}px");
+        await SendClockUpdateAsync(enabledOverride: null);
+    }
+
+    private async Task SendClockUpdateAsync(bool? enabledOverride)
+    {
+        if (!int.TryParse(CgClockXBox.Text.Trim(), out int x)) x = 1660;
+        if (!int.TryParse(CgClockYBox.Text.Trim(), out int y)) y = 960;
+        if (!int.TryParse(CgClockSizeBox.Text.Trim(), out int sz)) sz = 44;
+        string font = string.IsNullOrWhiteSpace(CgClockFontCombo.Text) ? "Segoe UI" : CgClockFontCombo.Text.Trim();
+        string fmt = (CgClockFormatCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "HH:mm:ss";
+        string color = string.IsNullOrWhiteSpace(CgClockColorBox.Text) ? "#FFFFFF" : CgClockColorBox.Text.Trim();
+
+        var payload = new Dictionary<string, object>
+        {
+            ["x"] = x,
+            ["y"] = y,
+            ["font_family"] = font,
+            ["font_size"] = Math.Clamp(sz, 14, 200),
+            ["bold"] = CgClockBoldCheck.IsChecked == true,
+            ["format"] = fmt,
+            ["text_color"] = color,
+            ["box_enabled"] = CgClockBoxCheck.IsChecked == true,
+            ["shadow_enabled"] = CgClockShadowCheck.IsChecked == true
+        };
+        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
+
+        var resp = await _rpc.CallAsync("graphics.set_clock", payload);
+        if (!resp.Ok)
+            _ctrlLog.Error("Operator", "Saat hatası: " + resp.Error);
+        RefreshVisibleLogs();
+    }
+
+    private async void QuickHtmlBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        bool next = !_cgHtmlOn;
+        string url = CgHtmlUrlBox.Text.Trim();
+        if (next && string.IsNullOrEmpty(url))
+        {
+            MessageBox.Show("Lütfen önce '🎨 Grafik / CG' sekmesinden İmsakiye HTML dosya yolunu veya URL adresini girin.",
+                "HTML Adresi Boş", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _ctrlLog.Info("Operator", next ? $"İMSAKİYE YAYINA VERİLDİ ({url})" : "İMSAKİYE YAYINDAN ALINDI");
+        await SendHtmlUpdateAsync(enabledOverride: next, forceReload: false);
+    }
+
+    private async void ApplyHtmlBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        _ctrlLog.Info("Operator", $"HTML/İmsakiye adresi güncellendi: {CgHtmlUrlBox.Text.Trim()}");
+        await SendHtmlUpdateAsync(enabledOverride: null, forceReload: true);
+    }
+
+    private async void ReloadHtmlBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        _ctrlLog.Info("Operator", "HTML/İmsakiye yenilendi (Reload).");
+        var resp = await _rpc.CallAsync("graphics.reload_html");
+        if (!resp.Ok)
+            _ctrlLog.Error("Operator", "HTML yenileme hatası: " + resp.Error);
+        RefreshVisibleLogs();
+    }
+
+    private async Task SendHtmlUpdateAsync(bool? enabledOverride, bool forceReload)
+    {
+        if (!double.TryParse(CgHtmlOpacityBox.Text.Trim(), out double opPct)) opPct = 100.0;
+        if (!int.TryParse(CgHtmlFadeBox.Text.Trim(), out int fadeMs)) fadeMs = 400;
+
+        var payload = new Dictionary<string, object>
+        {
+            ["url"] = CgHtmlUrlBox.Text.Trim(),
+            ["opacity"] = Math.Clamp(opPct / 100.0, 0.0, 1.0),
+            ["fade_ms"] = Math.Clamp(fadeMs, 0, 5000),
+            ["reload"] = forceReload
+        };
+        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
+
+        var resp = await _rpc.CallAsync("graphics.set_html", payload);
+        if (!resp.Ok)
+        {
+            _ctrlLog.Error("Operator", "HTML overlay hatası: " + resp.Error);
+            MessageBox.Show(resp.Error, "HTML Overlay Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        RefreshVisibleLogs();
     }
 }

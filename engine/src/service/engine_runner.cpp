@@ -46,6 +46,10 @@ bool EngineRunner::Start(const std::string& config_path, bool console_logging) {
         return false;
     }
 
+    compositor_ = std::make_unique<OverlayCompositor>();
+    compositor_->Initialize(config_.format, config_.graphics);
+    playlist_engine_->SetOverlayCompositor(compositor_.get());
+
     preview_shm_ = std::make_unique<PreviewShmPublisher>();
     if (preview_shm_->Start(config_.preview_shared_memory,
                             config_.format.width, config_.format.height,
@@ -125,9 +129,14 @@ void EngineRunner::Stop() {
         }
     }
     if (playlist_engine_) {
+        playlist_engine_->SetOverlayCompositor(nullptr);
         playlist_engine_->SetPreviewCallback(nullptr);
         playlist_engine_->Shutdown();
         playlist_engine_.reset();
+    }
+    if (compositor_) {
+        compositor_->Shutdown();
+        compositor_.reset();
     }
     if (preview_shm_) {
         preview_shm_->Stop();
@@ -147,6 +156,19 @@ bool EngineRunner::SetBypassRelay(bool engage) {
     std::lock_guard<std::mutex> hl(hw_mutex_);
     if (!hardware_) return false;
     return hardware_->SetBypassRelay(engage);
+}
+
+bool EngineRunner::PersistGraphicsConfig(const GraphicsConfig& gcfg, std::string* error_out) {
+    EngineConfig copy;
+    {
+        std::lock_guard<std::mutex> cl(config_mutex_);
+        config_.graphics = gcfg;
+        copy = config_;
+    }
+    if (!config_path_.empty()) {
+        return copy.SaveToFile(config_path_, error_out);
+    }
+    return true;
 }
 
 SystemResourceSnapshot EngineRunner::GetSystemMetrics() const {

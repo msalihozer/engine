@@ -42,6 +42,8 @@ Name: "startservice"; Description: "Kurulum bitiminde BroadcastEngineService ser
 Name: "{app}\config"
 Name: "{app}\logs"
 Name: "{app}\state"
+Name: "{app}\cef"
+Name: "{app}\cef\locales"
 
 [InstallDelete]
 ; Clean up any older FFmpeg 8.x DLLs when upgrading on Dell EMC Server
@@ -60,6 +62,26 @@ Source: "..\build\avcodec-61.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\avutil-59.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\swscale-8.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\swresample-5.dll"; DestDir: "{app}"; Flags: ignoreversion
+; Isolated CEF 131 Off-Screen HTML Renderer (Imsakiye / Broadcast HTML5 CG)
+Source: "..\build\cef\BroadcastHtmlRenderer.exe"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\libcef.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\chrome_elf.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\icudtl.dat"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\resources.pak"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\chrome_100_percent.pak"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\chrome_200_percent.pak"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\v8_context_snapshot.bin"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\snapshot_blob.bin"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\libEGL.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\libGLESv2.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\d3dcompiler_47.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\vk_swiftshader.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\vk_swiftshader_icd.json"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\vulkan-1.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\dxcompiler.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\dxil.dll"; DestDir: "{app}\cef"; Flags: ignoreversion
+Source: "..\build\cef\locales\tr.pak"; DestDir: "{app}\cef\locales"; Flags: ignoreversion
+Source: "..\build\cef\locales\en-US.pak"; DestDir: "{app}\cef\locales"; Flags: ignoreversion
 ; Reference default config & documentation
 Source: "..\config\engine.server.json"; DestDir: "{app}\config"; DestName: "engine.server.template.json"; Flags: ignoreversion
 Source: "..\docs\DEPLOYMENT_DELL_EMC.md"; DestDir: "{app}\docs"; Flags: ignoreversion
@@ -86,6 +108,7 @@ Filename: "{sys}\sc.exe"; Parameters: "start {#MyServiceName}"; Tasks: startserv
 
 [UninstallRun]
 Filename: "{sys}\sc.exe"; Parameters: "stop {#MyServiceName}"; RunOnceId: "StopSvc"; Flags: runhidden waituntilterminated
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM BroadcastHtmlRenderer.exe"; RunOnceId: "KillCef"; Flags: runhidden waituntilterminated
 Filename: "{sys}\timeout.exe"; Parameters: "/t 2 /nobreak"; RunOnceId: "WaitSvc"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "delete {#MyServiceName}"; RunOnceId: "DelSvc"; Flags: runhidden waituntilterminated
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""BroadcastEngine Control RPC"""; RunOnceId: "DelFw"; Flags: runhidden waituntilterminated
@@ -166,10 +189,11 @@ var
   ResultCode: Integer;
 begin
   Result := '';
-  // Stop running service cleanly AND terminate any stray console BroadcastEngineService.exe instances!
+  // Stop running service cleanly AND terminate any stray BroadcastEngineService / CEF helper instances!
   Exec(ExpandConstant('{sys}\sc.exe'), 'stop {#MyServiceName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(1200);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM BroadcastEngineService.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM BroadcastHtmlRenderer.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(600);
 end;
 
@@ -252,6 +276,40 @@ begin
         '    "preview_shared_memory": "Global\\BroadcastEngine_Preview_v1",' + #13#10 +
         '    "preview_width": 640,' + #13#10 +
         '    "preview_height": 360' + #13#10 +
+        '  },' + #13#10 +
+        '  "graphics": {' + #13#10 +
+        '    "show_on_standby": true,' + #13#10 +
+        '    "logo": {' + #13#10 +
+        '      "enabled": false,' + #13#10 +
+        '      "logo_directory": "D:\\Logo",' + #13#10 +
+        '      "file_path": "Semerkand_Tv_Logo_Corner_Hd.mov",' + #13#10 +
+        '      "offset_x": 0,' + #13#10 +
+        '      "offset_y": 0,' + #13#10 +
+        '      "opacity": 1.0,' + #13#10 +
+        '      "fade_ms": 400' + #13#10 +
+        '    },' + #13#10 +
+        '    "clock": {' + #13#10 +
+        '      "enabled": false,' + #13#10 +
+        '      "x": 1660,' + #13#10 +
+        '      "y": 960,' + #13#10 +
+        '      "font_family": "Segoe UI",' + #13#10 +
+        '      "font_size": 44,' + #13#10 +
+        '      "bold": true,' + #13#10 +
+        '      "format": "HH:mm:ss",' + #13#10 +
+        '      "text_color": "#FFFFFF",' + #13#10 +
+        '      "box_enabled": true,' + #13#10 +
+        '      "box_color": "#0F172A",' + #13#10 +
+        '      "box_opacity": 0.78,' + #13#10 +
+        '      "shadow_enabled": true,' + #13#10 +
+        '      "opacity": 1.0,' + #13#10 +
+        '      "fade_ms": 300' + #13#10 +
+        '    },' + #13#10 +
+        '    "html": {' + #13#10 +
+        '      "enabled": false,' + #13#10 +
+        '      "url": "",' + #13#10 +
+        '      "opacity": 1.0,' + #13#10 +
+        '      "fade_ms": 400' + #13#10 +
+        '    }' + #13#10 +
         '  }' + #13#10 +
         '}' + #13#10;
       SaveStringToFile(CfgPath, JsonText, False);

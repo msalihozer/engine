@@ -82,6 +82,41 @@ EngineConfig EngineConfig::LoadFromFile(const std::string& path, std::string* er
         if (auto* v = ipc->Find("preview_height")) cfg.preview_height = static_cast<int>(v->AsInt(cfg.preview_height));
     }
 
+    if (const auto* gfx = root.Find("graphics")) {
+        if (auto* v = gfx->Find("show_on_standby")) cfg.graphics.show_on_standby = v->AsBool(cfg.graphics.show_on_standby);
+        if (const auto* lg = gfx->Find("logo")) {
+            if (auto* v = lg->Find("enabled")) cfg.graphics.logo.enabled = v->AsBool(cfg.graphics.logo.enabled);
+            if (auto* v = lg->Find("logo_directory")) cfg.graphics.logo.logo_directory = v->AsString(cfg.graphics.logo.logo_directory);
+            if (auto* v = lg->Find("file_path")) cfg.graphics.logo.file_path = v->AsString(cfg.graphics.logo.file_path);
+            if (auto* v = lg->Find("offset_x")) cfg.graphics.logo.offset_x = static_cast<int>(v->AsInt(cfg.graphics.logo.offset_x));
+            if (auto* v = lg->Find("offset_y")) cfg.graphics.logo.offset_y = static_cast<int>(v->AsInt(cfg.graphics.logo.offset_y));
+            if (auto* v = lg->Find("opacity")) cfg.graphics.logo.opacity = static_cast<float>(v->AsDouble(cfg.graphics.logo.opacity));
+            if (auto* v = lg->Find("fade_ms")) cfg.graphics.logo.fade_ms = static_cast<int>(v->AsInt(cfg.graphics.logo.fade_ms));
+        }
+        if (const auto* ck = gfx->Find("clock")) {
+            if (auto* v = ck->Find("enabled")) cfg.graphics.clock.enabled = v->AsBool(cfg.graphics.clock.enabled);
+            if (auto* v = ck->Find("x")) cfg.graphics.clock.x = static_cast<int>(v->AsInt(cfg.graphics.clock.x));
+            if (auto* v = ck->Find("y")) cfg.graphics.clock.y = static_cast<int>(v->AsInt(cfg.graphics.clock.y));
+            if (auto* v = ck->Find("font_family")) cfg.graphics.clock.font_family = v->AsString(cfg.graphics.clock.font_family);
+            if (auto* v = ck->Find("font_size")) cfg.graphics.clock.font_size = static_cast<int>(v->AsInt(cfg.graphics.clock.font_size));
+            if (auto* v = ck->Find("bold")) cfg.graphics.clock.bold = v->AsBool(cfg.graphics.clock.bold);
+            if (auto* v = ck->Find("format")) cfg.graphics.clock.format = v->AsString(cfg.graphics.clock.format);
+            if (auto* v = ck->Find("text_color")) cfg.graphics.clock.text_color = v->AsString(cfg.graphics.clock.text_color);
+            if (auto* v = ck->Find("box_enabled")) cfg.graphics.clock.box_enabled = v->AsBool(cfg.graphics.clock.box_enabled);
+            if (auto* v = ck->Find("box_color")) cfg.graphics.clock.box_color = v->AsString(cfg.graphics.clock.box_color);
+            if (auto* v = ck->Find("box_opacity")) cfg.graphics.clock.box_opacity = static_cast<float>(v->AsDouble(cfg.graphics.clock.box_opacity));
+            if (auto* v = ck->Find("shadow_enabled")) cfg.graphics.clock.shadow_enabled = v->AsBool(cfg.graphics.clock.shadow_enabled);
+            if (auto* v = ck->Find("opacity")) cfg.graphics.clock.opacity = static_cast<float>(v->AsDouble(cfg.graphics.clock.opacity));
+            if (auto* v = ck->Find("fade_ms")) cfg.graphics.clock.fade_ms = static_cast<int>(v->AsInt(cfg.graphics.clock.fade_ms));
+        }
+        if (const auto* ht = gfx->Find("html")) {
+            if (auto* v = ht->Find("enabled")) cfg.graphics.html.enabled = v->AsBool(cfg.graphics.html.enabled);
+            if (auto* v = ht->Find("url")) cfg.graphics.html.url = v->AsString(cfg.graphics.html.url);
+            if (auto* v = ht->Find("opacity")) cfg.graphics.html.opacity = static_cast<float>(v->AsDouble(cfg.graphics.html.opacity));
+            if (auto* v = ht->Find("fade_ms")) cfg.graphics.html.fade_ms = static_cast<int>(v->AsInt(cfg.graphics.html.fade_ms));
+        }
+    }
+
     return cfg;
 }
 
@@ -141,6 +176,47 @@ bool EngineConfig::SaveToFile(const std::string& path, std::string* error_out) c
     ipc["preview_width"] = preview_width;
     ipc["preview_height"] = preview_height;
     root["ipc"] = std::move(ipc);
+
+    JsonValue gfx = JsonValue::MakeObject();
+    gfx["show_on_standby"] = graphics.show_on_standby;
+    {
+        JsonValue lg = JsonValue::MakeObject();
+        lg["enabled"] = graphics.logo.enabled;
+        lg["logo_directory"] = graphics.logo.logo_directory;
+        lg["file_path"] = graphics.logo.file_path;
+        lg["offset_x"] = graphics.logo.offset_x;
+        lg["offset_y"] = graphics.logo.offset_y;
+        lg["opacity"] = static_cast<double>(graphics.logo.opacity);
+        lg["fade_ms"] = graphics.logo.fade_ms;
+        gfx["logo"] = std::move(lg);
+    }
+    {
+        JsonValue ck = JsonValue::MakeObject();
+        ck["enabled"] = graphics.clock.enabled;
+        ck["x"] = graphics.clock.x;
+        ck["y"] = graphics.clock.y;
+        ck["font_family"] = graphics.clock.font_family;
+        ck["font_size"] = graphics.clock.font_size;
+        ck["bold"] = graphics.clock.bold;
+        ck["format"] = graphics.clock.format;
+        ck["text_color"] = graphics.clock.text_color;
+        ck["box_enabled"] = graphics.clock.box_enabled;
+        ck["box_color"] = graphics.clock.box_color;
+        ck["box_opacity"] = static_cast<double>(graphics.clock.box_opacity);
+        ck["shadow_enabled"] = graphics.clock.shadow_enabled;
+        ck["opacity"] = static_cast<double>(graphics.clock.opacity);
+        ck["fade_ms"] = graphics.clock.fade_ms;
+        gfx["clock"] = std::move(ck);
+    }
+    {
+        JsonValue ht = JsonValue::MakeObject();
+        ht["enabled"] = graphics.html.enabled;
+        ht["url"] = graphics.html.url;
+        ht["opacity"] = static_cast<double>(graphics.html.opacity);
+        ht["fade_ms"] = graphics.html.fade_ms;
+        gfx["html"] = std::move(ht);
+    }
+    root["graphics"] = std::move(gfx);
 
     std::ofstream ofs(path, std::ios::out | std::ios::trunc);
     if (!ofs.is_open()) {

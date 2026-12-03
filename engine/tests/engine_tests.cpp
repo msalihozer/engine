@@ -4,6 +4,7 @@
 #include "broadcast/core/logger.hpp"
 #include "broadcast/core/spsc_ring_buffer.hpp"
 #include "broadcast/core/types.hpp"
+#include "broadcast/graphics/overlay_compositor.hpp"
 #include "broadcast/io/video_io_backend.hpp"
 #include "broadcast/ipc/control_server.hpp"
 #include "broadcast/ipc/preview_shm.hpp"
@@ -204,6 +205,54 @@ int main() {
         engine.SetPreviewCallback(nullptr);
         engine.Shutdown();
         shm.Stop();
+    }
+
+    // ------------------------------------------------------------------------
+    // 5. Broadcast CG Overlay Compositor (Rec.709 UYVY+Alpha Sprite & Clock)
+    // ------------------------------------------------------------------------
+    {
+        auto fmt = VideoFormatSpec::FromString("1080i50", 8);
+        MediaFrame frame;
+        frame.format = fmt;
+        frame.video_data.resize(fmt.video_buffer_size(), 0);
+        frame.audio_data.resize(fmt.audio_buffer_samples(), 0);
+        FailsafeGenerator::FillBlack(frame);
+
+        // Verify bounding-box crop & Rec.709 white alpha blend on black UYVY
+        std::vector<uint8_t> rgba(1920u * 1080u * 4u, 0);
+        for (int y = 40; y < 80; ++y) {
+            for (int x = 100; x < 200; ++x) {
+                size_t off = (static_cast<size_t>(y) * 1920u + static_cast<size_t>(x)) * 4u;
+                rgba[off + 0] = 255;
+                rgba[off + 1] = 255;
+                rgba[off + 2] = 255;
+                rgba[off + 3] = 255;
+            }
+        }
+        UyvaSprite sp = OverlayCompositor::BuildSpriteFromPixels(rgba.data(), 1920, 1080, 1920 * 4, false, false);
+        REQUIRE(sp.x == 100 && sp.y == 40 && sp.w == 100 && sp.h == 40, "Unexpected sprite bounding box");
+        OverlayCompositor::BlendSpriteOntoUyvy(frame.video_data.data(), 1920, 1080, fmt.video_line_stride(), sp, 0, 0, 256);
+        const uint8_t* p = frame.video_data.data() + static_cast<size_t>(60) * fmt.video_line_stride() + 120 * 2;
+        REQUIRE(p[0] == 128 && p[1] >= 234 && p[2] == 128 && p[3] >= 234, "Rec.709 white blend mismatch");
+
+        GraphicsConfig gc;
+        gc.clock.enabled = true;
+        gc.clock.x = 60;
+        gc.clock.y = 920;
+        gc.clock.font_size = 48;
+        gc.clock.fade_ms = 0;
+
+        OverlayCompositor comp;
+        REQUIRE(comp.Initialize(fmt, gc), "OverlayCompositor::Initialize failed");
+        comp.CompositeInPlace(frame);
+        auto st = comp.GetStatus();
+        REQUIRE(!st.clock_text.empty(), "Clock text not rendered");
+        auto fonts = OverlayCompositor::ListSystemFonts();
+        REQUIRE(!fonts.empty(), "System font list empty");
+        comp.Shutdown();
+
+        std::cout << "[PASS] 5. Broadcast CG Overlay Compositor (Rec.709 Alpha Sprite + Clock '" << st.clock_text
+                  << "' + " << fonts.size() << " fonts, composite=" << st.last_composite_ms << " ms)\n";
     }
 
     std::filesystem::remove_all(test_dir);

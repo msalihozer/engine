@@ -217,6 +217,10 @@ void PlaylistEngine::SetPreviewCallback(PreviewCallback cb) {
     preview_cb_ = std::move(cb);
 }
 
+void PlaylistEngine::SetOverlayCompositor(OverlayCompositor* compositor) {
+    compositor_.store(compositor, std::memory_order_release);
+}
+
 std::string PlaylistEngine::GenerateItemId() {
     uint64_t n = id_counter_.fetch_add(1, std::memory_order_relaxed);
     return "ITEM-" + std::to_string(n);
@@ -867,6 +871,33 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
             decode_ms_sum_ += out_frame->decode_ms;
             decode_ms_count_++;
             if (out_frame->decode_ms > max_decode_ms_) max_decode_ms_ = out_frame->decode_ms;
+        }
+    }
+
+    // Broadcast CG Overlay Compositor (Video -> HTML -> Logo -> Clock)
+    if (OverlayCompositor* comp = compositor_.load(std::memory_order_acquire)) {
+        if (comp->HasActiveOverlay()) {
+            // Never mutate shared hold/capture frames in-place so pause/live hold stays clean
+            if (out_frame.use_count() > 1) {
+                auto copy = pool_->Acquire();
+                copy->frame_index = out_frame->frame_index;
+                copy->timecode = out_frame->timecode;
+                copy->source = out_frame->source;
+                copy->source_label = out_frame->source_label;
+                copy->audio_samples = out_frame->audio_samples;
+                copy->audio_shortfall = out_frame->audio_shortfall;
+                copy->audio_peak_dbfs = out_frame->audio_peak_dbfs;
+                copy->decode_ms = out_frame->decode_ms;
+                if (copy->video_data.size() == out_frame->video_data.size()) {
+                    std::memcpy(copy->video_data.data(), out_frame->video_data.data(), out_frame->video_data.size());
+                }
+                if (copy->audio_data.size() == out_frame->audio_data.size()) {
+                    std::memcpy(copy->audio_data.data(), out_frame->audio_data.data(),
+                                out_frame->audio_data.size() * sizeof(int32_t));
+                }
+                out_frame = std::move(copy);
+            }
+            comp->CompositeInPlace(*out_frame);
         }
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "broadcast/core/types.hpp"
+#include "broadcast/graphics/overlay_compositor.hpp"
 
 #include <string>
 
@@ -52,6 +53,9 @@ struct EngineConfig {
     std::string preview_shared_memory = "Local\\BroadcastEngine_Preview_v1";
     int preview_width = 640;
     int preview_height = 360;
+
+    // Broadcast Graphics / CG Overlays (Logo, Clock, HTML/Imsakiye)
+    GraphicsConfig graphics;
 
     static EngineConfig LoadFromFile(const std::string& path, std::string* error_out = nullptr);
     bool SaveToFile(const std::string& path, std::string* error_out = nullptr) const;

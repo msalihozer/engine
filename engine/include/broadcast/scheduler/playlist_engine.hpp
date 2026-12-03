@@ -148,6 +148,7 @@ public:
     void Shutdown();
 
     void SetPreviewCallback(PreviewCallback cb);
+    void SetOverlayCompositor(OverlayCompositor* compositor);
 
     // Real-time callbacks invoked by IVideoIOBackend (AJA / DeckLink / Virtual)
     MediaFramePtr PullProgramFrame(int64_t output_seq);
@@ -251,6 +252,7 @@ private:
 
     std::mutex preview_cb_mutex_;
     PreviewCallback preview_cb_;
+    std::atomic<OverlayCompositor*> compositor_{nullptr};
 };
 
 } // namespace broadcast

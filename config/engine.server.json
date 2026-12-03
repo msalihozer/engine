@@ -47,5 +47,39 @@
     "preview_shared_memory": "Global\\BroadcastEngine_Preview_v1",
     "preview_width": 640,
     "preview_height": 360
+  },
+  "graphics": {
+    "show_on_standby": true,
+    "logo": {
+      "enabled": false,
+      "logo_directory": "D:\\Logo",
+      "file_path": "Semerkand_Tv_Logo_Corner_Hd.mov",
+      "offset_x": 0,
+      "offset_y": 0,
+      "opacity": 1.0,
+      "fade_ms": 400
+    },
+    "clock": {
+      "enabled": false,
+      "x": 1660,
+      "y": 960,
+      "font_family": "Segoe UI",
+      "font_size": 44,
+      "bold": true,
+      "format": "HH:mm:ss",
+      "text_color": "#FFFFFF",
+      "box_enabled": true,
+      "box_color": "#0F172A",
+      "box_opacity": 0.78,
+      "shadow_enabled": true,
+      "opacity": 1.0,
+      "fade_ms": 300
+    },
+    "html": {
+      "enabled": false,
+      "url": "",
+      "opacity": 1.0,
+      "fade_ms": 400
+    }
   }
 }

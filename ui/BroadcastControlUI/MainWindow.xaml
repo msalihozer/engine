@@ -208,6 +208,19 @@
                             Background="#4A1C1C" BorderBrush="#E53935" Click="EmergencySlateBtn_Click" Margin="0,0,6,0"/>
                     <Button x:Name="BypassRelayBtn" Content="BYPASS RELAY" Style="{StaticResource McrButton}"
                             Background="#263238" BorderBrush="#78909C" Click="BypassRelayBtn_Click" Margin="0,0,12,0"/>
+
+                    <!-- Quick CG ON-AIR Toggles -->
+                    <Border Background="#111622" BorderBrush="#2A364B" BorderThickness="1" CornerRadius="4" Padding="5,2" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="CG:" FontSize="10" FontWeight="Bold" Foreground="#90CAF9" VerticalAlignment="Center" Margin="2,0,6,0"/>
+                            <Button x:Name="QuickLogoBtn" Content="LOGO" Style="{StaticResource McrButton}"
+                                    Background="#1F2937" BorderBrush="#475569" Padding="10,4" Margin="0,0,4,0" Click="QuickLogoBtn_Click"/>
+                            <Button x:Name="QuickClockBtn" Content="SAAT" Style="{StaticResource McrButton}"
+                                    Background="#1F2937" BorderBrush="#475569" Padding="10,4" Margin="0,0,4,0" Click="QuickClockBtn_Click"/>
+                            <Button x:Name="QuickHtmlBtn" Content="İMSAKİYE" Style="{StaticResource McrButton}"
+                                    Background="#1F2937" BorderBrush="#475569" Padding="10,4" Click="QuickHtmlBtn_Click"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- Live Headphone Audio Monitor (PGM) -->
@@ -321,6 +334,158 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
+                    </TabItem>
+
+                    <TabItem Header="🎨 Grafik / CG" Foreground="White" Background="#1E2534">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                            <StackPanel>
+                                <!-- CARD 1: LOGO OVERLAY (D:\Logo .mov / .png alpha) -->
+                                <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="1. KÖŞE LOGO (MOV / PNG ALPHA)" FontWeight="Bold" FontSize="11" Foreground="#90CAF9" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="CgLogoStatusText" Text="  •  Kapalı" FontSize="11" Foreground="#90A4AE" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Button x:Name="CgLogoToggleBtn" DockPanel.Dock="Right" Content="● LOGO VER (OFF)" Style="{StaticResource McrButton}"
+                                                    Background="#263238" BorderBrush="#546E7A" Padding="12,4" HorizontalAlignment="Right" Click="QuickLogoBtn_Click"/>
+                                        </DockPanel>
+
+                                        <!-- 4 Quick Semerkand Logo Presets -->
+                                        <UniformGrid Columns="4" Margin="0,0,0,6">
+                                            <Button x:Name="PresetLogoNormalBtn" Content="NORMAL" Tag="Semerkand_Tv_Logo_Corner_Hd.mov"
+                                                    Style="{StaticResource McrButton}" Padding="6,4" Margin="0,0,4,0" Click="LogoPresetBtn_Click"
+                                                    ToolTip="Semerkand_Tv_Logo_Corner_Hd.mov"/>
+                                            <Button x:Name="PresetLogoCanliBtn" Content="CANLI" Tag="Semerkand_Tv_Logo_Corner_Hd_Canli.mov"
+                                                    Style="{StaticResource McrButton}" Padding="6,4" Margin="2,0,2,0" Click="LogoPresetBtn_Click"
+                                                    ToolTip="Semerkand_Tv_Logo_Corner_Hd_Canli.mov"/>
+                                            <Button x:Name="PresetLogoReklamBtn" Content="REKLAM" Tag="Semerkand_Tv_Logo_Corner_Hd_Reklam.png"
+                                                    Style="{StaticResource McrButton}" Padding="6,4" Margin="2,0,2,0" Click="LogoPresetBtn_Click"
+                                                    ToolTip="Semerkand_Tv_Logo_Corner_Hd_Reklam.png"/>
+                                            <Button x:Name="PresetLogoTekrarBtn" Content="TEKRAR" Tag="Semerkand_Tv_Logo_Corner_Hd_Tekrar.mov"
+                                                    Style="{StaticResource McrButton}" Padding="6,4" Margin="4,0,0,0" Click="LogoPresetBtn_Click"
+                                                    ToolTip="Semerkand_Tv_Logo_Corner_Hd_Tekrar.mov"/>
+                                        </UniformGrid>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="65"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Klasör:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5"/>
+                                            <TextBox x:Name="CgLogoDirBox" Grid.Column="1" Text="D:\Logo" Background="#0D0F14" Foreground="White"
+                                                     BorderBrush="#364156" Padding="6,3" Margin="0,0,6,0"/>
+                                            <Button Grid.Column="2" Content="🔄 Tara" Style="{StaticResource McrButton}" Padding="8,3" Click="RefreshLogosBtn_Click"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="65"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Logo:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5"/>
+                                            <ComboBox x:Name="CgLogoFileCombo" Grid.Column="1" DisplayMemberPath="DisplayLabel" SelectionChanged="CgLogoFileCombo_SelectionChanged"/>
+                                        </Grid>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="X:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgLogoOffsetXBox" Text="0" Width="46" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Y:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgLogoOffsetYBox" Text="0" Width="46" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Opak%:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgLogoOpacityBox" Text="100" Width="44" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Fade(ms):" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgLogoFadeBox" Text="400" Width="48" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <Button Content="✓ Uygula" Style="{StaticResource McrButton}" Background="#1565C0" Padding="8,3" Click="ApplyLogoBtn_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- CARD 2: CLOCK OVERLAY (Position, Font, Size, Style) -->
+                                <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="2. CANLI SAAT (POZİSYON • FONT • BOYUT)" FontWeight="Bold" FontSize="11" Foreground="#A5D6A7" VerticalAlignment="Center"/>
+                                            <Button x:Name="CgClockToggleBtn" DockPanel.Dock="Right" Content="● SAAT VER (OFF)" Style="{StaticResource McrButton}"
+                                                    Background="#263238" BorderBrush="#546E7A" Padding="12,4" HorizontalAlignment="Right" Click="QuickClockBtn_Click"/>
+                                        </DockPanel>
+
+                                        <WrapPanel Margin="0,0,0,6" VerticalAlignment="Center">
+                                            <TextBlock Text="X:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgClockXBox" Text="1660" Width="52" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Y:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgClockYBox" Text="960" Width="52" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <Button Content="Sol Üst" Tag="60,45" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,0" Click="ClockCornerPreset_Click"/>
+                                            <Button Content="Sağ Üst" Tag="1660,45" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,0" Click="ClockCornerPreset_Click"/>
+                                            <Button Content="Sol Alt" Tag="60,960" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,0" Click="ClockCornerPreset_Click"/>
+                                            <Button Content="Sağ Alt" Tag="1660,960" Style="{StaticResource McrButton}" Padding="6,2" Click="ClockCornerPreset_Click"/>
+                                        </WrapPanel>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="46"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="52"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Font:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5"/>
+                                            <ComboBox x:Name="CgClockFontCombo" Grid.Column="1" IsEditable="True" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="2" Text="Boyut:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgClockSizeBox" Grid.Column="3" Text="44" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <CheckBox x:Name="CgClockBoldCheck" Grid.Column="4" Content="Kalın" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Center" FontSize="11"/>
+                                        </Grid>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <ComboBox x:Name="CgClockFormatCombo" Width="96" SelectedIndex="0" Margin="0,0,8,0">
+                                                <ComboBoxItem Content="HH:mm:ss" Tag="HH:mm:ss"/>
+                                                <ComboBoxItem Content="HH:mm" Tag="HH:mm"/>
+                                            </ComboBox>
+                                            <TextBlock Text="Renk:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgClockColorBox" Text="#FFFFFF" Width="68" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <CheckBox x:Name="CgClockBoxCheck" Content="Arka Kutu" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Center" FontSize="11" Margin="0,0,8,0"/>
+                                            <CheckBox x:Name="CgClockShadowCheck" Content="Gölge" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Center" FontSize="11" Margin="0,0,8,0"/>
+                                            <Button Content="✓ Saati Uygula" Style="{StaticResource McrButton}" Background="#2E7D32" Padding="9,3" Click="ApplyClockBtn_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- CARD 3: HTML OVERLAY (IMSAKIYE — CEF 25FPS TRANSPARENT) -->
+                                <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="3. HTML OVERLAY / İMSAKİYE (CEF 25fps)" FontWeight="Bold" FontSize="11" Foreground="#FFE082" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="CgHtmlStatusText" Text="  •  Kapalı" FontSize="11" Foreground="#90A4AE" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Button x:Name="CgHtmlToggleBtn" DockPanel.Dock="Right" Content="● İMSAKİYE VER (OFF)" Style="{StaticResource McrButton}"
+                                                    Background="#263238" BorderBrush="#546E7A" Padding="12,4" HorizontalAlignment="Right" Click="QuickHtmlBtn_Click"/>
+                                        </DockPanel>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="65"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Yol / URL:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5"/>
+                                            <TextBox x:Name="CgHtmlUrlBox" Grid.Column="1" Background="#0D0F14" Foreground="White"
+                                                     BorderBrush="#364156" Padding="6,3"
+                                                     ToolTip="Sunucudaki HTML yolu (ör. D:\Imsakiye\overlay.html) veya http:// URL"/>
+                                        </Grid>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Opak%:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgHtmlOpacityBox" Text="100" Width="46" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Fade(ms):" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgHtmlFadeBox" Text="400" Width="50" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <Button Content="✓ Adresi Uygula" Style="{StaticResource McrButton}" Background="#1565C0" Padding="9,3" Margin="0,0,6,0" Click="ApplyHtmlBtn_Click"/>
+                                            <Button Content="🔄 Yenile (Reload)" Style="{StaticResource McrButton}" Padding="9,3" Click="ReloadHtmlBtn_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
                     </TabItem>
 
                     <TabItem x:Name="LogsTabItem" Header="📋 Günlükler (Logs)" Foreground="White" Background="#1E2534">

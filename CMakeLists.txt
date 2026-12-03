@@ -27,6 +27,7 @@ add_library(broadcast_core STATIC
     engine/src/media/mxf_writer.cpp
     engine/src/scheduler/failsafe_generator.cpp
     engine/src/scheduler/playlist_engine.cpp
+    engine/src/graphics/overlay_compositor.cpp
     engine/src/io/virtual_backend.cpp
     engine/src/io/aja_ntv2_backend.cpp
     engine/src/io/decklink_backend.cpp
@@ -66,7 +67,7 @@ endif()
 target_link_libraries(broadcast_core PUBLIC ${FFMPEG_LIBS})
 
 if(WIN32)
-    target_link_libraries(broadcast_core PUBLIC ws2_32 avrt advapi32 ole32 psapi)
+    target_link_libraries(broadcast_core PUBLIC ws2_32 avrt advapi32 ole32 psapi gdi32 gdiplus)
 endif()
 
 # Optional AJA NTV2 SDK Integration (open-source aja-video/libajantv2)
@@ -116,6 +117,33 @@ add_custom_command(TARGET BroadcastEngineService POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:BroadcastEngineService>/config"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/config/engine.default.json" "$<TARGET_FILE_DIR:BroadcastEngineService>/config/engine.default.json"
 )
+
+# Optional Isolated CEF Off-Screen HTML Renderer (BroadcastHtmlRenderer.exe)
+file(GLOB CEF_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party/cef/cef_binary_*")
+if(CEF_CANDIDATES)
+    list(GET CEF_CANDIDATES 0 CEF_AUTO_ROOT)
+endif()
+set(CEF_ROOT "${CEF_AUTO_ROOT}" CACHE PATH "Path to CEF binary minimal distribution")
+
+if(WIN32 AND EXISTS "${CEF_ROOT}/include/capi/cef_app_capi.h")
+    message(STATUS "Building isolated CEF HTML renderer using ${CEF_ROOT}")
+    add_executable(BroadcastHtmlRenderer engine/src/graphics/html_renderer_main.cpp)
+    target_include_directories(BroadcastHtmlRenderer PRIVATE
+        "${CMAKE_SOURCE_DIR}/engine/include"
+        "${CEF_ROOT}"
+    )
+    set_target_properties(BroadcastHtmlRenderer PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cef"
+    )
+    if(NOT MSVC)
+        target_compile_options(BroadcastHtmlRenderer PRIVATE -Wall -Wextra -Wno-unused-parameter)
+        target_link_options(BroadcastHtmlRenderer PRIVATE -static-libstdc++ -static-libgcc -mwindows)
+    endif()
+    add_custom_command(TARGET BroadcastHtmlRenderer POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CEF_ROOT}/Release" "${CMAKE_BINARY_DIR}/cef"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CEF_ROOT}/Resources" "${CMAKE_BINARY_DIR}/cef"
+    )
+endif()
 
 if(BUILD_TESTS)
     enable_testing()

@@ -50,6 +50,83 @@ public sealed class EngineStatusDto
     [JsonPropertyName("system")] public SystemMetricsDto System { get; set; } = new();
     [JsonPropertyName("hardware")] public HardwareStatusDto Hardware { get; set; } = new();
     [JsonPropertyName("ingest")] public IngestStatusDto Ingest { get; set; } = new();
+    [JsonPropertyName("graphics")] public GraphicsSummaryDto Graphics { get; set; } = new();
+}
+
+public sealed class GraphicsSummaryDto
+{
+    [JsonPropertyName("logo_enabled")] public bool LogoEnabled { get; set; }
+    [JsonPropertyName("logo_file")] public string LogoFile { get; set; } = "";
+    [JsonPropertyName("logo_loaded")] public bool LogoLoaded { get; set; }
+    [JsonPropertyName("logo_loading")] public bool LogoLoading { get; set; }
+    [JsonPropertyName("logo_error")] public string LogoError { get; set; } = "";
+    [JsonPropertyName("clock_enabled")] public bool ClockEnabled { get; set; }
+    [JsonPropertyName("html_enabled")] public bool HtmlEnabled { get; set; }
+    [JsonPropertyName("html_ready")] public bool HtmlReady { get; set; }
+    [JsonPropertyName("html_status")] public string HtmlStatus { get; set; } = "";
+    [JsonPropertyName("composite_ms")] public double CompositeMs { get; set; }
+}
+
+public sealed class LogoFileDto
+{
+    [JsonPropertyName("file_name")] public string FileName { get; set; } = "";
+    [JsonPropertyName("full_path")] public string FullPath { get; set; } = "";
+    [JsonPropertyName("size_bytes")] public long SizeBytes { get; set; }
+    [JsonPropertyName("is_animated")] public bool IsAnimated { get; set; }
+    public string DisplayLabel => $"{FileName} {(IsAnimated ? "[ANIM]" : "[PNG]")}";
+}
+
+public sealed class GraphicsLogoStateDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("logo_directory")] public string LogoDirectory { get; set; } = "D:\\Logo";
+    [JsonPropertyName("file_path")] public string FilePath { get; set; } = "";
+    [JsonPropertyName("offset_x")] public int OffsetX { get; set; }
+    [JsonPropertyName("offset_y")] public int OffsetY { get; set; }
+    [JsonPropertyName("opacity")] public double Opacity { get; set; } = 1.0;
+    [JsonPropertyName("fade_ms")] public int FadeMs { get; set; } = 400;
+    [JsonPropertyName("loaded")] public bool Loaded { get; set; }
+    [JsonPropertyName("loading")] public bool Loading { get; set; }
+    [JsonPropertyName("frame_count")] public int FrameCount { get; set; }
+    [JsonPropertyName("error")] public string Error { get; set; } = "";
+}
+
+public sealed class GraphicsClockStateDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("x")] public int X { get; set; } = 1660;
+    [JsonPropertyName("y")] public int Y { get; set; } = 960;
+    [JsonPropertyName("font_family")] public string FontFamily { get; set; } = "Segoe UI";
+    [JsonPropertyName("font_size")] public int FontSize { get; set; } = 44;
+    [JsonPropertyName("bold")] public bool Bold { get; set; } = true;
+    [JsonPropertyName("format")] public string Format { get; set; } = "HH:mm:ss";
+    [JsonPropertyName("text_color")] public string TextColor { get; set; } = "#FFFFFF";
+    [JsonPropertyName("box_enabled")] public bool BoxEnabled { get; set; } = true;
+    [JsonPropertyName("box_color")] public string BoxColor { get; set; } = "#0F172A";
+    [JsonPropertyName("box_opacity")] public double BoxOpacity { get; set; } = 0.78;
+    [JsonPropertyName("shadow_enabled")] public bool ShadowEnabled { get; set; } = true;
+    [JsonPropertyName("opacity")] public double Opacity { get; set; } = 1.0;
+    [JsonPropertyName("fade_ms")] public int FadeMs { get; set; } = 300;
+}
+
+public sealed class GraphicsHtmlStateDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("opacity")] public double Opacity { get; set; } = 1.0;
+    [JsonPropertyName("fade_ms")] public int FadeMs { get; set; } = 400;
+    [JsonPropertyName("renderer_running")] public bool RendererRunning { get; set; }
+    [JsonPropertyName("ready")] public bool Ready { get; set; }
+    [JsonPropertyName("frame_seq")] public long FrameSeq { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+}
+
+public sealed class GraphicsFullStateDto
+{
+    [JsonPropertyName("logo")] public GraphicsLogoStateDto Logo { get; set; } = new();
+    [JsonPropertyName("clock")] public GraphicsClockStateDto Clock { get; set; } = new();
+    [JsonPropertyName("html")] public GraphicsHtmlStateDto Html { get; set; } = new();
+    [JsonPropertyName("last_composite_ms")] public double LastCompositeMs { get; set; }
 }
 
 public sealed class SystemMetricsDto
@@ -186,7 +263,7 @@ public sealed class LogEntryDto
             if (!string.IsNullOrEmpty(Category)) return Category.ToUpperInvariant();
             return Component switch
             {
-                "PlaylistEngine" or "ClipAudit" or "MxfReader" or "DecoderSlot" => "PLAYOUT",
+                "PlaylistEngine" or "ClipAudit" or "Graphics" or "MxfReader" or "DecoderSlot" => "PLAYOUT",
                 "VideoHealth" or "HardwareHealth" => "VIDEO",
                 "AudioHealth" => "AUDIO",
                 "AjaNtv2" or "GenlockHealth" or "DeckLink" or "VirtualSDI" or "BackendFactory" => "HARDWARE",

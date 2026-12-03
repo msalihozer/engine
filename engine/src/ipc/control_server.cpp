@@ -394,6 +394,22 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         ing["duration_tc"] = Timecode::FromFrameCount(static_cast<int64_t>(t.ingest.frames_written), 25).ToString();
         res["ingest"] = std::move(ing);
 
+        if (runner_ && runner_->GetCompositor()) {
+            GraphicsStatus gs = runner_->GetCompositor()->GetStatus();
+            JsonValue gfx = JsonValue::MakeObject();
+            gfx["logo_enabled"] = gs.logo_enabled;
+            gfx["logo_file"] = gs.logo_file;
+            gfx["logo_loaded"] = gs.logo_loaded;
+            gfx["logo_loading"] = gs.logo_loading;
+            gfx["logo_error"] = gs.logo_error;
+            gfx["clock_enabled"] = gs.clock_enabled;
+            gfx["html_enabled"] = gs.html_enabled;
+            gfx["html_ready"] = gs.html_ready;
+            gfx["html_status"] = gs.html_status;
+            gfx["composite_ms"] = gs.last_composite_ms;
+            res["graphics"] = std::move(gfx);
+        }
+
         return res;
     }
 
@@ -674,6 +690,188 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["program_jpeg"] = std::move(pb64);
         res["sdi_in_jpeg"] = std::move(sb64);
         return res;
+    }
+
+    // ========================================================================
+    // Broadcast Graphics / CG Overlays (Logo, Clock, HTML/Imsakiye)
+    // ========================================================================
+    if (method == "graphics.get_state") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        GraphicsConfig gc = comp->GetConfig();
+        GraphicsStatus gs = comp->GetStatus();
+
+        JsonValue res = JsonValue::MakeObject();
+        res["show_on_standby"] = gc.show_on_standby;
+        res["last_composite_ms"] = gs.last_composite_ms;
+
+        JsonValue lg = JsonValue::MakeObject();
+        lg["enabled"] = gc.logo.enabled;
+        lg["logo_directory"] = gc.logo.logo_directory;
+        lg["file_path"] = gc.logo.file_path;
+        lg["offset_x"] = gc.logo.offset_x;
+        lg["offset_y"] = gc.logo.offset_y;
+        lg["opacity"] = static_cast<double>(gc.logo.opacity);
+        lg["fade_ms"] = gc.logo.fade_ms;
+        lg["loaded"] = gs.logo_loaded;
+        lg["loading"] = gs.logo_loading;
+        lg["frame_count"] = gs.logo_frame_count;
+        lg["width"] = gs.logo_width;
+        lg["height"] = gs.logo_height;
+        lg["error"] = gs.logo_error;
+        res["logo"] = std::move(lg);
+
+        JsonValue ck = JsonValue::MakeObject();
+        ck["enabled"] = gc.clock.enabled;
+        ck["x"] = gc.clock.x;
+        ck["y"] = gc.clock.y;
+        ck["font_family"] = gc.clock.font_family;
+        ck["font_size"] = gc.clock.font_size;
+        ck["bold"] = gc.clock.bold;
+        ck["format"] = gc.clock.format;
+        ck["text_color"] = gc.clock.text_color;
+        ck["box_enabled"] = gc.clock.box_enabled;
+        ck["box_color"] = gc.clock.box_color;
+        ck["box_opacity"] = static_cast<double>(gc.clock.box_opacity);
+        ck["shadow_enabled"] = gc.clock.shadow_enabled;
+        ck["opacity"] = static_cast<double>(gc.clock.opacity);
+        ck["fade_ms"] = gc.clock.fade_ms;
+        ck["current_text"] = gs.clock_text;
+        res["clock"] = std::move(ck);
+
+        JsonValue ht = JsonValue::MakeObject();
+        ht["enabled"] = gc.html.enabled;
+        ht["url"] = gc.html.url;
+        ht["opacity"] = static_cast<double>(gc.html.opacity);
+        ht["fade_ms"] = gc.html.fade_ms;
+        ht["renderer_running"] = gs.html_renderer_running;
+        ht["ready"] = gs.html_ready;
+        ht["frame_seq"] = gs.html_frame_seq;
+        ht["status"] = gs.html_status;
+        res["html"] = std::move(ht);
+        return res;
+    }
+
+    if (method == "graphics.list_logos") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        std::string dir = params.Find("directory") ? params.Find("directory")->AsString("") : "";
+        auto files = comp->ListLogos(dir);
+        JsonValue arr = JsonValue::MakeArray();
+        for (const auto& f : files) {
+            JsonValue o = JsonValue::MakeObject();
+            o["file_name"] = f.file_name;
+            o["full_path"] = f.full_path;
+            o["size_bytes"] = f.size_bytes;
+            o["is_animated"] = f.is_animated;
+            arr.PushBack(std::move(o));
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["directory"] = dir.empty() ? comp->GetConfig().logo.logo_directory : dir;
+        res["files"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "graphics.list_fonts") {
+        auto fonts = OverlayCompositor::ListSystemFonts();
+        JsonValue arr = JsonValue::MakeArray();
+        for (const auto& f : fonts) arr.PushBack(f);
+        JsonValue res = JsonValue::MakeObject();
+        res["fonts"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "graphics.set_logo") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        LogoOverlayConfig lc = comp->GetConfig().logo;
+        if (auto* v = params.Find("enabled")) lc.enabled = v->AsBool(lc.enabled);
+        if (auto* v = params.Find("logo_directory")) lc.logo_directory = v->AsString(lc.logo_directory);
+        if (auto* v = params.Find("file_path")) lc.file_path = v->AsString(lc.file_path);
+        if (auto* v = params.Find("offset_x")) lc.offset_x = static_cast<int>(v->AsInt(lc.offset_x));
+        if (auto* v = params.Find("offset_y")) lc.offset_y = static_cast<int>(v->AsInt(lc.offset_y));
+        if (auto* v = params.Find("opacity")) lc.opacity = static_cast<float>(v->AsDouble(lc.opacity));
+        if (auto* v = params.Find("fade_ms")) lc.fade_ms = static_cast<int>(v->AsInt(lc.fade_ms));
+
+        ok = comp->SetLogoConfig(lc, &err);
+        if (ok && runner_) {
+            runner_->PersistGraphicsConfig(comp->GetConfig());
+        }
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "graphics.set_clock") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        ClockOverlayConfig cc = comp->GetConfig().clock;
+        if (auto* v = params.Find("enabled")) cc.enabled = v->AsBool(cc.enabled);
+        if (auto* v = params.Find("x")) cc.x = static_cast<int>(v->AsInt(cc.x));
+        if (auto* v = params.Find("y")) cc.y = static_cast<int>(v->AsInt(cc.y));
+        if (auto* v = params.Find("font_family")) cc.font_family = v->AsString(cc.font_family);
+        if (auto* v = params.Find("font_size")) cc.font_size = static_cast<int>(v->AsInt(cc.font_size));
+        if (auto* v = params.Find("bold")) cc.bold = v->AsBool(cc.bold);
+        if (auto* v = params.Find("format")) cc.format = v->AsString(cc.format);
+        if (auto* v = params.Find("text_color")) cc.text_color = v->AsString(cc.text_color);
+        if (auto* v = params.Find("box_enabled")) cc.box_enabled = v->AsBool(cc.box_enabled);
+        if (auto* v = params.Find("box_color")) cc.box_color = v->AsString(cc.box_color);
+        if (auto* v = params.Find("box_opacity")) cc.box_opacity = static_cast<float>(v->AsDouble(cc.box_opacity));
+        if (auto* v = params.Find("shadow_enabled")) cc.shadow_enabled = v->AsBool(cc.shadow_enabled);
+        if (auto* v = params.Find("opacity")) cc.opacity = static_cast<float>(v->AsDouble(cc.opacity));
+        if (auto* v = params.Find("fade_ms")) cc.fade_ms = static_cast<int>(v->AsInt(cc.fade_ms));
+
+        ok = comp->SetClockConfig(cc, &err);
+        if (ok && runner_) {
+            runner_->PersistGraphicsConfig(comp->GetConfig());
+        }
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "graphics.set_html") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        HtmlOverlayConfig hc = comp->GetConfig().html;
+        if (auto* v = params.Find("enabled")) hc.enabled = v->AsBool(hc.enabled);
+        if (auto* v = params.Find("url")) hc.url = v->AsString(hc.url);
+        if (auto* v = params.Find("opacity")) hc.opacity = static_cast<float>(v->AsDouble(hc.opacity));
+        if (auto* v = params.Find("fade_ms")) hc.fade_ms = static_cast<int>(v->AsInt(hc.fade_ms));
+        bool reload = params.Find("reload") ? params.Find("reload")->AsBool(false) : false;
+
+        ok = comp->SetHtmlConfig(hc, reload, &err);
+        if (runner_) {
+            runner_->PersistGraphicsConfig(comp->GetConfig());
+        }
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "graphics.reload_html") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        ok = comp->ReloadHtml(&err);
+        return JsonValue::MakeObject();
     }
 
     ok = false;

@@ -2,6 +2,7 @@
 
 #include "broadcast/core/config.hpp"
 #include "broadcast/core/system_metrics.hpp"
+#include "broadcast/graphics/overlay_compositor.hpp"
 #include "broadcast/io/video_io_backend.hpp"
 #include "broadcast/ipc/control_server.hpp"
 #include "broadcast/ipc/preview_shm.hpp"
@@ -34,6 +35,8 @@ public:
     EngineConfig GetActiveConfig() const;
     bool ApplyHardwareConfig(const EngineConfig& updated_cfg, std::string* error_out = nullptr);
     void ResetHealthCounters();
+    OverlayCompositor* GetCompositor() { return compositor_.get(); }
+    bool PersistGraphicsConfig(const GraphicsConfig& gcfg, std::string* error_out = nullptr);
 
 private:
     void HealthAuditLoop();
@@ -43,6 +46,7 @@ private:
     EngineConfig config_;
 
     std::unique_ptr<PlaylistEngine> playlist_engine_;
+    std::unique_ptr<OverlayCompositor> compositor_;
     std::unique_ptr<MediaLibrary> media_library_;
 
     mutable std::mutex hw_mutex_;

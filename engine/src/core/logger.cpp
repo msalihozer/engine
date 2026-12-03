@@ -47,7 +47,7 @@ const char* Logger::CategoryToString(LogCategory cat) {
 }
 
 LogCategory Logger::InferCategory(const std::string& component) {
-    if (component == "PlaylistEngine" || component == "ClipAudit" ||
+    if (component == "PlaylistEngine" || component == "ClipAudit" || component == "Graphics" ||
         component == "MxfReader" || component == "DecoderSlot" || component == "MxfWriter") {
         return LogCategory::Playout;
     }
