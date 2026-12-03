@@ -309,6 +309,32 @@ begin
         '      "url": "",' + #13#10 +
         '      "opacity": 1.0,' + #13#10 +
         '      "fade_ms": 400' + #13#10 +
+        '    },' + #13#10 +
+        '    "banner": {' + #13#10 +
+        '      "enabled": false,' + #13#10 +
+        '      "banner_directory": "D:\\Logo\\banners",' + #13#10 +
+        '      "file_path": "",' + #13#10 +
+        '      "loop": false,' + #13#10 +
+        '      "offset_x": 0,' + #13#10 +
+        '      "offset_y": 0,' + #13#10 +
+        '      "opacity": 1.0,' + #13#10 +
+        '      "fade_ms": 300' + #13#10 +
+        '    },' + #13#10 +
+        '    "subtitle": {' + #13#10 +
+        '      "enabled": false,' + #13#10 +
+        '      "text": "",' + #13#10 +
+        '      "scroll_enabled": true,' + #13#10 +
+        '      "scroll_speed": 140,' + #13#10 +
+        '      "y": 985,' + #13#10 +
+        '      "bar_height": 68,' + #13#10 +
+        '      "bg_color": "#FFFFFF",' + #13#10 +
+        '      "bg_opacity": 0.95,' + #13#10 +
+        '      "text_color": "#0F172A",' + #13#10 +
+        '      "font_family": "Segoe UI",' + #13#10 +
+        '      "font_size": 36,' + #13#10 +
+        '      "bold": true,' + #13#10 +
+        '      "opacity": 1.0,' + #13#10 +
+        '      "fade_ms": 300' + #13#10 +
         '    }' + #13#10 +
         '  }' + #13#10 +
         '}' + #13#10;

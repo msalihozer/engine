@@ -80,6 +80,32 @@
       "url": "",
       "opacity": 1.0,
       "fade_ms": 400
+    },
+    "banner": {
+      "enabled": false,
+      "banner_directory": "D:\\Logo\\banners",
+      "file_path": "",
+      "loop": false,
+      "offset_x": 0,
+      "offset_y": 0,
+      "opacity": 1.0,
+      "fade_ms": 300
+    },
+    "subtitle": {
+      "enabled": false,
+      "text": "",
+      "scroll_enabled": true,
+      "scroll_speed": 140,
+      "y": 985,
+      "bar_height": 68,
+      "bg_color": "#FFFFFF",
+      "bg_opacity": 0.95,
+      "text_color": "#0F172A",
+      "font_family": "Segoe UI",
+      "font_size": 36,
+      "bold": true,
+      "opacity": 1.0,
+      "fade_ms": 300
     }
   }
 }

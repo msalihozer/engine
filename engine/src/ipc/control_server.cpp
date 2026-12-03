@@ -406,6 +406,14 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             gfx["html_enabled"] = gs.html_enabled;
             gfx["html_ready"] = gs.html_ready;
             gfx["html_status"] = gs.html_status;
+            gfx["banner_enabled"] = gs.banner_enabled;
+            gfx["banner_file"] = gs.banner_file;
+            gfx["banner_playing"] = gs.banner_playing;
+            gfx["banner_frame_index"] = gs.banner_frame_index;
+            gfx["banner_total_frames"] = gs.banner_total_frames;
+            gfx["banner_error"] = gs.banner_error;
+            gfx["subtitle_enabled"] = gs.subtitle_enabled;
+            gfx["subtitle_text"] = gs.subtitle_text;
             gfx["composite_ms"] = gs.last_composite_ms;
             res["graphics"] = std::move(gfx);
         }
@@ -753,6 +761,38 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         ht["frame_seq"] = gs.html_frame_seq;
         ht["status"] = gs.html_status;
         res["html"] = std::move(ht);
+
+        JsonValue bn = JsonValue::MakeObject();
+        bn["enabled"] = gc.banner.enabled;
+        bn["banner_directory"] = gc.banner.banner_directory;
+        bn["file_path"] = gc.banner.file_path;
+        bn["loop"] = gc.banner.loop;
+        bn["offset_x"] = gc.banner.offset_x;
+        bn["offset_y"] = gc.banner.offset_y;
+        bn["opacity"] = static_cast<double>(gc.banner.opacity);
+        bn["fade_ms"] = gc.banner.fade_ms;
+        bn["playing"] = gs.banner_playing;
+        bn["frame_index"] = gs.banner_frame_index;
+        bn["total_frames"] = gs.banner_total_frames;
+        bn["error"] = gs.banner_error;
+        res["banner"] = std::move(bn);
+
+        JsonValue sb = JsonValue::MakeObject();
+        sb["enabled"] = gc.subtitle.enabled;
+        sb["text"] = gc.subtitle.text;
+        sb["scroll_enabled"] = gc.subtitle.scroll_enabled;
+        sb["scroll_speed"] = gc.subtitle.scroll_speed;
+        sb["y"] = gc.subtitle.y;
+        sb["bar_height"] = gc.subtitle.bar_height;
+        sb["bg_color"] = gc.subtitle.bg_color;
+        sb["bg_opacity"] = static_cast<double>(gc.subtitle.bg_opacity);
+        sb["text_color"] = gc.subtitle.text_color;
+        sb["font_family"] = gc.subtitle.font_family;
+        sb["font_size"] = gc.subtitle.font_size;
+        sb["bold"] = gc.subtitle.bold;
+        sb["opacity"] = static_cast<double>(gc.subtitle.opacity);
+        sb["fade_ms"] = gc.subtitle.fade_ms;
+        res["subtitle"] = std::move(sb);
         return res;
     }
 
@@ -871,6 +911,85 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             return JsonValue::MakeObject();
         }
         ok = comp->ReloadHtml(&err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "graphics.list_banners") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        std::string dir = params.Find("directory") ? params.Find("directory")->AsString("") : "";
+        auto files = comp->ListBanners(dir);
+        JsonValue arr = JsonValue::MakeArray();
+        for (const auto& f : files) {
+            JsonValue o = JsonValue::MakeObject();
+            o["file_name"] = f.file_name;
+            o["full_path"] = f.full_path;
+            o["size_bytes"] = f.size_bytes;
+            o["is_animated"] = f.is_animated;
+            arr.PushBack(std::move(o));
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["directory"] = dir.empty() ? comp->GetConfig().banner.banner_directory : dir;
+        res["files"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "graphics.set_banner") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        BannerOverlayConfig bc = comp->GetConfig().banner;
+        if (auto* v = params.Find("enabled")) bc.enabled = v->AsBool(bc.enabled);
+        if (auto* v = params.Find("banner_directory")) bc.banner_directory = v->AsString(bc.banner_directory);
+        if (auto* v = params.Find("file_path")) bc.file_path = v->AsString(bc.file_path);
+        if (auto* v = params.Find("loop")) bc.loop = v->AsBool(bc.loop);
+        if (auto* v = params.Find("offset_x")) bc.offset_x = static_cast<int>(v->AsInt(bc.offset_x));
+        if (auto* v = params.Find("offset_y")) bc.offset_y = static_cast<int>(v->AsInt(bc.offset_y));
+        if (auto* v = params.Find("opacity")) bc.opacity = static_cast<float>(v->AsDouble(bc.opacity));
+        if (auto* v = params.Find("fade_ms")) bc.fade_ms = static_cast<int>(v->AsInt(bc.fade_ms));
+        bool restart = params.Find("restart") ? params.Find("restart")->AsBool(false) : false;
+
+        ok = comp->SetBannerConfig(bc, restart, &err);
+        if (ok && runner_) {
+            runner_->PersistGraphicsConfig(comp->GetConfig());
+        }
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "graphics.set_subtitle") {
+        OverlayCompositor* comp = runner_ ? runner_->GetCompositor() : nullptr;
+        if (!comp) {
+            ok = false;
+            err = "OverlayCompositor unavailable";
+            return JsonValue::MakeObject();
+        }
+        SubtitleOverlayConfig sc = comp->GetConfig().subtitle;
+        if (auto* v = params.Find("enabled")) sc.enabled = v->AsBool(sc.enabled);
+        if (auto* v = params.Find("text")) sc.text = v->AsString(sc.text);
+        if (auto* v = params.Find("scroll_enabled")) sc.scroll_enabled = v->AsBool(sc.scroll_enabled);
+        if (auto* v = params.Find("scroll_speed")) sc.scroll_speed = static_cast<int>(v->AsInt(sc.scroll_speed));
+        if (auto* v = params.Find("y")) sc.y = static_cast<int>(v->AsInt(sc.y));
+        if (auto* v = params.Find("bar_height")) sc.bar_height = static_cast<int>(v->AsInt(sc.bar_height));
+        if (auto* v = params.Find("bg_color")) sc.bg_color = v->AsString(sc.bg_color);
+        if (auto* v = params.Find("bg_opacity")) sc.bg_opacity = static_cast<float>(v->AsDouble(sc.bg_opacity));
+        if (auto* v = params.Find("text_color")) sc.text_color = v->AsString(sc.text_color);
+        if (auto* v = params.Find("font_family")) sc.font_family = v->AsString(sc.font_family);
+        if (auto* v = params.Find("font_size")) sc.font_size = static_cast<int>(v->AsInt(sc.font_size));
+        if (auto* v = params.Find("bold")) sc.bold = v->AsBool(sc.bold);
+        if (auto* v = params.Find("opacity")) sc.opacity = static_cast<float>(v->AsDouble(sc.opacity));
+        if (auto* v = params.Find("fade_ms")) sc.fade_ms = static_cast<int>(v->AsInt(sc.fade_ms));
+
+        ok = comp->SetSubtitleConfig(sc, &err);
+        if (ok && runner_) {
+            runner_->PersistGraphicsConfig(comp->GetConfig());
+        }
         return JsonValue::MakeObject();
     }
 

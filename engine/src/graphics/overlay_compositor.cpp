@@ -18,6 +18,7 @@ extern "C" {
 #include <windows.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include <psapi.h>
 #endif
 
 #include <algorithm>
@@ -230,12 +231,13 @@ UyvaSprite OverlayCompositor::BuildSpriteFromPixels(const uint8_t* pixels, int w
     UyvaSprite sp;
     if (!pixels || width <= 0 || height <= 0 || stride_bytes < width * 4) return sp;
 
-    // 1. Scan exact non-transparent bounding box
+    // 1. Scan exact non-transparent bounding box (ignore alpha<=2 compression dust)
+    constexpr uint8_t kAlphaFloor = 2;
     int min_x = width, min_y = height, max_x = -1, max_y = -1;
     for (int y = 0; y < height; ++y) {
         const uint8_t* row = pixels + static_cast<size_t>(y) * static_cast<size_t>(stride_bytes);
         for (int x = 0; x < width; ++x) {
-            if (row[x * 4 + 3] > 0) {
+            if (row[x * 4 + 3] > kAlphaFloor) {
                 if (x < min_x) min_x = x;
                 if (x > max_x) max_x = x;
                 if (y < min_y) min_y = y;
@@ -417,9 +419,16 @@ bool OverlayCompositor::Initialize(const VideoFormatSpec& format, const Graphics
         }
     }
 
-    // Initialize clock sprite if enabled
+    // Initialize clock / subtitle sprites if enabled
     if (initial_cfg.clock.enabled) {
         UpdateClockSpriteIfNeeded();
+    }
+    if (initial_cfg.subtitle.enabled && !initial_cfg.subtitle.text.empty()) {
+        UpdateSubtitleSpriteIfNeeded();
+    }
+    if (initial_cfg.banner.enabled && !initial_cfg.banner.file_path.empty()) {
+        std::string bpath = ResolveLogoPath(initial_cfg.banner.banner_directory, initial_cfg.banner.file_path);
+        if (!bpath.empty()) StartBannerStream(bpath, initial_cfg.banner.loop);
     }
 
     // Start HTML watchdog thread (manages isolated CEF helper lazily)
@@ -431,7 +440,8 @@ bool OverlayCompositor::Initialize(const VideoFormatSpec& format, const Graphics
         SetHtmlConfig(initial_cfg.html, false, &err);
     }
 
-    bool active = initial_cfg.logo.enabled || initial_cfg.clock.enabled || initial_cfg.html.enabled;
+    bool active = initial_cfg.logo.enabled || initial_cfg.banner.enabled ||
+                  initial_cfg.subtitle.enabled || initial_cfg.clock.enabled || initial_cfg.html.enabled;
     any_active_.store(active, std::memory_order_release);
 
     BC_LOG_INFO("Graphics", "OverlayCompositor initialized (" + format_.StandardName() +
@@ -453,12 +463,17 @@ void OverlayCompositor::Shutdown() {
         logo_loader_thread_.join();
     }
 
+    StopBannerStream();
     StopHtmlRendererProcess();
     DestroyHtmlShm();
 
     {
         std::lock_guard<std::mutex> lock(logo_mutex_);
         logo_asset_.reset();
+    }
+    {
+        std::lock_guard<std::mutex> lock(subtitle_mutex_);
+        subtitle_text_sprite_.reset();
     }
     {
         std::lock_guard<std::mutex> lock(clock_mutex_);
@@ -515,13 +530,19 @@ void OverlayCompositor::CompositeInPlace(MediaFrame& frame) {
     };
 
     step_fade(html_current_opacity_, cfg.html.enabled, cfg.html.opacity, cfg.html.fade_ms);
+    step_fade(banner_current_opacity_, cfg.banner.enabled, cfg.banner.opacity, cfg.banner.fade_ms);
+    step_fade(subtitle_current_opacity_, cfg.subtitle.enabled && !cfg.subtitle.text.empty(),
+              cfg.subtitle.opacity, cfg.subtitle.fade_ms);
     step_fade(logo_current_opacity_, cfg.logo.enabled, cfg.logo.opacity, cfg.logo.fade_ms);
     step_fade(clock_current_opacity_, cfg.clock.enabled, cfg.clock.opacity, cfg.clock.fade_ms);
 
     bool still_visible = (html_current_opacity_ > 0.002f) ||
+                         (banner_current_opacity_ > 0.002f) ||
+                         (subtitle_current_opacity_ > 0.002f) ||
                          (logo_current_opacity_ > 0.002f) ||
                          (clock_current_opacity_ > 0.002f);
-    any_active_.store(still_visible || cfg.html.enabled || cfg.logo.enabled || cfg.clock.enabled,
+    any_active_.store(still_visible || cfg.html.enabled || cfg.banner.enabled ||
+                      cfg.subtitle.enabled || cfg.logo.enabled || cfg.clock.enabled,
                       std::memory_order_release);
 
     if (!still_visible) {
@@ -556,7 +577,62 @@ void OverlayCompositor::CompositeInPlace(MediaFrame& frame) {
     }
 
     // ------------------------------------------------------------------------
-    // Layer 2 (Middle CG): Animated / Static Logo (D:\Logo)
+    // Layer 2: Streaming Banner Ad (D:\Logo\banners — < 20 MB RAM ring buffer)
+    // ------------------------------------------------------------------------
+    if (banner_current_opacity_ > 0.002f) {
+        UyvaSprite frame_sp;
+        bool have_sp = false;
+        bool auto_finished = false;
+        {
+            std::lock_guard<std::mutex> lock(banner_mutex_);
+            if (banner_is_static_) {
+                if (!banner_static_sprite_.pairs.empty()) {
+                    frame_sp = banner_static_sprite_;
+                    have_sp = true;
+                }
+            } else if (!banner_queue_.empty()) {
+                frame_sp = std::move(banner_queue_.front());
+                banner_queue_.pop_front();
+                banner_last_frame_ = frame_sp;
+                banner_has_last_frame_ = true;
+                banner_frame_index_++;
+                have_sp = true;
+                banner_cv_.notify_one();
+            } else if (banner_eof_) {
+                // Non-looping banner finished playing -> auto-hide cleanly!
+                if (!cfg.banner.loop && cfg.banner.enabled) {
+                    auto_finished = true;
+                }
+            } else if (banner_has_last_frame_) {
+                frame_sp = banner_last_frame_;
+                have_sp = true;
+            }
+        }
+        if (have_sp && !frame_sp.pairs.empty()) {
+            uint32_t op256 = static_cast<uint32_t>(std::lround(banner_current_opacity_ * 256.0f));
+            BlendSpriteOntoUyvy(dst, dst_w, dst_h, dst_stride, frame_sp,
+                                cfg.banner.offset_x, cfg.banner.offset_y, op256);
+        }
+        if (auto_finished) {
+            {
+                std::lock_guard<std::mutex> lock(cfg_mutex_);
+                config_.banner.enabled = false;
+            }
+            banner_current_opacity_ = 0.0f;
+            BC_LOG_INFO("Graphics", "Banner playback completed (auto-hide): " + cfg.banner.file_path);
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Layer 3: Subtitle / KJ / Scrolling Ticker Bar
+    // ------------------------------------------------------------------------
+    if (subtitle_current_opacity_ > 0.002f && !cfg.subtitle.text.empty()) {
+        uint32_t op256 = static_cast<uint32_t>(std::lround(subtitle_current_opacity_ * 256.0f));
+        CompositeSubtitleLayer(dst, dst_w, dst_h, dst_stride, cfg.subtitle, op256);
+    }
+
+    // ------------------------------------------------------------------------
+    // Layer 4: Animated / Static Corner Logo (D:\Logo)
     // ------------------------------------------------------------------------
     if (logo_current_opacity_ > 0.002f) {
         std::shared_ptr<LoadedLogoAsset> asset;
@@ -650,6 +726,23 @@ GraphicsStatus OverlayCompositor::GetStatus() const {
             st.html_status = html_status_;
         }
     }
+
+    st.banner_enabled = cfg.banner.enabled;
+    st.banner_current_opacity = banner_current_opacity_;
+    st.banner_directory = cfg.banner.banner_directory;
+    st.banner_file = cfg.banner.file_path;
+    st.banner_loop = cfg.banner.loop;
+    {
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        st.banner_playing = cfg.banner.enabled && (banner_is_static_ || !banner_eof_);
+        st.banner_frame_index = banner_frame_index_;
+        st.banner_total_frames = banner_total_frames_;
+        st.banner_error = banner_error_;
+    }
+
+    st.subtitle_enabled = cfg.subtitle.enabled;
+    st.subtitle_current_opacity = subtitle_current_opacity_;
+    st.subtitle_text = cfg.subtitle.text;
 
     st.last_composite_ms = last_composite_ms_.load(std::memory_order_relaxed);
     return st;
@@ -777,6 +870,9 @@ void OverlayCompositor::StartLogoLoadAsync(const std::string& resolved_path) {
     const int ch = format_.height;
 
     logo_loader_thread_ = std::thread([this, resolved_path, gen, cw, ch]() {
+#ifdef _WIN32
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
         std::string err;
         auto asset = DecodeLogoFile(resolved_path, cw, ch, &err);
         if (gen != logo_load_gen_.load(std::memory_order_acquire)) {
@@ -1381,6 +1477,31 @@ void OverlayCompositor::HtmlWatchdogLoop() {
             DWORD code = 0;
             alive = GetExitCodeProcess(static_cast<HANDLE>(html_proc_handle_), &code) && (code == STILL_ACTIVE);
         }
+
+        // 7/24 Resilience: detect hung Chromium (>15s no heartbeat) or excessive RAM (>1536 MB)
+        if (alive && html_shm_) {
+            uint64_t hb = html_shm_->heartbeat_ms.load(std::memory_order_acquire);
+            uint64_t now_ms = EpochMsNow();
+            bool hung = (hb > 0 && now_ms > hb && (now_ms - hb) > 15000ULL);
+            bool oom_risk = false;
+            PROCESS_MEMORY_COUNTERS_EX pmc{};
+            if (GetProcessMemoryInfo(static_cast<HANDLE>(html_proc_handle_),
+                                     reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc))) {
+                double mb = static_cast<double>(pmc.WorkingSetSize) / (1024.0 * 1024.0);
+                if (mb > 1536.0) oom_risk = true;
+            }
+            if (hung || oom_risk) {
+                BC_LOG_WARN("Graphics", std::string("HTML CEF watchdog recycle triggered (") +
+                                        (hung ? "heartbeat timeout >15s" : "RAM >1536 MB") +
+                                        ") — zero SDI impact, restarting cleanly...");
+                TerminateProcess(static_cast<HANDLE>(html_proc_handle_), 0);
+                CloseHandle(static_cast<HANDLE>(html_proc_handle_));
+                html_proc_handle_ = nullptr;
+                html_proc_pid_ = 0;
+                alive = false;
+            }
+        }
+
         if (!alive) {
             BC_LOG_WARN("Graphics", "HTML CEF renderer process not active while enabled — auto-restarting...");
             if (EnsureHtmlShmCreated()) {
@@ -1391,6 +1512,498 @@ void OverlayCompositor::HtmlWatchdogLoop() {
         }
     }
 #endif
+}
+
+// ============================================================================
+// Streaming Banner Ad Layer (D:\Logo\banners — < 20 MB RAM ring buffer)
+// ============================================================================
+
+std::vector<LogoFileInfo> OverlayCompositor::ListBanners(const std::string& directory_override) const {
+    std::string dir = directory_override;
+    if (dir.empty()) {
+        std::lock_guard<std::mutex> lock(cfg_mutex_);
+        dir = config_.banner.banner_directory;
+    }
+    if (dir.empty()) dir = "D:\\Logo\\banners";
+    return ListLogos(dir);
+}
+
+bool OverlayCompositor::SetBannerConfig(const BannerOverlayConfig& cfg, bool restart_playback, std::string* error_out) {
+    BannerOverlayConfig clean = cfg;
+    if (clean.banner_directory.empty()) clean.banner_directory = "D:\\Logo\\banners";
+    clean.opacity = std::clamp(clean.opacity, 0.0f, 1.0f);
+    clean.fade_ms = std::clamp(clean.fade_ms, 0, 5000);
+
+    bool prev_enabled = false;
+    std::string prev_resolved;
+    {
+        std::lock_guard<std::mutex> lock(cfg_mutex_);
+        prev_enabled = config_.banner.enabled;
+        prev_resolved = ResolveLogoPath(config_.banner.banner_directory, config_.banner.file_path);
+        config_.banner = clean;
+    }
+
+    std::string resolved = ResolveLogoPath(clean.banner_directory, clean.file_path);
+
+    if (clean.enabled && !resolved.empty()) {
+        any_active_.store(true, std::memory_order_release);
+        bool need_start = restart_playback || !prev_enabled || (resolved != prev_resolved);
+        if (!need_start) {
+            std::lock_guard<std::mutex> lock(banner_mutex_);
+            if (banner_eof_ || (!banner_is_static_ && !banner_thread_.joinable())) need_start = true;
+        }
+        if (need_start) {
+            StartBannerStream(resolved, clean.loop);
+        }
+    } else if (!clean.enabled) {
+        StopBannerStream();
+    }
+
+    BC_LOG_INFO("Graphics", std::string("Banner ") + (clean.enabled ? "ON-AIR" : "OFF") +
+                            " file=" + (clean.file_path.empty() ? "(none)" : clean.file_path) +
+                            (clean.loop ? " [LOOP]" : " [ONCE]"));
+    (void)error_out;
+    return true;
+}
+
+void OverlayCompositor::StopBannerStream() {
+    banner_gen_.fetch_add(1, std::memory_order_acq_rel);
+    {
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_stop_flag_ = true;
+    }
+    banner_cv_.notify_all();
+    if (banner_thread_.joinable()) {
+        banner_thread_.join();
+    }
+    std::lock_guard<std::mutex> lock(banner_mutex_);
+    banner_queue_.clear();
+    banner_static_sprite_ = UyvaSprite{};
+    banner_last_frame_ = UyvaSprite{};
+    banner_has_last_frame_ = false;
+    banner_is_static_ = false;
+    banner_eof_ = false;
+    banner_frame_index_ = 0;
+    banner_total_frames_ = 0;
+}
+
+void OverlayCompositor::StartBannerStream(const std::string& resolved_path, bool loop) {
+    StopBannerStream();
+    uint64_t gen = banner_gen_.fetch_add(1, std::memory_order_acq_rel) + 1;
+    {
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_stop_flag_ = false;
+        banner_eof_ = false;
+        banner_error_.clear();
+        banner_active_path_ = resolved_path;
+        banner_frame_index_ = 0;
+        banner_total_frames_ = 0;
+    }
+    banner_thread_ = std::thread(&OverlayCompositor::BannerDecodeLoop, this, resolved_path, loop, gen);
+}
+
+void OverlayCompositor::BannerDecodeLoop(std::string resolved_path, bool loop, uint64_t gen) {
+#ifdef _WIN32
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+    auto is_cancelled = [&]() {
+        if (gen != banner_gen_.load(std::memory_order_acquire)) return true;
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        return banner_stop_flag_;
+    };
+
+    std::error_code ec;
+#ifdef _WIN32
+    if (!std::filesystem::exists(Utf8ToWide(resolved_path), ec)) {
+#else
+    if (!std::filesystem::exists(resolved_path, ec)) {
+#endif
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_error_ = "Bant dosyası bulunamadı: " + resolved_path;
+        banner_eof_ = true;
+        BC_LOG_WARN("Graphics", banner_error_);
+        return;
+    }
+
+    AVFormatContext* fmt_ctx = nullptr;
+    if (avformat_open_input(&fmt_ctx, resolved_path.c_str(), nullptr, nullptr) < 0) {
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_error_ = "FFmpeg bant dosyasını açamadı";
+        banner_eof_ = true;
+        return;
+    }
+
+    auto cleanup = [&](AVCodecContext* dc, SwsContext* sws, AVPacket* p, AVFrame* f) {
+        if (sws) sws_freeContext(sws);
+        if (f) av_frame_free(&f);
+        if (p) av_packet_free(&p);
+        if (dc) avcodec_free_context(&dc);
+        if (fmt_ctx) avformat_close_input(&fmt_ctx);
+    };
+
+    if (avformat_find_stream_info(fmt_ctx, nullptr) < 0) {
+        cleanup(nullptr, nullptr, nullptr, nullptr);
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_error_ = "Bant akış bilgisi okunamadı";
+        banner_eof_ = true;
+        return;
+    }
+
+    int vstream = av_find_best_stream(fmt_ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (vstream < 0) {
+        cleanup(nullptr, nullptr, nullptr, nullptr);
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_error_ = "Bant dosyasında görüntü akışı yok";
+        banner_eof_ = true;
+        return;
+    }
+
+    AVStream* st = fmt_ctx->streams[vstream];
+    const AVCodec* dec = avcodec_find_decoder(st->codecpar->codec_id);
+    if (!dec) {
+        cleanup(nullptr, nullptr, nullptr, nullptr);
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_error_ = "Desteklenmeyen bant codec'i";
+        banner_eof_ = true;
+        return;
+    }
+
+    AVCodecContext* dec_ctx = avcodec_alloc_context3(dec);
+    if (!dec_ctx || avcodec_parameters_to_context(dec_ctx, st->codecpar) < 0 ||
+        avcodec_open2(dec_ctx, dec, nullptr) < 0) {
+        cleanup(dec_ctx, nullptr, nullptr, nullptr);
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_error_ = "Bant decoder başlatılamadı";
+        banner_eof_ = true;
+        return;
+    }
+
+    int est_frames = static_cast<int>(st->nb_frames);
+    if (est_frames <= 0 && fmt_ctx->duration > 0) {
+        est_frames = static_cast<int>((fmt_ctx->duration * 25LL) / AV_TIME_BASE);
+    }
+    {
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        banner_total_frames_ = std::max(0, est_frames);
+    }
+
+    int out_w = (dec_ctx->width > format_.width) ? format_.width : dec_ctx->width;
+    int out_h = (dec_ctx->height > format_.height) ? format_.height : dec_ctx->height;
+
+    SwsContext* sws = nullptr;
+    AVPacket* pkt = av_packet_alloc();
+    AVFrame* frame = av_frame_alloc();
+    std::vector<uint8_t> rgba_buf(static_cast<size_t>(out_w) * static_cast<size_t>(out_h) * 4u);
+
+    constexpr size_t kMaxBannerQueue = 16; // Bounded ~15 MB RAM regardless of 300 MB .mov file!
+    int decoded_total = 0;
+
+    auto push_frame = [&](AVFrame* f) -> bool {
+        if (is_cancelled()) return false;
+        AVPixelFormat src_fmt = static_cast<AVPixelFormat>(f->format);
+        if (!sws) {
+            sws = sws_getContext(f->width, f->height, src_fmt,
+                                 out_w, out_h, AV_PIX_FMT_RGBA,
+                                 SWS_BICUBIC, nullptr, nullptr, nullptr);
+            if (!sws) return false;
+        }
+        uint8_t* dst_planes[4] = {rgba_buf.data(), nullptr, nullptr, nullptr};
+        int dst_lines[4] = {out_w * 4, 0, 0, 0};
+        sws_scale(sws, f->data, f->linesize, 0, f->height, dst_planes, dst_lines);
+
+        UyvaSprite sp = BuildSpriteFromPixels(rgba_buf.data(), out_w, out_h, out_w * 4, false, false);
+        decoded_total++;
+
+        std::unique_lock<std::mutex> lock(banner_mutex_);
+        banner_cv_.wait(lock, [&]() {
+            return banner_stop_flag_ || gen != banner_gen_.load(std::memory_order_acquire) ||
+                   banner_queue_.size() < kMaxBannerQueue;
+        });
+        if (banner_stop_flag_ || gen != banner_gen_.load(std::memory_order_acquire)) return false;
+        banner_queue_.push_back(std::move(sp));
+        return true;
+    };
+
+    // Check if static single-image extension (.png/.tga/.webp/.bmp)
+    std::string ext = ToLowerAscii(std::filesystem::path(resolved_path).extension().string());
+    bool static_ext = (ext == ".png" || ext == ".tga" || ext == ".webp" || ext == ".bmp" || ext == ".tif" || ext == ".tiff");
+
+    while (!is_cancelled()) {
+        int pass_frames = 0;
+        while (!is_cancelled() && av_read_frame(fmt_ctx, pkt) >= 0) {
+            if (pkt->stream_index == vstream) {
+                if (avcodec_send_packet(dec_ctx, pkt) == 0) {
+                    while (!is_cancelled() && avcodec_receive_frame(dec_ctx, frame) == 0) {
+                        if (static_ext) {
+                            AVPixelFormat src_fmt = static_cast<AVPixelFormat>(frame->format);
+                            sws = sws_getContext(frame->width, frame->height, src_fmt,
+                                                 out_w, out_h, AV_PIX_FMT_RGBA,
+                                                 SWS_BICUBIC, nullptr, nullptr, nullptr);
+                            if (sws) {
+                                uint8_t* dp[4] = {rgba_buf.data(), nullptr, nullptr, nullptr};
+                                int dl[4] = {out_w * 4, 0, 0, 0};
+                                sws_scale(sws, frame->data, frame->linesize, 0, frame->height, dp, dl);
+                                UyvaSprite sp = BuildSpriteFromPixels(rgba_buf.data(), out_w, out_h, out_w * 4, false, false);
+                                std::lock_guard<std::mutex> lock(banner_mutex_);
+                                banner_static_sprite_ = std::move(sp);
+                                banner_is_static_ = true;
+                                banner_total_frames_ = 1;
+                            }
+                            av_frame_unref(frame);
+                            av_packet_unref(pkt);
+                            cleanup(dec_ctx, sws, pkt, frame);
+                            return;
+                        }
+                        if (!push_frame(frame)) {
+                            av_frame_unref(frame);
+                            av_packet_unref(pkt);
+                            cleanup(dec_ctx, sws, pkt, frame);
+                            return;
+                        }
+                        pass_frames++;
+                        av_frame_unref(frame);
+                    }
+                }
+            }
+            av_packet_unref(pkt);
+        }
+
+        // Flush trailing frames
+        avcodec_send_packet(dec_ctx, nullptr);
+        while (!is_cancelled() && avcodec_receive_frame(dec_ctx, frame) == 0) {
+            if (!push_frame(frame)) break;
+            pass_frames++;
+            av_frame_unref(frame);
+        }
+
+        // Read live loop preference in case operator toggled loop mid-flight
+        bool should_loop = GetConfig().banner.loop;
+        if (!should_loop || pass_frames == 0 || is_cancelled()) {
+            std::lock_guard<std::mutex> lock(banner_mutex_);
+            banner_eof_ = true;
+            break;
+        }
+
+        // Seamless rewind to frame 0 for loop mode
+        av_seek_frame(fmt_ctx, vstream, 0, AVSEEK_FLAG_BACKWARD);
+        avcodec_flush_buffers(dec_ctx);
+        {
+            std::lock_guard<std::mutex> lock(banner_mutex_);
+            banner_frame_index_ = 0;
+        }
+    }
+
+    cleanup(dec_ctx, sws, pkt, frame);
+}
+
+// ============================================================================
+// Subtitle / KJ / Scrolling Ticker Bar (GDI+ Cached Strip, < 0.2 ms/frame)
+// ============================================================================
+
+bool OverlayCompositor::SetSubtitleConfig(const SubtitleOverlayConfig& cfg, std::string* error_out) {
+    SubtitleOverlayConfig clean = cfg;
+    clean.bar_height = std::clamp(clean.bar_height, 24, 300);
+    clean.y = std::clamp(clean.y, 0, std::max(0, format_.height - clean.bar_height));
+    clean.font_size = std::clamp(clean.font_size, 14, 160);
+    clean.scroll_speed = std::clamp(clean.scroll_speed, 20, 600);
+    if (clean.font_family.empty()) clean.font_family = "Segoe UI";
+    if (clean.bg_color.empty()) clean.bg_color = "#FFFFFF";
+    if (clean.text_color.empty()) clean.text_color = "#0F172A";
+    clean.bg_opacity = std::clamp(clean.bg_opacity, 0.0f, 1.0f);
+    clean.opacity = std::clamp(clean.opacity, 0.0f, 1.0f);
+    clean.fade_ms = std::clamp(clean.fade_ms, 0, 5000);
+
+    bool text_changed = false;
+    bool turned_on = false;
+    {
+        std::lock_guard<std::mutex> lock(cfg_mutex_);
+        text_changed = (config_.subtitle.text != clean.text) ||
+                       (config_.subtitle.scroll_enabled != clean.scroll_enabled);
+        turned_on = (!config_.subtitle.enabled && clean.enabled);
+        config_.subtitle = clean;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(subtitle_mutex_);
+        subtitle_cfg_revision_++;
+        if (text_changed || turned_on) {
+            subtitle_scroll_x_ = static_cast<double>(format_.width);
+        }
+    }
+
+    if (clean.enabled && !clean.text.empty()) {
+        any_active_.store(true, std::memory_order_release);
+    }
+
+    BC_LOG_INFO("Graphics", std::string("Subtitle ") + (clean.enabled ? "ON-AIR" : "OFF") +
+                            (clean.scroll_enabled ? " [TICKER]" : " [STATIC]") +
+                            " h=" + std::to_string(clean.bar_height) + "px y=" + std::to_string(clean.y) +
+                            " font=" + clean.font_family + " " + std::to_string(clean.font_size) + "px");
+    (void)error_out;
+    return true;
+}
+
+void OverlayCompositor::UpdateSubtitleSpriteIfNeeded() {
+    SubtitleOverlayConfig cfg;
+    {
+        std::lock_guard<std::mutex> lock(cfg_mutex_);
+        cfg = config_.subtitle;
+    }
+
+    uint64_t rev = 0;
+    {
+        std::lock_guard<std::mutex> lock(subtitle_mutex_);
+        rev = subtitle_cfg_revision_;
+        if (rev == subtitle_rendered_revision_ && subtitle_text_sprite_) {
+            return;
+        }
+    }
+
+    UyvaSprite sp = RenderSubtitleTextSprite(cfg);
+    int tw = sp.w;
+    int th = sp.h;
+    auto ptr = std::make_shared<UyvaSprite>(std::move(sp));
+    {
+        std::lock_guard<std::mutex> lock(subtitle_mutex_);
+        subtitle_text_sprite_ = std::move(ptr);
+        subtitle_text_width_ = tw;
+        subtitle_text_height_ = th;
+        subtitle_rendered_revision_ = rev;
+    }
+}
+
+UyvaSprite OverlayCompositor::RenderSubtitleTextSprite(const SubtitleOverlayConfig& cfg) const {
+    UyvaSprite out;
+#ifdef _WIN32
+    if (!gdiplus_initialized_ || cfg.text.empty()) return out;
+
+    // Normalize line breaks to broadcast separator "   •   "
+    std::string single_line;
+    single_line.reserve(cfg.text.size() + 16);
+    for (size_t i = 0; i < cfg.text.size(); ++i) {
+        char c = cfg.text[i];
+        if (c == '\r') continue;
+        if (c == '\n') single_line += "   \xE2\x80\xA2   ";
+        else single_line.push_back(c);
+    }
+
+    std::wstring wfont = Utf8ToWide(cfg.font_family);
+    std::wstring wtext = Utf8ToWide(single_line);
+
+    Gdiplus::FontFamily family(wfont.c_str());
+    const Gdiplus::FontFamily* use_family = family.IsAvailable()
+                                                ? &family
+                                                : Gdiplus::FontFamily::GenericSansSerif();
+    int style = cfg.bold ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular;
+    Gdiplus::Font font(use_family, static_cast<Gdiplus::REAL>(cfg.font_size), style, Gdiplus::UnitPixel);
+
+    Gdiplus::Bitmap scratch(16, 16, PixelFormat32bppPARGB);
+    Gdiplus::Graphics mg(&scratch);
+    mg.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+
+    Gdiplus::StringFormat sf(Gdiplus::StringFormat::GenericTypographic());
+    sf.SetFormatFlags(Gdiplus::StringFormatFlagsMeasureTrailingSpaces | Gdiplus::StringFormatFlagsNoWrap);
+
+    Gdiplus::RectF bounds;
+    mg.MeasureString(wtext.c_str(), -1, &font, Gdiplus::PointF(0.0f, 0.0f), &sf, &bounds);
+
+    int bmp_w = std::clamp(static_cast<int>(std::ceil(bounds.Width + 32.0f)), 32, 16384);
+    int bmp_h = std::clamp(static_cast<int>(std::ceil(bounds.Height + 16.0f)), 24, 360);
+    bmp_w = (bmp_w + 1) & ~1;
+
+    Gdiplus::Bitmap bmp(bmp_w, bmp_h, PixelFormat32bppPARGB);
+    Gdiplus::Graphics g(&bmp);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+    g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+    g.Clear(Gdiplus::Color(0, 0, 0, 0));
+
+    uint8_t tr = 15, tg = 23, tb = 42;
+    ParseHexColor(cfg.text_color, tr, tg, tb);
+    Gdiplus::SolidBrush text_brush(Gdiplus::Color(255, tr, tg, tb));
+    g.DrawString(wtext.c_str(), -1, &font, Gdiplus::PointF(8.0f, 6.0f), &sf, &text_brush);
+
+    Gdiplus::Rect lock_rect(0, 0, bmp_w, bmp_h);
+    Gdiplus::BitmapData bdata{};
+    if (bmp.LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bdata) == Gdiplus::Ok) {
+        out = BuildSpriteFromPixels(reinterpret_cast<const uint8_t*>(bdata.Scan0),
+                                    bmp_w, bmp_h, bdata.Stride, true, true);
+        bmp.UnlockBits(&bdata);
+        // Normalize sprite origin to (0, 0) so caller places it freely
+        out.x = 0;
+        out.y = 0;
+    }
+#endif
+    return out;
+}
+
+void OverlayCompositor::CompositeSubtitleLayer(uint8_t* dst, int dst_w, int dst_h, size_t dst_stride,
+                                               const SubtitleOverlayConfig& cfg, uint32_t opacity_256) {
+    if (!dst || opacity_256 == 0) return;
+
+    int y0 = std::clamp(cfg.y, 0, dst_h);
+    int y1 = std::clamp(cfg.y + cfg.bar_height, 0, dst_h);
+    if (y0 >= y1) return;
+
+    // 1. Fast Rec.709 solid/semi-transparent full-width background bar
+    if (cfg.bg_opacity > 0.01f) {
+        uint8_t br = 255, bg = 255, bb = 255;
+        ParseHexColor(cfg.bg_color, br, bg, bb);
+        uint8_t by = RgbToY709(br, bg, bb);
+        uint8_t bu = RgbToU709(br, bg, bb);
+        uint8_t bv = RgbToV709(br, bg, bb);
+
+        uint32_t bar_a = static_cast<uint32_t>(std::lround(cfg.bg_opacity * 255.0f));
+        bar_a = (bar_a * opacity_256 + 128u) >> 8;
+        if (bar_a > 255u) bar_a = 255u;
+
+        // Subtle 2px darker top hairline accent for crisp TV broadcast separation
+        uint8_t accent_y = (by > 40) ? static_cast<uint8_t>(by - 32) : static_cast<uint8_t>(std::min(235, by + 32));
+        const int pairs = dst_w / 2;
+
+        for (int y = y0; y < y1; ++y) {
+            uint8_t* row = dst + static_cast<size_t>(y) * dst_stride;
+            uint8_t ry = (y < y0 + 2) ? accent_y : by;
+            if (bar_a == 255u) {
+                for (int p = 0; p < pairs; ++p, row += 4) {
+                    row[0] = bu; row[1] = ry; row[2] = bv; row[3] = ry;
+                }
+            } else {
+                for (int p = 0; p < pairs; ++p, row += 4) {
+                    row[0] = BlendByte(row[0], bu, bar_a);
+                    row[1] = BlendByte(row[1], ry, bar_a);
+                    row[2] = BlendByte(row[2], bv, bar_a);
+                    row[3] = BlendByte(row[3], ry, bar_a);
+                }
+            }
+        }
+    }
+
+    // 2. Render & composite crisp GDI+ text strip vertically centered inside the bar
+    UpdateSubtitleSpriteIfNeeded();
+    std::shared_ptr<UyvaSprite> sp;
+    int tw = 0, th = 0;
+    {
+        std::lock_guard<std::mutex> lock(subtitle_mutex_);
+        sp = subtitle_text_sprite_;
+        tw = subtitle_text_width_;
+        th = subtitle_text_height_;
+    }
+    if (!sp || sp->pairs.empty() || tw <= 0 || th <= 0) return;
+
+    int text_y = y0 + (cfg.bar_height - th) / 2;
+    int text_x = 0;
+    if (cfg.scroll_enabled) {
+        const double fps = static_cast<double>(format_.fps_num) / static_cast<double>(std::max(1, format_.fps_den));
+        subtitle_scroll_x_ -= static_cast<double>(cfg.scroll_speed) / fps;
+        if (subtitle_scroll_x_ < -static_cast<double>(tw + 40)) {
+            subtitle_scroll_x_ = static_cast<double>(dst_w);
+        }
+        text_x = static_cast<int>(std::lround(subtitle_scroll_x_));
+    } else {
+        text_x = (dst_w - tw) / 2;
+    }
+
+    BlendSpriteOntoUyvy(dst, dst_w, dst_h, dst_stride, *sp, text_x, text_y, opacity_256);
 }
 
 } // namespace broadcast

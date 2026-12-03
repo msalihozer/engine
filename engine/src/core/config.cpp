@@ -115,6 +115,32 @@ EngineConfig EngineConfig::LoadFromFile(const std::string& path, std::string* er
             if (auto* v = ht->Find("opacity")) cfg.graphics.html.opacity = static_cast<float>(v->AsDouble(cfg.graphics.html.opacity));
             if (auto* v = ht->Find("fade_ms")) cfg.graphics.html.fade_ms = static_cast<int>(v->AsInt(cfg.graphics.html.fade_ms));
         }
+        if (const auto* bn = gfx->Find("banner")) {
+            if (auto* v = bn->Find("enabled")) cfg.graphics.banner.enabled = v->AsBool(cfg.graphics.banner.enabled);
+            if (auto* v = bn->Find("banner_directory")) cfg.graphics.banner.banner_directory = v->AsString(cfg.graphics.banner.banner_directory);
+            if (auto* v = bn->Find("file_path")) cfg.graphics.banner.file_path = v->AsString(cfg.graphics.banner.file_path);
+            if (auto* v = bn->Find("loop")) cfg.graphics.banner.loop = v->AsBool(cfg.graphics.banner.loop);
+            if (auto* v = bn->Find("offset_x")) cfg.graphics.banner.offset_x = static_cast<int>(v->AsInt(cfg.graphics.banner.offset_x));
+            if (auto* v = bn->Find("offset_y")) cfg.graphics.banner.offset_y = static_cast<int>(v->AsInt(cfg.graphics.banner.offset_y));
+            if (auto* v = bn->Find("opacity")) cfg.graphics.banner.opacity = static_cast<float>(v->AsDouble(cfg.graphics.banner.opacity));
+            if (auto* v = bn->Find("fade_ms")) cfg.graphics.banner.fade_ms = static_cast<int>(v->AsInt(cfg.graphics.banner.fade_ms));
+        }
+        if (const auto* sb = gfx->Find("subtitle")) {
+            if (auto* v = sb->Find("enabled")) cfg.graphics.subtitle.enabled = v->AsBool(cfg.graphics.subtitle.enabled);
+            if (auto* v = sb->Find("text")) cfg.graphics.subtitle.text = v->AsString(cfg.graphics.subtitle.text);
+            if (auto* v = sb->Find("scroll_enabled")) cfg.graphics.subtitle.scroll_enabled = v->AsBool(cfg.graphics.subtitle.scroll_enabled);
+            if (auto* v = sb->Find("scroll_speed")) cfg.graphics.subtitle.scroll_speed = static_cast<int>(v->AsInt(cfg.graphics.subtitle.scroll_speed));
+            if (auto* v = sb->Find("y")) cfg.graphics.subtitle.y = static_cast<int>(v->AsInt(cfg.graphics.subtitle.y));
+            if (auto* v = sb->Find("bar_height")) cfg.graphics.subtitle.bar_height = static_cast<int>(v->AsInt(cfg.graphics.subtitle.bar_height));
+            if (auto* v = sb->Find("bg_color")) cfg.graphics.subtitle.bg_color = v->AsString(cfg.graphics.subtitle.bg_color);
+            if (auto* v = sb->Find("bg_opacity")) cfg.graphics.subtitle.bg_opacity = static_cast<float>(v->AsDouble(cfg.graphics.subtitle.bg_opacity));
+            if (auto* v = sb->Find("text_color")) cfg.graphics.subtitle.text_color = v->AsString(cfg.graphics.subtitle.text_color);
+            if (auto* v = sb->Find("font_family")) cfg.graphics.subtitle.font_family = v->AsString(cfg.graphics.subtitle.font_family);
+            if (auto* v = sb->Find("font_size")) cfg.graphics.subtitle.font_size = static_cast<int>(v->AsInt(cfg.graphics.subtitle.font_size));
+            if (auto* v = sb->Find("bold")) cfg.graphics.subtitle.bold = v->AsBool(cfg.graphics.subtitle.bold);
+            if (auto* v = sb->Find("opacity")) cfg.graphics.subtitle.opacity = static_cast<float>(v->AsDouble(cfg.graphics.subtitle.opacity));
+            if (auto* v = sb->Find("fade_ms")) cfg.graphics.subtitle.fade_ms = static_cast<int>(v->AsInt(cfg.graphics.subtitle.fade_ms));
+        }
     }
 
     return cfg;
@@ -215,6 +241,36 @@ bool EngineConfig::SaveToFile(const std::string& path, std::string* error_out) c
         ht["opacity"] = static_cast<double>(graphics.html.opacity);
         ht["fade_ms"] = graphics.html.fade_ms;
         gfx["html"] = std::move(ht);
+    }
+    {
+        JsonValue bn = JsonValue::MakeObject();
+        bn["enabled"] = graphics.banner.enabled;
+        bn["banner_directory"] = graphics.banner.banner_directory;
+        bn["file_path"] = graphics.banner.file_path;
+        bn["loop"] = graphics.banner.loop;
+        bn["offset_x"] = graphics.banner.offset_x;
+        bn["offset_y"] = graphics.banner.offset_y;
+        bn["opacity"] = static_cast<double>(graphics.banner.opacity);
+        bn["fade_ms"] = graphics.banner.fade_ms;
+        gfx["banner"] = std::move(bn);
+    }
+    {
+        JsonValue sb = JsonValue::MakeObject();
+        sb["enabled"] = graphics.subtitle.enabled;
+        sb["text"] = graphics.subtitle.text;
+        sb["scroll_enabled"] = graphics.subtitle.scroll_enabled;
+        sb["scroll_speed"] = graphics.subtitle.scroll_speed;
+        sb["y"] = graphics.subtitle.y;
+        sb["bar_height"] = graphics.subtitle.bar_height;
+        sb["bg_color"] = graphics.subtitle.bg_color;
+        sb["bg_opacity"] = static_cast<double>(graphics.subtitle.bg_opacity);
+        sb["text_color"] = graphics.subtitle.text_color;
+        sb["font_family"] = graphics.subtitle.font_family;
+        sb["font_size"] = graphics.subtitle.font_size;
+        sb["bold"] = graphics.subtitle.bold;
+        sb["opacity"] = static_cast<double>(graphics.subtitle.opacity);
+        sb["fade_ms"] = graphics.subtitle.fade_ms;
+        gfx["subtitle"] = std::move(sb);
     }
     root["graphics"] = std::move(gfx);
 

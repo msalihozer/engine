@@ -241,18 +241,26 @@ int main() {
         gc.clock.y = 920;
         gc.clock.font_size = 48;
         gc.clock.fade_ms = 0;
+        gc.subtitle.enabled = true;
+        gc.subtitle.text = "SON DAKIKA — Broadcast TV 1080i50 Altyazi Testi";
+        gc.subtitle.bar_height = 68;
+        gc.subtitle.y = 985;
+        gc.subtitle.bg_color = "#FFFFFF";
+        gc.subtitle.text_color = "#0F172A";
+        gc.subtitle.fade_ms = 0;
 
         OverlayCompositor comp;
         REQUIRE(comp.Initialize(fmt, gc), "OverlayCompositor::Initialize failed");
         comp.CompositeInPlace(frame);
         auto st = comp.GetStatus();
         REQUIRE(!st.clock_text.empty(), "Clock text not rendered");
+        REQUIRE(st.subtitle_enabled && !st.subtitle_text.empty(), "Subtitle not active");
         auto fonts = OverlayCompositor::ListSystemFonts();
         REQUIRE(!fonts.empty(), "System font list empty");
         comp.Shutdown();
 
         std::cout << "[PASS] 5. Broadcast CG Overlay Compositor (Rec.709 Alpha Sprite + Clock '" << st.clock_text
-                  << "' + " << fonts.size() << " fonts, composite=" << st.last_composite_ms << " ms)\n";
+                  << "' + Subtitle Bar + " << fonts.size() << " fonts, composite=" << st.last_composite_ms << " ms)\n";
     }
 
     std::filesystem::remove_all(test_dir);

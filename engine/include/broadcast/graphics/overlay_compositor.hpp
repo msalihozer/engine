@@ -4,7 +4,9 @@
 #include "broadcast/graphics/html_overlay_shm.hpp"
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -47,8 +49,38 @@ struct HtmlOverlayConfig {
     int fade_ms = 400;
 };
 
+struct BannerOverlayConfig {
+    bool enabled = false;
+    std::string banner_directory = "D:\\Logo\\banners";
+    std::string file_path; // Filename inside banner_directory or full path
+    bool loop = false;     // false = play once then auto-hide; true = continuous loop
+    int offset_x = 0;
+    int offset_y = 0;
+    float opacity = 1.0f;
+    int fade_ms = 300;
+};
+
+struct SubtitleOverlayConfig {
+    bool enabled = false;
+    std::string text;
+    bool scroll_enabled = true; // true = marquee ticker, false = static centered bar
+    int scroll_speed = 140;     // pixels per second (40..500)
+    int y = 985;                // top Y of bar in 1080p
+    int bar_height = 68;        // bar thickness in pixels (28..240)
+    std::string bg_color = "#FFFFFF";
+    float bg_opacity = 0.95f;
+    std::string text_color = "#0F172A";
+    std::string font_family = "Segoe UI";
+    int font_size = 36;
+    bool bold = true;
+    float opacity = 1.0f;
+    int fade_ms = 300;
+};
+
 struct GraphicsConfig {
     LogoOverlayConfig logo;
+    BannerOverlayConfig banner;
+    SubtitleOverlayConfig subtitle;
     ClockOverlayConfig clock;
     HtmlOverlayConfig html;
     bool show_on_standby = true;
@@ -84,6 +116,20 @@ struct GraphicsStatus {
     std::string html_url;
     uint64_t html_frame_seq = 0;
     std::string html_status;
+
+    bool banner_enabled = false;
+    float banner_current_opacity = 0.0f;
+    bool banner_playing = false;
+    std::string banner_directory;
+    std::string banner_file;
+    bool banner_loop = false;
+    int banner_frame_index = 0;
+    int banner_total_frames = 0;
+    std::string banner_error;
+
+    bool subtitle_enabled = false;
+    float subtitle_current_opacity = 0.0f;
+    std::string subtitle_text;
 
     double last_composite_ms = 0.0;
 };
@@ -129,11 +175,14 @@ public:
     GraphicsStatus GetStatus() const;
 
     bool SetLogoConfig(const LogoOverlayConfig& cfg, std::string* error_out = nullptr);
+    bool SetBannerConfig(const BannerOverlayConfig& cfg, bool restart_playback = false, std::string* error_out = nullptr);
+    bool SetSubtitleConfig(const SubtitleOverlayConfig& cfg, std::string* error_out = nullptr);
     bool SetClockConfig(const ClockOverlayConfig& cfg, std::string* error_out = nullptr);
     bool SetHtmlConfig(const HtmlOverlayConfig& cfg, bool force_reload = false, std::string* error_out = nullptr);
     bool ReloadHtml(std::string* error_out = nullptr);
 
     std::vector<LogoFileInfo> ListLogos(const std::string& directory_override = "") const;
+    std::vector<LogoFileInfo> ListBanners(const std::string& directory_override = "") const;
     static std::vector<std::string> ListSystemFonts();
 
     // Helper for unit testing & reuse: builds an even-aligned cropped UyvaSprite from RGBA/BGRA.
@@ -158,6 +207,17 @@ private:
 
     void UpdateClockSpriteIfNeeded();
     UyvaSprite RenderClockSprite(const ClockOverlayConfig& cfg, const std::string& text) const;
+
+    // Streaming low-RAM banner player (16-frame ring buffer, < 20 MB RAM even for 300 MB .mov files)
+    void StartBannerStream(const std::string& resolved_path, bool loop);
+    void StopBannerStream();
+    void BannerDecodeLoop(std::string resolved_path, bool loop, uint64_t gen);
+
+    // Subtitle / KJ / Scrolling ticker renderer (GDI+ cached strip, < 0.2 ms/frame)
+    void UpdateSubtitleSpriteIfNeeded();
+    UyvaSprite RenderSubtitleTextSprite(const SubtitleOverlayConfig& cfg) const;
+    void CompositeSubtitleLayer(uint8_t* dst, int dst_w, int dst_h, size_t dst_stride,
+                                const SubtitleOverlayConfig& cfg, uint32_t opacity_256);
 
     bool EnsureHtmlShmCreated();
     void DestroyHtmlShm();
@@ -186,6 +246,34 @@ private:
     std::thread logo_loader_thread_;
     size_t logo_frame_cursor_ = 0;
     float logo_current_opacity_ = 0.0f;
+
+    // --- Banner streaming runtime state (< 20 MB RAM) ---
+    mutable std::mutex banner_mutex_;
+    std::condition_variable banner_cv_;
+    std::deque<UyvaSprite> banner_queue_;
+    UyvaSprite banner_static_sprite_;
+    UyvaSprite banner_last_frame_;
+    bool banner_is_static_ = false;
+    bool banner_has_last_frame_ = false;
+    bool banner_eof_ = false;
+    bool banner_stop_flag_ = false;
+    std::string banner_active_path_;
+    std::string banner_error_;
+    int banner_frame_index_ = 0;
+    int banner_total_frames_ = 0;
+    std::atomic<uint64_t> banner_gen_{0};
+    std::thread banner_thread_;
+    float banner_current_opacity_ = 0.0f;
+
+    // --- Subtitle / KJ / Ticker runtime state ---
+    mutable std::mutex subtitle_mutex_;
+    std::shared_ptr<UyvaSprite> subtitle_text_sprite_;
+    int subtitle_text_width_ = 0;
+    int subtitle_text_height_ = 0;
+    uint64_t subtitle_cfg_revision_ = 1;
+    uint64_t subtitle_rendered_revision_ = 0;
+    double subtitle_scroll_x_ = 1920.0;
+    float subtitle_current_opacity_ = 0.0f;
 
     // --- Clock runtime state ---
     mutable std::mutex clock_mutex_;

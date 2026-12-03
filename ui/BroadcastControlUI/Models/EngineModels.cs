@@ -64,6 +64,14 @@ public sealed class GraphicsSummaryDto
     [JsonPropertyName("html_enabled")] public bool HtmlEnabled { get; set; }
     [JsonPropertyName("html_ready")] public bool HtmlReady { get; set; }
     [JsonPropertyName("html_status")] public string HtmlStatus { get; set; } = "";
+    [JsonPropertyName("banner_enabled")] public bool BannerEnabled { get; set; }
+    [JsonPropertyName("banner_file")] public string BannerFile { get; set; } = "";
+    [JsonPropertyName("banner_playing")] public bool BannerPlaying { get; set; }
+    [JsonPropertyName("banner_frame_index")] public int BannerFrameIndex { get; set; }
+    [JsonPropertyName("banner_total_frames")] public int BannerTotalFrames { get; set; }
+    [JsonPropertyName("banner_error")] public string BannerError { get; set; } = "";
+    [JsonPropertyName("subtitle_enabled")] public bool SubtitleEnabled { get; set; }
+    [JsonPropertyName("subtitle_text")] public string SubtitleText { get; set; } = "";
     [JsonPropertyName("composite_ms")] public double CompositeMs { get; set; }
 }
 
@@ -121,9 +129,45 @@ public sealed class GraphicsHtmlStateDto
     [JsonPropertyName("status")] public string Status { get; set; } = "";
 }
 
+public sealed class GraphicsBannerStateDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("banner_directory")] public string BannerDirectory { get; set; } = "D:\\Logo\\banners";
+    [JsonPropertyName("file_path")] public string FilePath { get; set; } = "";
+    [JsonPropertyName("loop")] public bool Loop { get; set; }
+    [JsonPropertyName("offset_x")] public int OffsetX { get; set; }
+    [JsonPropertyName("offset_y")] public int OffsetY { get; set; }
+    [JsonPropertyName("opacity")] public double Opacity { get; set; } = 1.0;
+    [JsonPropertyName("fade_ms")] public int FadeMs { get; set; } = 300;
+    [JsonPropertyName("playing")] public bool Playing { get; set; }
+    [JsonPropertyName("frame_index")] public int FrameIndex { get; set; }
+    [JsonPropertyName("total_frames")] public int TotalFrames { get; set; }
+    [JsonPropertyName("error")] public string Error { get; set; } = "";
+}
+
+public sealed class GraphicsSubtitleStateDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("text")] public string Text { get; set; } = "";
+    [JsonPropertyName("scroll_enabled")] public bool ScrollEnabled { get; set; } = true;
+    [JsonPropertyName("scroll_speed")] public int ScrollSpeed { get; set; } = 140;
+    [JsonPropertyName("y")] public int Y { get; set; } = 985;
+    [JsonPropertyName("bar_height")] public int BarHeight { get; set; } = 68;
+    [JsonPropertyName("bg_color")] public string BgColor { get; set; } = "#FFFFFF";
+    [JsonPropertyName("bg_opacity")] public double BgOpacity { get; set; } = 0.95;
+    [JsonPropertyName("text_color")] public string TextColor { get; set; } = "#0F172A";
+    [JsonPropertyName("font_family")] public string FontFamily { get; set; } = "Segoe UI";
+    [JsonPropertyName("font_size")] public int FontSize { get; set; } = 36;
+    [JsonPropertyName("bold")] public bool Bold { get; set; } = true;
+    [JsonPropertyName("opacity")] public double Opacity { get; set; } = 1.0;
+    [JsonPropertyName("fade_ms")] public int FadeMs { get; set; } = 300;
+}
+
 public sealed class GraphicsFullStateDto
 {
     [JsonPropertyName("logo")] public GraphicsLogoStateDto Logo { get; set; } = new();
+    [JsonPropertyName("banner")] public GraphicsBannerStateDto Banner { get; set; } = new();
+    [JsonPropertyName("subtitle")] public GraphicsSubtitleStateDto Subtitle { get; set; } = new();
     [JsonPropertyName("clock")] public GraphicsClockStateDto Clock { get; set; } = new();
     [JsonPropertyName("html")] public GraphicsHtmlStateDto Html { get; set; } = new();
     [JsonPropertyName("last_composite_ms")] public double LastCompositeMs { get; set; }

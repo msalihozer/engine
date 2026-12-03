@@ -27,12 +27,15 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<DetectedDeviceDto> _detectedDevices = new();
     private readonly ObservableCollection<LogEntryDto> _visibleLogs = new();
     private readonly ObservableCollection<LogoFileDto> _logoFiles = new();
+    private readonly ObservableCollection<LogoFileDto> _bannerFiles = new();
     private readonly ObservableCollection<string> _systemFonts = new();
     private List<ClipMetadataDto> _allClips = new();
     private List<LogEntryDto> _engineLogsCache = new();
     private string _selectedLogCategory = "ALL";
     private bool _wasConnected;
     private bool _cgLogoOn;
+    private bool _cgBannerOn;
+    private bool _cgSubtitleOn;
     private bool _cgClockOn;
     private bool _cgHtmlOn;
     private bool _cgUpdatingUi;
@@ -62,7 +65,9 @@ public partial class MainWindow : Window
         HwDeviceCombo.ItemsSource = _detectedDevices;
         LogsGrid.ItemsSource = _visibleLogs;
         CgLogoFileCombo.ItemsSource = _logoFiles;
+        CgBannerFileCombo.ItemsSource = _bannerFiles;
         CgClockFontCombo.ItemsSource = _systemFonts;
+        CgSubtitleFontCombo.ItemsSource = _systemFonts;
         _ctrlLog.Info("Controller", "Broadcast Playout MCR Controller başlatıldı.");
         RefreshVisibleLogs();
 
@@ -965,6 +970,8 @@ public partial class MainWindow : Window
     private void UpdateCgTallyButtons(GraphicsSummaryDto g)
     {
         _cgLogoOn = g.LogoEnabled;
+        _cgBannerOn = g.BannerEnabled;
+        _cgSubtitleOn = g.SubtitleEnabled;
         _cgClockOn = g.ClockEnabled;
         _cgHtmlOn = g.HtmlEnabled;
 
@@ -973,7 +980,7 @@ public partial class MainWindow : Window
         var offBg = new SolidColorBrush(Color.FromRgb(31, 41, 55));
         var offBorder = new SolidColorBrush(Color.FromRgb(71, 85, 105));
 
-        QuickLogoBtn.Content = _cgLogoOn ? "● LOGO: ON" : "LOGO";
+        QuickLogoBtn.Content = _cgLogoOn ? "● LOGO" : "LOGO";
         QuickLogoBtn.Background = _cgLogoOn ? onBg : offBg;
         QuickLogoBtn.BorderBrush = _cgLogoOn ? onBorder : offBorder;
         CgLogoToggleBtn.Content = _cgLogoOn ? "● LOGO AL (ON-AIR)" : "● LOGO VER (OFF)";
@@ -985,13 +992,33 @@ public partial class MainWindow : Window
         CgLogoStatusText.Text = logoMsg;
         CgLogoStatusText.Foreground = !string.IsNullOrEmpty(g.LogoError) ? Brushes.LightCoral : (g.LogoEnabled ? Brushes.LightGreen : Brushes.LightGray);
 
-        QuickClockBtn.Content = _cgClockOn ? "● SAAT: ON" : "SAAT";
+        QuickBannerBtn.Content = _cgBannerOn ? "● BANT" : "BANT";
+        QuickBannerBtn.Background = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(123, 31, 162)) : offBg;
+        QuickBannerBtn.BorderBrush = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(206, 147, 216)) : offBorder;
+        CgBannerToggleBtn.Content = _cgBannerOn ? "● BANT AL (ON-AIR)" : "● BANT VER (OFF)";
+        CgBannerToggleBtn.Background = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(106, 27, 154));
+
+        string banMsg = !string.IsNullOrEmpty(g.BannerError)
+            ? $"  •  Hata: {g.BannerError}"
+            : (_cgBannerOn
+                ? $"  •  YAYINDA ({Path.GetFileName(g.BannerFile)} {(g.BannerTotalFrames > 1 ? $"{g.BannerFrameIndex}/{g.BannerTotalFrames}" : "")})"
+                : "  •  Kapalı");
+        CgBannerStatusText.Text = banMsg;
+        CgBannerStatusText.Foreground = !string.IsNullOrEmpty(g.BannerError) ? Brushes.LightCoral : (_cgBannerOn ? Brushes.Plum : Brushes.LightGray);
+
+        QuickSubtitleBtn.Content = _cgSubtitleOn ? "● ALTYAZI" : "ALTYAZI";
+        QuickSubtitleBtn.Background = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(0, 131, 143)) : offBg;
+        QuickSubtitleBtn.BorderBrush = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(77, 208, 225)) : offBorder;
+        CgSubtitleToggleBtn.Content = _cgSubtitleOn ? "● ALTYAZI AL (ON-AIR)" : "● ALTYAZI VER (OFF)";
+        CgSubtitleToggleBtn.Background = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(0, 131, 143));
+
+        QuickClockBtn.Content = _cgClockOn ? "● SAAT" : "SAAT";
         QuickClockBtn.Background = _cgClockOn ? onBg : offBg;
         QuickClockBtn.BorderBrush = _cgClockOn ? onBorder : offBorder;
         CgClockToggleBtn.Content = _cgClockOn ? "● SAAT AL (ON-AIR)" : "● SAAT VER (OFF)";
         CgClockToggleBtn.Background = _cgClockOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(46, 125, 50));
 
-        QuickHtmlBtn.Content = _cgHtmlOn ? "● İMSAKİYE: ON" : "İMSAKİYE";
+        QuickHtmlBtn.Content = _cgHtmlOn ? "● İMSAKİYE" : "İMSAKİYE";
         QuickHtmlBtn.Background = _cgHtmlOn ? onBg : offBg;
         QuickHtmlBtn.BorderBrush = _cgHtmlOn ? onBorder : offBorder;
         CgHtmlToggleBtn.Content = _cgHtmlOn ? "● İMSAKİYE AL (ON-AIR)" : "● İMSAKİYE VER (OFF)";
@@ -1056,7 +1083,32 @@ public partial class MainWindow : Window
                     CgHtmlOpacityBox.Text = Math.Round(st.Html.Opacity * 100.0).ToString("F0");
                     CgHtmlFadeBox.Text = st.Html.FadeMs.ToString();
 
+                    if (st.Banner != null)
+                    {
+                        CgBannerDirBox.Text = string.IsNullOrEmpty(st.Banner.BannerDirectory) ? "D:\\Logo\\banners" : st.Banner.BannerDirectory;
+                        CgBannerLoopCheck.IsChecked = st.Banner.Loop;
+                        CgBannerOffsetXBox.Text = st.Banner.OffsetX.ToString();
+                        CgBannerOffsetYBox.Text = st.Banner.OffsetY.ToString();
+                        CgBannerOpacityBox.Text = Math.Round(st.Banner.Opacity * 100.0).ToString("F0");
+                    }
+
+                    if (st.Subtitle != null)
+                    {
+                        CgSubtitleTextBox.Text = st.Subtitle.Text;
+                        CgSubtitleScrollCheck.IsChecked = st.Subtitle.ScrollEnabled;
+                        CgSubtitleSpeedBox.Text = st.Subtitle.ScrollSpeed.ToString();
+                        CgSubtitleHeightBox.Text = st.Subtitle.BarHeight.ToString();
+                        CgSubtitleYBox.Text = st.Subtitle.Y.ToString();
+                        CgSubtitleFontCombo.Text = string.IsNullOrEmpty(st.Subtitle.FontFamily) ? "Segoe UI" : st.Subtitle.FontFamily;
+                        CgSubtitleSizeBox.Text = st.Subtitle.FontSize.ToString();
+                        CgSubtitleBoldCheck.IsChecked = st.Subtitle.Bold;
+                        CgSubtitleBgColorBox.Text = string.IsNullOrEmpty(st.Subtitle.BgColor) ? "#FFFFFF" : st.Subtitle.BgColor;
+                        CgSubtitleBgOpacityBox.Text = Math.Round(st.Subtitle.BgOpacity * 100.0).ToString("F0");
+                        CgSubtitleTextColorBox.Text = string.IsNullOrEmpty(st.Subtitle.TextColor) ? "#0F172A" : st.Subtitle.TextColor;
+                    }
+
                     await RefreshLogoFilesInternalAsync(CgLogoDirBox.Text.Trim(), st.Logo.FilePath);
+                    await RefreshBannerFilesInternalAsync(CgBannerDirBox.Text.Trim(), st.Banner?.FilePath);
                     HighlightLogoPreset(st.Logo.FilePath);
                 }
             }
@@ -1280,6 +1332,159 @@ public partial class MainWindow : Window
             _ctrlLog.Error("Operator", "HTML overlay hatası: " + resp.Error);
             MessageBox.Show(resp.Error, "HTML Overlay Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        RefreshVisibleLogs();
+    }
+
+    // --- BANT REKLAMLAR (D:\Logo\banners) ---
+
+    private async Task RefreshBannerFilesInternalAsync(string directory, string? selectFile = null)
+    {
+        var resp = await _rpc.CallAsync("graphics.list_banners", new { directory });
+        if (!resp.Ok || !resp.Result.TryGetProperty("files", out var filesEl)) return;
+        var list = JsonSerializer.Deserialize<List<LogoFileDto>>(filesEl.GetRawText()) ?? new();
+        _bannerFiles.Clear();
+        foreach (var f in list) _bannerFiles.Add(f);
+
+        if (!string.IsNullOrEmpty(selectFile))
+        {
+            string target = Path.GetFileName(selectFile);
+            var match = _bannerFiles.FirstOrDefault(x =>
+                x.FileName.Equals(target, StringComparison.OrdinalIgnoreCase) ||
+                x.FullPath.Equals(selectFile, StringComparison.OrdinalIgnoreCase));
+            if (match != null) CgBannerFileCombo.SelectedItem = match;
+        }
+        else if (_bannerFiles.Count > 0 && CgBannerFileCombo.SelectedItem == null)
+        {
+            CgBannerFileCombo.SelectedIndex = 0;
+        }
+    }
+
+    private async void RefreshBannersBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        string dir = CgBannerDirBox.Text.Trim();
+        await RefreshBannerFilesInternalAsync(dir, (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName);
+    }
+
+    private async void QuickBannerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        bool next = !_cgBannerOn;
+        string? file = (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName;
+        if (next && string.IsNullOrEmpty(file))
+        {
+            MessageBox.Show("Lütfen önce '🎨 Grafik / CG' sekmesinden bir bant reklam dosyası seçin.",
+                "Bant Reklam Seçilmedi", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _ctrlLog.Info("Operator", next ? $"BANT REKLAM YAYINA VERİLDİ ({file})" : "BANT REKLAM YAYINDAN ALINDI");
+        await SendBannerUpdateAsync(enabledOverride: next, restart: next);
+    }
+
+    private async void PlayBannerOnceBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        string? file = (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName;
+        if (string.IsNullOrEmpty(file))
+        {
+            MessageBox.Show("Lütfen bir bant reklam dosyası seçin.", "Bant Reklam", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _ctrlLog.Info("Operator", $"BANT REKLAM BAŞTAN VERİLDİ ({file})");
+        await SendBannerUpdateAsync(enabledOverride: true, restart: true);
+    }
+
+    private async Task SendBannerUpdateAsync(bool? enabledOverride, bool restart)
+    {
+        int.TryParse(CgBannerOffsetXBox.Text.Trim(), out int ox);
+        int.TryParse(CgBannerOffsetYBox.Text.Trim(), out int oy);
+        if (!double.TryParse(CgBannerOpacityBox.Text.Trim(), out double opPct)) opPct = 100.0;
+        string? file = (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName;
+
+        var payload = new Dictionary<string, object>
+        {
+            ["banner_directory"] = CgBannerDirBox.Text.Trim(),
+            ["loop"] = CgBannerLoopCheck.IsChecked == true,
+            ["offset_x"] = ox,
+            ["offset_y"] = oy,
+            ["opacity"] = Math.Clamp(opPct / 100.0, 0.0, 1.0),
+            ["restart"] = restart
+        };
+        if (!string.IsNullOrEmpty(file)) payload["file_path"] = file;
+        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
+
+        var resp = await _rpc.CallAsync("graphics.set_banner", payload);
+        if (!resp.Ok)
+            _ctrlLog.Error("Operator", "Bant reklam hatası: " + resp.Error);
+        RefreshVisibleLogs();
+    }
+
+    // --- ALTYAZI / KAYAN YAZI (KJ BANT) ---
+
+    private async void SubtitleThemeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string pair) return;
+        var parts = pair.Split('|');
+        if (parts.Length == 2)
+        {
+            CgSubtitleBgColorBox.Text = parts[0];
+            CgSubtitleTextColorBox.Text = parts[1];
+            if (_rpc.IsConnected && _cgSubtitleOn)
+                await SendSubtitleUpdateAsync(enabledOverride: null);
+        }
+    }
+
+    private async void QuickSubtitleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        bool next = !_cgSubtitleOn;
+        if (next && string.IsNullOrWhiteSpace(CgSubtitleTextBox.Text))
+        {
+            MessageBox.Show("Lütfen önce '🎨 Grafik / CG' sekmesindeki Altyazı alanına metin girin.",
+                "Altyazı Boş", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _ctrlLog.Info("Operator", next ? "ALTYAZI YAYINA VERİLDİ" : "ALTYAZI YAYINDAN ALINDI");
+        await SendSubtitleUpdateAsync(enabledOverride: next);
+    }
+
+    private async void ApplySubtitleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        _ctrlLog.Info("Operator", "Altyazı metni/stili güncellendi.");
+        await SendSubtitleUpdateAsync(enabledOverride: null);
+    }
+
+    private async Task SendSubtitleUpdateAsync(bool? enabledOverride)
+    {
+        if (!int.TryParse(CgSubtitleSpeedBox.Text.Trim(), out int spd)) spd = 140;
+        if (!int.TryParse(CgSubtitleHeightBox.Text.Trim(), out int bh)) bh = 68;
+        if (!int.TryParse(CgSubtitleYBox.Text.Trim(), out int y)) y = 985;
+        if (!int.TryParse(CgSubtitleSizeBox.Text.Trim(), out int fsz)) fsz = 36;
+        if (!double.TryParse(CgSubtitleBgOpacityBox.Text.Trim(), out double bgOp)) bgOp = 95.0;
+        string font = string.IsNullOrWhiteSpace(CgSubtitleFontCombo.Text) ? "Segoe UI" : CgSubtitleFontCombo.Text.Trim();
+        string bgCol = string.IsNullOrWhiteSpace(CgSubtitleBgColorBox.Text) ? "#FFFFFF" : CgSubtitleBgColorBox.Text.Trim();
+        string txtCol = string.IsNullOrWhiteSpace(CgSubtitleTextColorBox.Text) ? "#0F172A" : CgSubtitleTextColorBox.Text.Trim();
+
+        var payload = new Dictionary<string, object>
+        {
+            ["text"] = CgSubtitleTextBox.Text.Trim(),
+            ["scroll_enabled"] = CgSubtitleScrollCheck.IsChecked == true,
+            ["scroll_speed"] = Math.Clamp(spd, 20, 600),
+            ["bar_height"] = Math.Clamp(bh, 24, 300),
+            ["y"] = Math.Clamp(y, 0, 1050),
+            ["font_family"] = font,
+            ["font_size"] = Math.Clamp(fsz, 14, 160),
+            ["bold"] = CgSubtitleBoldCheck.IsChecked == true,
+            ["bg_color"] = bgCol,
+            ["bg_opacity"] = Math.Clamp(bgOp / 100.0, 0.0, 1.0),
+            ["text_color"] = txtCol
+        };
+        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
+
+        var resp = await _rpc.CallAsync("graphics.set_subtitle", payload);
+        if (!resp.Ok)
+            _ctrlLog.Error("Operator", "Altyazı hatası: " + resp.Error);
         RefreshVisibleLogs();
     }
 }

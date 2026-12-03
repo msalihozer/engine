@@ -214,11 +214,15 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="CG:" FontSize="10" FontWeight="Bold" Foreground="#90CAF9" VerticalAlignment="Center" Margin="2,0,6,0"/>
                             <Button x:Name="QuickLogoBtn" Content="LOGO" Style="{StaticResource McrButton}"
-                                    Background="#1F2937" BorderBrush="#475569" Padding="10,4" Margin="0,0,4,0" Click="QuickLogoBtn_Click"/>
+                                    Background="#1F2937" BorderBrush="#475569" Padding="8,4" Margin="0,0,4,0" Click="QuickLogoBtn_Click"/>
+                            <Button x:Name="QuickBannerBtn" Content="BANT" Style="{StaticResource McrButton}"
+                                    Background="#1F2937" BorderBrush="#475569" Padding="8,4" Margin="0,0,4,0" Click="QuickBannerBtn_Click"/>
+                            <Button x:Name="QuickSubtitleBtn" Content="ALTYAZI" Style="{StaticResource McrButton}"
+                                    Background="#1F2937" BorderBrush="#475569" Padding="8,4" Margin="0,0,4,0" Click="QuickSubtitleBtn_Click"/>
                             <Button x:Name="QuickClockBtn" Content="SAAT" Style="{StaticResource McrButton}"
-                                    Background="#1F2937" BorderBrush="#475569" Padding="10,4" Margin="0,0,4,0" Click="QuickClockBtn_Click"/>
+                                    Background="#1F2937" BorderBrush="#475569" Padding="8,4" Margin="0,0,4,0" Click="QuickClockBtn_Click"/>
                             <Button x:Name="QuickHtmlBtn" Content="İMSAKİYE" Style="{StaticResource McrButton}"
-                                    Background="#1F2937" BorderBrush="#475569" Padding="10,4" Click="QuickHtmlBtn_Click"/>
+                                    Background="#1F2937" BorderBrush="#475569" Padding="8,4" Click="QuickHtmlBtn_Click"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -402,11 +406,114 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- CARD 2: CLOCK OVERLAY (Position, Font, Size, Style) -->
+                                <!-- CARD 2: BANT REKLAMLAR (D:\Logo\banners — STREAMING <20MB RAM) -->
                                 <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,8">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,6">
-                                            <TextBlock Text="2. CANLI SAAT (POZİSYON • FONT • BOYUT)" FontWeight="Bold" FontSize="11" Foreground="#A5D6A7" VerticalAlignment="Center"/>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="2. BANT REKLAMLAR (D:\Logo\banners)" FontWeight="Bold" FontSize="11" Foreground="#CE93D8" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="CgBannerStatusText" Text="  •  Kapalı" FontSize="11" Foreground="#90A4AE" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Button x:Name="CgBannerToggleBtn" DockPanel.Dock="Right" Content="● BANT VER (OFF)" Style="{StaticResource McrButton}"
+                                                    Background="#263238" BorderBrush="#546E7A" Padding="12,4" HorizontalAlignment="Right" Click="QuickBannerBtn_Click"/>
+                                        </DockPanel>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="65"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Klasör:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5"/>
+                                            <TextBox x:Name="CgBannerDirBox" Grid.Column="1" Text="D:\Logo\banners" Background="#0D0F14" Foreground="White"
+                                                     BorderBrush="#364156" Padding="6,3" Margin="0,0,6,0"/>
+                                            <Button Grid.Column="2" Content="🔄 Tara" Style="{StaticResource McrButton}" Padding="8,3" Click="RefreshBannersBtn_Click"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="65"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Bant:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5"/>
+                                            <ComboBox x:Name="CgBannerFileCombo" Grid.Column="1" DisplayMemberPath="DisplayLabel"/>
+                                        </Grid>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <CheckBox x:Name="CgBannerLoopCheck" Content="Döngü (Loop)" IsChecked="False" Foreground="#E0E6F0"
+                                                      VerticalAlignment="Center" FontSize="11" Margin="0,0,10,0"
+                                                      ToolTip="İşaretsizse bant reklam tek sefer oynar ve bitince otomatik gizlenir"/>
+                                            <TextBlock Text="X:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgBannerOffsetXBox" Text="0" Width="42" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Y:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgBannerOffsetYBox" Text="0" Width="42" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Opak%:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgBannerOpacityBox" Text="100" Width="40" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,6,0"/>
+                                            <Button Content="▶ Baştan Ver" Style="{StaticResource McrButton}" Background="#6A1B9A" BorderBrush="#AB47BC" Padding="9,3" Click="PlayBannerOnceBtn_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- CARD 3: ALTYAZI / KAYAN YAZI (KJ BANT) -->
+                                <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="3. ALTYAZI / KAYAN YAZI (KJ BANT)" FontWeight="Bold" FontSize="11" Foreground="#4DD0E1" VerticalAlignment="Center"/>
+                                            <Button x:Name="CgSubtitleToggleBtn" DockPanel.Dock="Right" Content="● ALTYAZI VER (OFF)" Style="{StaticResource McrButton}"
+                                                    Background="#263238" BorderBrush="#546E7A" Padding="12,4" HorizontalAlignment="Right" Click="QuickSubtitleBtn_Click"/>
+                                        </DockPanel>
+
+                                        <TextBox x:Name="CgSubtitleTextBox" Background="#0D0F14" Foreground="White" BorderBrush="#364156"
+                                                 Padding="6,5" Margin="0,0,0,6" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="42" MaxHeight="76"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 ToolTip="Yayına verilecek altyazı veya kayan yazı metnini girin"/>
+
+                                        <WrapPanel Margin="0,0,0,6" VerticalAlignment="Center">
+                                            <CheckBox x:Name="CgSubtitleScrollCheck" Content="Kayan Yazı" IsChecked="True" Foreground="#E0E6F0"
+                                                      VerticalAlignment="Center" FontSize="11" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Hız:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgSubtitleSpeedBox" Text="140" Width="44" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Bant Kalınlığı:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgSubtitleHeightBox" Text="68" Width="44" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Y:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgSubtitleYBox" Text="985" Width="48" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2"/>
+                                        </WrapPanel>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="42"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="46"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Font:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5"/>
+                                            <ComboBox x:Name="CgSubtitleFontCombo" Grid.Column="1" IsEditable="True" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="2" Text="Boyut:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="CgSubtitleSizeBox" Grid.Column="3" Text="36" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,8,0"/>
+                                            <CheckBox x:Name="CgSubtitleBoldCheck" Grid.Column="4" Content="Kalın" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Center" FontSize="11"/>
+                                        </Grid>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Arka:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgSubtitleBgColorBox" Text="#FFFFFF" Width="64" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,4,0"/>
+                                            <Button Content="Beyaz" Tag="#FFFFFF|#0F172A" Style="{StaticResource McrButton}" Padding="5,2" Margin="0,0,3,0" Click="SubtitleThemeBtn_Click"/>
+                                            <Button Content="Koyu" Tag="#0F172A|#FFFFFF" Style="{StaticResource McrButton}" Padding="5,2" Margin="0,0,3,0" Click="SubtitleThemeBtn_Click"/>
+                                            <Button Content="Kırmızı" Tag="#B71C1C|#FFFFFF" Style="{StaticResource McrButton}" Padding="5,2" Margin="0,0,6,0" Click="SubtitleThemeBtn_Click"/>
+                                            <TextBlock Text="Opak%:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgSubtitleBgOpacityBox" Text="95" Width="38" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Yazı:" VerticalAlignment="Center" FontSize="11" Foreground="#B0BEC5" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CgSubtitleTextColorBox" Text="#0F172A" Width="64" Background="#0D0F14" Foreground="White" BorderBrush="#364156" Padding="4,2" Margin="0,0,6,0"/>
+                                            <Button Content="✓ Uygula" Style="{StaticResource McrButton}" Background="#00838F" BorderBrush="#26C6DA" Padding="9,3" Click="ApplySubtitleBtn_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- CARD 4: CLOCK OVERLAY (Position, Font, Size, Style) -->
+                                <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="4. CANLI SAAT (POZİSYON • FONT • BOYUT)" FontWeight="Bold" FontSize="11" Foreground="#A5D6A7" VerticalAlignment="Center"/>
                                             <Button x:Name="CgClockToggleBtn" DockPanel.Dock="Right" Content="● SAAT VER (OFF)" Style="{StaticResource McrButton}"
                                                     Background="#263238" BorderBrush="#546E7A" Padding="12,4" HorizontalAlignment="Right" Click="QuickClockBtn_Click"/>
                                         </DockPanel>
@@ -451,12 +558,12 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- CARD 3: HTML OVERLAY (IMSAKIYE — CEF 25FPS TRANSPARENT) -->
+                                <!-- CARD 5: HTML OVERLAY (IMSAKIYE — CEF 25FPS TRANSPARENT) -->
                                 <Border Background="#0F131B" BorderBrush="#263042" BorderThickness="1" CornerRadius="5" Padding="10">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,6">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="3. HTML OVERLAY / İMSAKİYE (CEF 25fps)" FontWeight="Bold" FontSize="11" Foreground="#FFE082" VerticalAlignment="Center"/>
+                                                <TextBlock Text="5. HTML OVERLAY / İMSAKİYE (CEF 25fps)" FontWeight="Bold" FontSize="11" Foreground="#FFE082" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="CgHtmlStatusText" Text="  •  Kapalı" FontSize="11" Foreground="#90A4AE" VerticalAlignment="Center"/>
                                             </StackPanel>
                                             <Button x:Name="CgHtmlToggleBtn" DockPanel.Dock="Right" Content="● İMSAKİYE VER (OFF)" Style="{StaticResource McrButton}"
