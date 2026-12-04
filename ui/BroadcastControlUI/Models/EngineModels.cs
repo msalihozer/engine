@@ -277,6 +277,46 @@ public sealed class ClipMetadataDto
     public string SizeMb => $"{FileSizeBytes / (1024.0 * 1024.0):F1} MB";
 }
 
+public sealed class MamCategoryDto
+{
+    public int CategoryId { get; set; }
+    public string CategoryName { get; set; } = "";
+}
+
+public sealed class MamMediaItemDto
+{
+    public int FileId { get; set; }
+    public string Name { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public long DurationMs { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public string Codec { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+    public string CategoryName { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public bool OnPlayoutServer { get; set; }
+    public string PlayoutUncPath { get; set; } = "";
+    public string HighResPath { get; set; } = "";
+
+    public long DurationFrames => DurationMs > 0 ? DurationMs / 40L : 0L;
+
+    public string DurationDotTc
+    {
+        get
+        {
+            long f = DurationFrames;
+            long ff = f % 25;
+            long sec = f / 25;
+            return $"{sec / 3600:D2}:{(sec % 3600) / 60:D2}:{sec % 60:D2}.{ff:D2}";
+        }
+    }
+
+    public string ServerStatus => OnPlayoutServer ? "● HAZIR (SemTV)" : "○ Sadece MAM";
+    public string ServerStatusBrush => OnPlayoutServer ? "#4CAF50" : "#FFB74D";
+    public string SizeMb => $"{FileSizeBytes / (1024.0 * 1024.0):F0} MB";
+}
+
 public sealed class PlaylistItemDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -290,6 +330,128 @@ public sealed class PlaylistItemDto
     [JsonPropertyName("loop")] public bool Loop { get; set; }
     [JsonPropertyName("state")] public string State { get; set; } = "READY";
     [JsonPropertyName("error_message")] public string ErrorMessage { get; set; } = "";
+    [JsonPropertyName("logo_file")] public string LogoFile { get; set; } = "";
+    [JsonPropertyName("category")] public string Category { get; set; } = "";
+    [JsonPropertyName("file_missing")] public bool FileMissing { get; set; }
+    [JsonPropertyName("warning_text")] public string WarningText { get; set; } = "";
+
+    // Computed display fields for Cinegy-style Rundown Grid
+    [JsonIgnore] public int RowNumber { get; set; }
+    [JsonIgnore] public string StartTimeText { get; set; } = "";
+
+    [JsonIgnore]
+    public string DurationDotTc
+    {
+        get
+        {
+            long f = Math.Max(0, DurationFrames);
+            long ff = f % 25;
+            long sec = f / 25;
+            return $"{sec / 3600:D2}:{(sec % 3600) / 60:D2}:{sec % 60:D2}.{ff:D2}";
+        }
+    }
+
+    [JsonIgnore]
+    public bool IsCommercialBreak
+    {
+        get
+        {
+            string cat = (Category ?? "").ToLowerInvariant();
+            string t = (Title ?? "").ToLowerInvariant();
+            return cat.Contains("reklam") || t.StartsWith("reklam") || t.StartsWith("r_");
+        }
+    }
+
+    [JsonIgnore]
+    public bool HasWarning => !string.IsNullOrWhiteSpace(WarningText) || (Type == "CLIP" && !FileMissing && DurationFrames <= 0);
+
+    [JsonIgnore]
+    public string StatusColumnText
+    {
+        get
+        {
+            if (FileMissing || State == "ERROR") return "✖";
+            if (HasWarning) return "⚠";
+            if (Loop) return "↻";
+            if (Type == "LIVE") return "LIVE";
+            return "";
+        }
+    }
+
+    [JsonIgnore]
+    public string P1Symbol
+    {
+        get
+        {
+            if (State == "ON_AIR") return "▶";
+            if (State == "CUED") return "▼";
+            if (FileMissing || State == "ERROR") return "●";
+            if (HasWarning) return "▲";
+            return "●";
+        }
+    }
+
+    [JsonIgnore]
+    public string P1Brush
+    {
+        get
+        {
+            if (FileMissing || State == "ERROR") return "#FF3B30";
+            if (HasWarning) return "#FFD600";
+            if (State == "DONE") return "#00C853";
+            if (State == "ON_AIR" || State == "CUED") return "#00E676";
+            return "#00E676";
+        }
+    }
+
+    [JsonIgnore]
+    public string P1BoxBorder => (State == "ON_AIR" || State == "CUED") ? "#1B5E20" : "Transparent";
+
+    [JsonIgnore]
+    public string P1BoxBg => (State == "ON_AIR" || State == "CUED") ? "#1E4D1E" : "Transparent";
+
+    [JsonIgnore]
+    public string SeeText
+    {
+        get
+        {
+            if (Type == "LIVE") return "SDI";
+            if (FileMissing || State == "ERROR") return "YOK";
+            if (HasWarning) return "UYR";
+            return "";
+        }
+    }
+
+    [JsonIgnore]
+    public string EventFlagText => !string.IsNullOrWhiteSpace(LogoFile) ? "L" : "";
+
+    [JsonIgnore]
+    public string LogoDisplay => string.IsNullOrWhiteSpace(LogoFile) ? "" : System.IO.Path.GetFileNameWithoutExtension(LogoFile);
+
+    [JsonIgnore]
+    public string RowBgBrush
+    {
+        get
+        {
+            if (State == "ON_AIR") return "#3E7A26";
+            if (State == "CUED") return "#9E9B12";
+            if (FileMissing || State == "ERROR") return "#4A1818";
+            if (HasWarning) return "#3B3314";
+            return "Transparent";
+        }
+    }
+
+    [JsonIgnore]
+    public string RowFgBrush
+    {
+        get
+        {
+            if (State == "ON_AIR" || State == "CUED") return "#FFFFFF";
+            if (State == "DONE") return "#B8BFC9";
+            if (FileMissing || State == "ERROR") return "#FFCDD2";
+            return "#EAEFF5";
+        }
+    }
 }
 
 public sealed class LogEntryDto

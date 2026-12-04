@@ -6,8 +6,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using BroadcastControlUI.Models;
 using BroadcastControlUI.Services;
 
@@ -16,41 +16,46 @@ namespace BroadcastControlUI;
 public partial class MainWindow : Window
 {
     private readonly EngineRpcClient _rpc = new();
-    private readonly PreviewShmReader _shm = new();
     private readonly AudioMonitorPlayer _audioMonitor = new();
     private readonly ControllerLogger _ctrlLog = new();
+    private readonly ControllerSettings _settings;
+    private readonly LiberoMamService _mam;
+
     private readonly DispatcherTimer _telemetryTimer;
-    private readonly DispatcherTimer _previewTimer;
+    private readonly DispatcherTimer _clockTimer;
 
     private readonly ObservableCollection<PlaylistItemDto> _playlist = new();
-    private readonly ObservableCollection<ClipMetadataDto> _filteredClips = new();
-    private readonly ObservableCollection<DetectedDeviceDto> _detectedDevices = new();
-    private readonly ObservableCollection<LogEntryDto> _visibleLogs = new();
+    private readonly ObservableCollection<MamMediaItemDto> _mamResults = new();
+    private readonly ObservableCollection<MamCategoryDto> _mamCategories = new();
+    private readonly ObservableCollection<ClipMetadataDto> _filteredLocalClips = new();
     private readonly ObservableCollection<LogoFileDto> _logoFiles = new();
     private readonly ObservableCollection<LogoFileDto> _bannerFiles = new();
     private readonly ObservableCollection<string> _systemFonts = new();
-    private List<ClipMetadataDto> _allClips = new();
+    private readonly ObservableCollection<LogEntryDto> _visibleLogs = new();
+
+    private List<ClipMetadataDto> _allLocalClips = new();
     private List<LogEntryDto> _engineLogsCache = new();
     private string _selectedLogCategory = "ALL";
+    private string _activeDrawer = "";
+    private string _searchSource = "MAM";
+    private string _serverClipsDir = "D:\\Clips";
+
     private bool _wasConnected;
+    private bool _pollingBusy;
+    private bool _liveOverrideActive;
+    private bool _emergencySlateActive;
+    private bool _headphoneActive;
     private bool _cgLogoOn;
     private bool _cgBannerOn;
     private bool _cgSubtitleOn;
     private bool _cgClockOn;
     private bool _cgHtmlOn;
     private bool _cgUpdatingUi;
+    private bool _mamLoadedOnce;
 
-    private readonly ProgressBar[] _pgmVuBars = new ProgressBar[8];
-
-    private bool _liveOverrideActive;
-    private bool _emergencySlateActive;
-    private bool _bypassRelayActive;
-    private bool _headphoneActive;
-    private bool _pollingBusy;
-    private bool _remotePreviewBusy;
-    private bool _clipsIndexing;
     private int _tickCounter;
-    private long _lastRemotePreviewSeq;
+    private long _lastClipCurrentFrames;
+    private long _lastClipTotalFrames;
     private long _lastClipRemainingFrames;
     private string _lastActiveItemId = "";
     private string _lastCuedItemId = "";
@@ -60,98 +65,182 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        _settings = ControllerSettings.Load();
+        _mam = new LiberoMamService(_settings);
+
         PlaylistGrid.ItemsSource = _playlist;
-        ClipsGrid.ItemsSource = _filteredClips;
-        HwDeviceCombo.ItemsSource = _detectedDevices;
-        LogsGrid.ItemsSource = _visibleLogs;
+        MamSearchGrid.ItemsSource = _mamResults;
+        SearchCategoryCombo.ItemsSource = _mamCategories;
+        LocalClipsGrid.ItemsSource = _filteredLocalClips;
         CgLogoFileCombo.ItemsSource = _logoFiles;
-        CgBannerFileCombo.ItemsSource = _bannerFiles;
+        CgBannerListBox.ItemsSource = _bannerFiles;
         CgClockFontCombo.ItemsSource = _systemFonts;
         CgSubtitleFontCombo.ItemsSource = _systemFonts;
-        _ctrlLog.Info("Controller", "Broadcast Playout MCR Controller başlatıldı.");
-        RefreshVisibleLogs();
+        LogsGrid.ItemsSource = _visibleLogs;
 
-        BuildVuMeters(ProgramVuGrid, _pgmVuBars);
+        ApplySettingsToUi();
+        _ctrlLog.Info("Controller", $"MCR Playout Controller başlatıldı ({_settings.ChannelName}).");
+
+        _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _clockTimer.Tick += (_, _) => UpdateWallClockTile();
 
         _telemetryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _telemetryTimer.Tick += TelemetryTimer_Tick;
 
-        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) }; // 25 fps
-        _previewTimer.Tick += PreviewTimer_Tick;
-
         Loaded += async (_, _) =>
         {
+            UpdateWallClockTile();
+            _clockTimer.Start();
             _telemetryTimer.Start();
-            _previewTimer.Start();
             await TryConnectAsync();
+            _ = InitMamBackgroundAsync();
         };
 
         Closed += (_, _) =>
         {
+            _clockTimer.Stop();
             _telemetryTimer.Stop();
-            _previewTimer.Stop();
             _audioMonitor.Dispose();
-            _shm.Dispose();
             _rpc.Dispose();
         };
     }
 
-    private static void BuildVuMeters(System.Windows.Controls.Primitives.UniformGrid grid, ProgressBar[] target)
+    private void ApplySettingsToUi()
     {
-        grid.Children.Clear();
-        for (int i = 0; i < target.Length; i++)
+        Title = $"{_settings.ChannelName} — Broadcast Playout MCR Controller";
+        ChannelTitleText.Text = _settings.ChannelName;
+        SetChannelNameBox.Text = _settings.ChannelName;
+        SetEngineHostBox.Text = _settings.EngineHost;
+        SetEnginePortBox.Text = _settings.EnginePort.ToString();
+        SetMamServerBox.Text = _settings.MamServer;
+        SetMamDbBox.Text = _settings.MamDatabase;
+        SetMamUserBox.Text = _settings.MamUser;
+        SetMamPassBox.Text = _settings.MamPassword;
+        SetAutoLogoCheck.IsChecked = _settings.AutoAssignLogoByCategory;
+    }
+
+    // =========================================================================
+    // COLLAPSIBLE LEFT SIDEBAR RAIL (DEFAULT CLOSED)
+    // =========================================================================
+
+    private async void RailPanelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string panelKey) return;
+        if (_activeDrawer == panelKey)
         {
-            var pb = new ProgressBar
+            CloseDrawer();
+            return;
+        }
+        await OpenDrawerAsync(panelKey);
+    }
+
+    private void CloseDrawerBtn_Click(object sender, RoutedEventArgs e) => CloseDrawer();
+
+    private void CloseDrawer()
+    {
+        _activeDrawer = "";
+        SideDrawerBorder.Visibility = Visibility.Collapsed;
+        HighlightRailButton("");
+    }
+
+    private async Task OpenDrawerAsync(string key)
+    {
+        _activeDrawer = key;
+        SideDrawerBorder.Visibility = Visibility.Visible;
+
+        PanelLogo.Visibility = key == "LOGO" ? Visibility.Visible : Visibility.Collapsed;
+        PanelBanner.Visibility = key == "BANNER" ? Visibility.Visible : Visibility.Collapsed;
+        PanelSubtitle.Visibility = key == "SUBTITLE" ? Visibility.Visible : Visibility.Collapsed;
+        PanelSearch.Visibility = key == "SEARCH" ? Visibility.Visible : Visibility.Collapsed;
+        PanelClock.Visibility = key == "CLOCK" ? Visibility.Visible : Visibility.Collapsed;
+        PanelImsakiye.Visibility = key == "IMSAKIYE" ? Visibility.Visible : Visibility.Collapsed;
+        PanelClipPlayer.Visibility = key == "CLIPPLAYER" ? Visibility.Visible : Visibility.Collapsed;
+        PanelProperties.Visibility = key == "PROPERTIES" ? Visibility.Visible : Visibility.Collapsed;
+        PanelSettings.Visibility = key == "SETTINGS" ? Visibility.Visible : Visibility.Collapsed;
+
+        DrawerTitleText.Text = key switch
+        {
+            "LOGO" => "🖼 KÖŞE LOGO (D:\\Logo)",
+            "BANNER" => "📢 BANT REKLAMLAR (D:\\Logo\\banners)",
+            "SUBTITLE" => "💬 ALTYAZI / KAYAN YAZI (KJ)",
+            "SEARCH" => "🔍 MEDYA ARAMA (LIBERO MAM & DİSK)",
+            "CLOCK" => "🕐 CANLI BROADCAST SAAT",
+            "IMSAKIYE" => "🕌 İMSAKİYE / HTML OVERLAY (CEF)",
+            "CLIPPLAYER" => "🎬 CLIP PLAYER & AKIŞ ARAÇLARI",
+            "PROPERTIES" => "📋 SEÇİLİ SATIR ÖZELLİKLERİ",
+            "SETTINGS" => "⚙ BAĞLANTI, KANAL (SDI 1) & AYARLAR",
+            _ => "PANEL"
+        };
+
+        HighlightRailButton(key);
+
+        if (key == "SEARCH")
+        {
+            if (!_mamLoadedOnce)
             {
-                Orientation = Orientation.Vertical,
-                Minimum = -60,
-                Maximum = 0,
-                Value = -60,
-                Margin = new Thickness(1, 0, 1, 0),
-                Background = new SolidColorBrush(Color.FromRgb(22, 27, 36)),
-                BorderThickness = new Thickness(0),
-                Foreground = new SolidColorBrush(Color.FromRgb(67, 160, 71))
-            };
-            target[i] = pb;
-            grid.Children.Add(pb);
+                await InitMamBackgroundAsync();
+                await ExecuteSearchAsync();
+            }
+            if (_searchSource == "LOCAL" && _allLocalClips.Count == 0 && _rpc.IsConnected)
+                await RefreshLocalClipsAsync(false);
+        }
+        else if (key == "PROPERTIES")
+        {
+            PopulateSelectedItemProperties();
+        }
+        else if (key == "SETTINGS" && _rpc.IsConnected)
+        {
+            await RefreshHardwareConfigAsync();
+            await RefreshLogsAsync();
         }
     }
 
-    private static void UpdateVuBars(ProgressBar[] bars, double[] values)
+    private void HighlightRailButton(string activeKey)
     {
-        if (values == null) return;
-        for (int i = 0; i < bars.Length && i < values.Length; i++)
+        var map = new (Button Btn, string Key)[]
         {
-            double db = Math.Clamp(values[i], -60.0, 0.0);
-            bars[i].Value = db;
-            if (db > -6.0)
-                bars[i].Foreground = Brushes.Red;
-            else if (db > -18.0)
-                bars[i].Foreground = Brushes.Gold;
-            else
-                bars[i].Foreground = new SolidColorBrush(Color.FromRgb(67, 160, 71));
+            (RailLogoBtn, "LOGO"),
+            (RailBannerBtn, "BANNER"),
+            (RailSubtitleBtn, "SUBTITLE"),
+            (RailSearchBtn, "SEARCH"),
+            (RailClockBtn, "CLOCK"),
+            (RailImsakiyeBtn, "IMSAKIYE"),
+            (RailClipPlayerBtn, "CLIPPLAYER"),
+            (RailPropsBtn, "PROPERTIES"),
+            (RailSettingsBtn, "SETTINGS")
+        };
+
+        var activeBg = new SolidColorBrush(Color.FromRgb(34, 41, 56));
+        var activeBorder = new SolidColorBrush(Color.FromRgb(33, 150, 243));
+        foreach (var (btn, key) in map)
+        {
+            bool on = key == activeKey;
+            btn.Background = on ? activeBg : Brushes.Transparent;
+            btn.BorderBrush = on ? activeBorder : Brushes.Transparent;
+            btn.Foreground = on ? Brushes.White : new SolidColorBrush(Color.FromRgb(176, 183, 195));
         }
     }
+
+    // =========================================================================
+    // ENGINE CONNECTION & TELEMETRY LOOP (NO VIDEO PREVIEW STREAM — ZERO DELAY!)
+    // =========================================================================
 
     private async Task TryConnectAsync()
     {
-        string host = HostBox.Text.Trim();
-        if (!int.TryParse(PortBox.Text.Trim(), out int port)) port = 9550;
-
-        bool ok = await _rpc.ConnectAsync(host, port);
+        bool ok = await _rpc.ConnectAsync(_settings.EngineHost, _settings.EnginePort);
         UpdateConnectionIndicator(ok);
         if (ok)
         {
-            _ctrlLog.Info("Connection", $"Engine bağlantısı kuruldu: {host}:{port}");
-            await RefreshClipsAsync();
+            _ctrlLog.Info("Connection", $"Engine bağlandı: {_settings.EngineHost}:{_settings.EnginePort}");
             await RefreshPlaylistAsync();
-            await RefreshHardwareDiscoveryAndConfigAsync();
+            await RefreshHardwareConfigAsync();
             await RefreshGraphicsAllAsync();
+            await RefreshLocalClipsAsync(false);
             await RefreshLogsAsync();
         }
         else
         {
-            _ctrlLog.Warn("Connection", $"Engine bağlantısı başarısız: {host}:{port}");
+            _ctrlLog.Warn("Connection", $"Engine bağlantısı kurulamadı: {_settings.EngineHost}:{_settings.EnginePort}");
             RefreshVisibleLogs();
         }
     }
@@ -165,55 +254,19 @@ public partial class MainWindow : Window
         }
         _wasConnected = connected;
         ConnectionDot.Background = connected
-            ? new SolidColorBrush(Color.FromRgb(67, 160, 71))
+            ? new SolidColorBrush(Color.FromRgb(0, 230, 118))
             : new SolidColorBrush(Color.FromRgb(229, 57, 53));
-        ConnectBtn.Content = connected ? "Bağlı" : "Bağlan";
+        TopConnectionLabel.Text = connected
+            ? $"BAĞLI ({_settings.EngineHost}:{_settings.EnginePort} • SDI {_settings.SdiOutputChannel})"
+            : $"OFFLINE ({_settings.EngineHost}:{_settings.EnginePort})";
+        TopConnectionLabel.Foreground = connected ? Brushes.LightGreen : Brushes.LightCoral;
     }
 
-    private async void PreviewTimer_Tick(object? sender, EventArgs e)
+    private void UpdateWallClockTile()
     {
-        if (_shm.IsOpen)
-        {
-            _shm.PollUpdate();
-            return;
-        }
-
-        // Remote LAN MJPEG preview fallback (when connected to Dell EMC over network)
-        if (!_rpc.IsConnected || _remotePreviewBusy) return;
-        _remotePreviewBusy = true;
-        try
-        {
-            var resp = await _rpc.CallAsync("preview.get_frame");
-            if (!resp.Ok) return;
-            long seq = resp.Result.TryGetProperty("seq", out var sEl) ? sEl.GetInt64() : 0;
-            if (seq == 0 || seq == _lastRemotePreviewSeq) return;
-            _lastRemotePreviewSeq = seq;
-
-            if (resp.Result.TryGetProperty("program_jpeg", out var pEl))
-            {
-                string? b64 = pEl.GetString();
-                if (!string.IsNullOrEmpty(b64))
-                    ProgramPreviewImage.Source = DecodeBase64Jpeg(b64);
-            }
-        }
-        catch { }
-        finally
-        {
-            _remotePreviewBusy = false;
-        }
-    }
-
-    private static BitmapImage DecodeBase64Jpeg(string b64)
-    {
-        byte[] bytes = Convert.FromBase64String(b64);
-        using var ms = new MemoryStream(bytes);
-        var bmp = new BitmapImage();
-        bmp.BeginInit();
-        bmp.CacheOption = BitmapCacheOption.OnLoad;
-        bmp.StreamSource = ms;
-        bmp.EndInit();
-        bmp.Freeze();
-        return bmp;
+        var now = DateTime.Now;
+        TileCurrentTimeText.Text = now.ToString("HH:mm:ss");
+        TileCurrentDateText.Text = now.ToString("d.M.yyyy");
     }
 
     private async void TelemetryTimer_Tick(object? sender, EventArgs e)
@@ -247,13 +300,9 @@ public partial class MainWindow : Window
             {
                 await RefreshPlaylistAsync();
             }
-            if (_tickCounter % 5 == 0)
+            if (_tickCounter % 10 == 0 && _activeDrawer == "SETTINGS")
             {
                 await RefreshLogsAsync();
-            }
-            if (_clipsIndexing && _tickCounter % 10 == 0)
-            {
-                await RefreshClipsAsync(false);
             }
         }
         finally
@@ -262,17 +311,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string FramesToTc(long frames, bool allowOver24Hours = false)
+    private static string FramesToDotTc(long frames)
     {
         if (frames < 0) frames = 0;
-        const long fps = 25;
-        long ff = frames % fps;
-        long totalSec = frames / fps;
+        long ff = frames % 25;
+        long totalSec = frames / 25;
         long ss = totalSec % 60;
-        long totalMin = totalSec / 60;
-        long mm = totalMin % 60;
-        long hh = allowOver24Hours ? (totalMin / 60) : ((totalMin / 60) % 24);
-        return $"{hh:D2}:{mm:D2}:{ss:D2}:{ff:D2}";
+        long mm = (totalSec / 60) % 60;
+        long hh = totalSec / 3600;
+        return $"{hh:D2}:{mm:D2}:{ss:D2}.{ff:D2}";
     }
 
     private static string FramesToHms(long frames)
@@ -280,227 +327,184 @@ public partial class MainWindow : Window
         if (frames < 0) frames = 0;
         long totalSec = frames / 25;
         long ss = totalSec % 60;
-        long totalMin = totalSec / 60;
-        long mm = totalMin % 60;
-        long hh = totalMin / 60;
+        long mm = (totalSec / 60) % 60;
+        long hh = totalSec / 3600;
         return $"{hh:D2}:{mm:D2}:{ss:D2}";
-    }
-
-    private void UpdatePlaylistDurationStats()
-    {
-        long totalFrames = 0;
-        long remainingFrames = 0;
-        int doneCount = 0;
-        int activeIdx = -1;
-
-        for (int i = 0; i < _playlist.Count; i++)
-        {
-            var it = _playlist[i];
-            totalFrames += Math.Max(0, it.DurationFrames);
-            if (it.State == "DONE") doneCount++;
-            if (it.State == "ON_AIR" || (!string.IsNullOrEmpty(_lastActiveItemId) && it.Id == _lastActiveItemId))
-                activeIdx = i;
-        }
-
-        if (_lastTransportState == "PLAYING" || _lastTransportState == "PAUSED")
-        {
-            remainingFrames = Math.Max(0, _lastClipRemainingFrames);
-            int startAfter = activeIdx >= 0 ? activeIdx + 1 : 0;
-            for (int i = startAfter; i < _playlist.Count; i++)
-            {
-                if (_playlist[i].State != "ERROR")
-                    remainingFrames += Math.Max(0, _playlist[i].DurationFrames);
-            }
-        }
-        else
-        {
-            foreach (var it in _playlist)
-            {
-                if (it.State != "DONE" && it.State != "ERROR")
-                    remainingFrames += Math.Max(0, it.DurationFrames);
-            }
-            if (remainingFrames == 0) remainingFrames = totalFrames;
-        }
-
-        PlaylistTotalText.Text = FramesToTc(totalFrames, allowOver24Hours: true);
-        PlaylistRemainingText.Text = FramesToTc(remainingFrames, allowOver24Hours: true);
-        PlaylistCountText.Text = $"Liste: {_playlist.Count} klip ({doneCount} tamamlandı)";
-        PlaylistHeaderSummary.Text = $"  —  {_playlist.Count} öğe | Kalan: {FramesToHms(remainingFrames)} | Toplam: {FramesToHms(totalFrames)}";
-
-        if (remainingFrames > 0)
-        {
-            var eta = DateTime.Now.AddSeconds(remainingFrames / 25.0);
-            int dayDiff = (eta.Date - DateTime.Now.Date).Days;
-            string dayPrefix = dayDiff > 0 ? $"+{dayDiff}g " : "";
-            PlaylistEtaText.Text = $"Tahmini Bitiş: {dayPrefix}{eta:HH:mm:ss}";
-        }
-        else
-        {
-            PlaylistEtaText.Text = "Tahmini Bitiş: --:--:--";
-        }
-
-        var cued = _playlist.FirstOrDefault(x =>
-            (!string.IsNullOrEmpty(_lastCuedItemId) && x.Id == _lastCuedItemId) || x.State == "CUED");
-        CuedClipDurText.Text = cued != null ? cued.DurationTc : "--:--:--:--";
     }
 
     private void ApplyStatus(EngineStatusDto st)
     {
-        // Attach zero-copy Shared Memory preview if connecting locally
-        if (!string.IsNullOrEmpty(st.PreviewShm) && !_shm.IsOpen && (HostBox.Text.Trim() == "127.0.0.1" || HostBox.Text.Trim().Equals("localhost", StringComparison.OrdinalIgnoreCase)))
-        {
-            if (_shm.TryOpen(st.PreviewShm))
-            {
-                ProgramPreviewImage.Source = _shm.ProgramBitmap;
-            }
-        }
+        if (!string.IsNullOrEmpty(st.ClipsDirectory)) _serverClipsDir = st.ClipsDirectory;
 
-        BadgeRole.Text = $"{st.Role.ToUpperInvariant()} ({st.NodeId}) | {st.VideoStandard}";
-        BadgeHardware.Text = $"HW: {st.Hardware.DeviceName}";
-        if (string.IsNullOrEmpty(ClipsDirLabel.Text) || ClipsDirLabel.Text == "D:\\Clips")
-            ClipsDirLabel.Text = st.ClipsDirectory;
-
-        string refSrc = string.IsNullOrEmpty(st.Hardware.ReferenceSourceActive) ? "Ref" : st.Hardware.ReferenceSourceActive;
-        string refFmt = string.IsNullOrEmpty(st.Hardware.ReferenceFormat) ? "--" : st.Hardware.ReferenceFormat;
-        bool refOk = st.Hardware.GenlockLocked && st.Hardware.ReferenceRateMatch;
-
-        BadgeGenlock.Text = !st.Hardware.ReferenceRateMatch
-            ? $"REF MISMATCH ({refFmt})"
-            : (st.Hardware.GenlockLocked ? $"REF: {refSrc} ({refFmt})" : $"REF: UNLOCK ({refFmt})");
-        BadgeGenlockBorder.Background = refOk
-            ? new SolidColorBrush(Color.FromRgb(27, 58, 36))
-            : new SolidColorBrush(Color.FromRgb(84, 24, 24));
-        BadgeGenlock.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
-
-        TransportRefStatusText.Text = !st.Hardware.ReferenceRateMatch
-            ? $"UYUMSUZ! BNC={refFmt} → {refSrc} (Kopma:{st.Hardware.GenlockUnlockEvents})"
-            : $"{refSrc} | BNC: {refFmt} | {(st.Hardware.GenlockLocked ? "KİLİTLİ" : "KOPUK")} (Kopma:{st.Hardware.GenlockUnlockEvents})";
-        TransportRefStatusText.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
-
-        HwRefDiagText.Text =
-            $"Aktif Saat: {refSrc} | BNC Sinyal: {refFmt} | 50Hz Uyum: {(st.Hardware.ReferenceRateMatch ? "OK" : "UYUMSUZ!")} | " +
-            $"Durum: {(st.Hardware.GenlockLocked ? "KİLİTLİ" : "KİLİTSİZ")} | Kopma: {st.Hardware.GenlockUnlockEvents}";
-        HwRefDiagText.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
-
-        BadgeBuffer.Text = $"BUF: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | DROP: {st.Hardware.OutputDroppedFrames} | AUD: {st.AudioShortfallFrames}";
-        BadgeSys.Text = $"CPU: {st.System.ProcessCpuPercent:F1}% | RAM: {st.System.ProcessRamMb:F0} MB";
-
-        // Update Health & Soak-Test Tab
-        var up = TimeSpan.FromSeconds(Math.Max(0, st.System.UptimeSeconds));
-        HealthVideoText.Text =
-            $"Toplam Kare : {st.TotalProgramFrames:N0}\n" +
-            $"HW Drop/DMA : {st.Hardware.OutputDroppedFrames} (BadXfer:{st.Hardware.OutputBadXfers})\n" +
-            $"Underrun    : {st.UnderrunFrames} | Gapless: {st.GaplessSwitches}\n" +
-            $"Decode (ms) : {st.AvgDecodeMs:F2} / max {st.MaxDecodeMs:F2}\n" +
-            $"Ref/Genlock : {refSrc} ({refFmt}, Kopma:{st.Hardware.GenlockUnlockEvents})";
-
-        double ch1 = st.ProgramVuDbfs.Length > 0 ? st.ProgramVuDbfs[0] : -96;
-        double ch2 = st.ProgramVuDbfs.Length > 1 ? st.ProgramVuDbfs[1] : -96;
-        HealthAudioText.Text =
-            $"Ses Kaybı   : {st.AudioShortfallFrames}\n" +
-            $"Sessizlik   : {st.AudioSilenceFrames} kare\n" +
-            $"Clipping    : {st.AudioClipFrames} kare\n" +
-            $"Ch1 / Ch2   : {ch1:F1} / {ch2:F1} dBFS\n" +
-            $"SDI In      : {st.Hardware.InputFrames:N0} ({st.Hardware.SdiInputFormat})";
-
-        HealthSysText.Text =
-            $"Motor CPU   : {st.System.ProcessCpuPercent:F1}%\n" +
-            $"Sunucu CPU  : {st.System.SystemCpuPercent:F1}%\n" +
-            $"Motor RAM   : {st.System.ProcessRamMb:F0} MB (Priv {st.System.ProcessPrivateMb:F0})\n" +
-            $"Sunucu RAM  : {st.System.SystemRamUsedMb / 1024.0:F1} / {st.System.SystemRamTotalMb / 1024.0:F1} GB\n" +
-            $"Pool / Up   : {st.FramePoolInUse}/{st.FramePoolCapacity} (Ovf:{st.FramePoolOverflows}) | {up:hh\\:mm\\:ss}";
-
-        if (!string.IsNullOrEmpty(st.TelemetryCsvPath))
-            HealthCsvPathText.Text = st.TelemetryCsvPath;
-
-        if (st.Hardware.SdiPorts != null && st.Hardware.SdiPorts.Count > 0)
-            SdiPortsItems.ItemsSource = st.Hardware.SdiPorts;
-
-        // Tally state
         _liveOverrideActive = st.LiveOverride;
         _emergencySlateActive = st.EmergencySlate;
-        _bypassRelayActive = st.Hardware.BypassRelayEngaged;
+        _lastClipCurrentFrames = st.ClipCurrentFrame;
+        _lastClipTotalFrames = st.ClipTotalFrames;
         _lastClipRemainingFrames = st.ClipRemainingFrames;
         _lastActiveItemId = st.ActiveItemId;
         _lastCuedItemId = st.CuedItemId;
         _lastTransportState = st.TransportState;
 
+        // Top Tally Badge
         if (st.EmergencySlate)
         {
-            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(183, 28, 28));
-            ProgramTallyText.Text = "EMERGENCY SLATE";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(183, 28, 28));
+            TopTallyText.Text = "EMERGENCY SLATE";
         }
         else if (st.LiveOverride || st.ActiveSource == "LIVE_SDI")
         {
-            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(245, 124, 0));
-            ProgramTallyText.Text = "ON AIR — LIVE SDI";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(230, 81, 0));
+            TopTallyText.Text = "ON AIR — LIVE SDI";
         }
         else if (st.TransportState == "PLAYING")
         {
-            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(229, 57, 53));
-            ProgramTallyText.Text = "ON AIR — PLAYOUT";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+            TopTallyText.Text = "ON AIR";
         }
         else if (st.TransportState == "PAUSED")
         {
-            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(251, 192, 45));
-            ProgramTallyText.Text = "HOLD / PAUSED";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(249, 168, 37));
+            TopTallyText.Text = "HOLD / PAUSED";
         }
         else
         {
-            ProgramTallyBadge.Background = new SolidColorBrush(Color.FromRgb(69, 90, 100));
-            ProgramTallyText.Text = "STANDBY";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(55, 71, 79));
+            TopTallyText.Text = "STANDBY";
         }
 
-        ActiveClipTitle.Text = string.IsNullOrEmpty(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
-        CuedClipTitle.Text = string.IsNullOrEmpty(st.CuedItemTitle) ? "--" : st.CuedItemTitle;
+        // Reference / Genlock compact badge
+        string refSrc = string.IsNullOrEmpty(st.Hardware.ReferenceSourceActive) ? "Ref" : st.Hardware.ReferenceSourceActive;
+        string refFmt = string.IsNullOrEmpty(st.Hardware.ReferenceFormat) ? "--" : st.Hardware.ReferenceFormat;
+        bool refOk = st.Hardware.GenlockLocked && st.Hardware.ReferenceRateMatch;
+        TopGenlockText.Text = $"REF: {refSrc} ({refFmt}) {(refOk ? "✓" : "⚠")}";
+        TopGenlockText.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
 
-        // Active Clip Timing, Progress & Color Countdown
-        ProgramTcText.Text = st.ProgramTc;
-        RemainingTcText.Text = st.ClipRemainingTc;
-        ClipTotalTcText.Text = FramesToTc(st.ClipTotalFrames);
-        ClipElapsedTcText.Text = FramesToTc(st.ClipCurrentFrame);
-
+        // TILE 1: ELAPSED (HH:MM:SS.FF in bright green + progress bar)
+        TileElapsedText.Text = FramesToDotTc(st.ClipCurrentFrame);
+        TileElapsedClipText.Text = string.IsNullOrEmpty(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
         double pct = st.ClipTotalFrames > 0
             ? Math.Clamp(100.0 * st.ClipCurrentFrame / st.ClipTotalFrames, 0.0, 100.0)
             : 0.0;
-        ClipProgressBar.Value = pct;
-        ClipProgressPctText.Text = $"{pct:F0}%";
+        TileElapsedProgress.Value = pct;
 
+        // TILE 2: REMAINING (HH:MM:SS.FF in bright blue -> orange <30s -> red <10s)
+        TileRemainingText.Text = FramesToDotTc(st.ClipRemainingFrames);
+        TileNextClipText.Text = string.IsNullOrEmpty(st.CuedItemTitle) ? "--" : st.CuedItemTitle;
         double remSec = st.ClipRemainingFrames / 25.0;
         if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 10.0)
-        {
-            RemainingTcText.Foreground = new SolidColorBrush(Color.FromRgb(255, 82, 82));
-            ClipProgressBar.Foreground = new SolidColorBrush(Color.FromRgb(229, 57, 53));
-        }
+            TileRemainingText.Foreground = new SolidColorBrush(Color.FromRgb(255, 68, 68));
         else if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 30.0)
-        {
-            RemainingTcText.Foreground = new SolidColorBrush(Color.FromRgb(255, 167, 38));
-            ClipProgressBar.Foreground = new SolidColorBrush(Color.FromRgb(251, 140, 0));
-        }
+            TileRemainingText.Foreground = new SolidColorBrush(Color.FromRgb(255, 167, 38));
         else
-        {
-            RemainingTcText.Foreground = new SolidColorBrush(Color.FromRgb(255, 213, 79));
-            ClipProgressBar.Foreground = new SolidColorBrush(Color.FromRgb(67, 160, 71));
-        }
+            TileRemainingText.Foreground = new SolidColorBrush(Color.FromRgb(30, 136, 255));
 
-        UpdatePlaylistDurationStats();
-        UpdateVuBars(_pgmVuBars, st.ProgramVuDbfs);
-
-        // Button highlights
+        // Live & Slate button highlights
         LiveOverrideBtn.Background = _liveOverrideActive
             ? new SolidColorBrush(Color.FromRgb(230, 81, 0))
-            : new SolidColorBrush(Color.FromRgb(93, 64, 55));
+            : new SolidColorBrush(Color.FromRgb(78, 52, 46));
         EmergencySlateBtn.Background = _emergencySlateActive
             ? new SolidColorBrush(Color.FromRgb(211, 47, 47))
             : new SolidColorBrush(Color.FromRgb(74, 28, 28));
-        BypassRelayBtn.Background = _bypassRelayActive
-            ? new SolidColorBrush(Color.FromRgb(251, 140, 0))
-            : new SolidColorBrush(Color.FromRgb(38, 50, 56));
 
-        if (st.Graphics != null)
+        if (st.Graphics != null) UpdateCgTallyButtons(st.Graphics);
+
+        // Bottom Telemetry & Settings Health Summary
+        var up = TimeSpan.FromSeconds(Math.Max(0, st.System.UptimeSeconds));
+        BottomStatusRight.Text =
+            $"HW: {st.Hardware.DeviceName} | BUF: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | " +
+            $"DROP: {st.Hardware.OutputDroppedFrames} (DMA:{st.Hardware.OutputBadXfers}) | AUD: {st.AudioShortfallFrames} | " +
+            $"CPU: {st.System.ProcessCpuPercent:F1}% | RAM: {st.System.ProcessRamMb:F0} MB | UP: {up:hh\\:mm\\:ss}";
+
+        HealthSummaryText.Text =
+            $"Kare: {st.TotalProgramFrames:N0} | HW Drop: {st.Hardware.OutputDroppedFrames} (BadXfer:{st.Hardware.OutputBadXfers}) | Underrun: {st.UnderrunFrames}\n" +
+            $"Ses Kaybı: {st.AudioShortfallFrames} | Gapless: {st.GaplessSwitches} | Decode: {st.AvgDecodeMs:F1}ms\n" +
+            $"CPU: {st.System.ProcessCpuPercent:F1}% | RAM: {st.System.ProcessRamMb:F0} MB | Pool: {st.FramePoolInUse}/{st.FramePoolCapacity} (Ovf:{st.FramePoolOverflows})\n" +
+            $"Ref: {refSrc} ({refFmt}, Kopma:{st.Hardware.GenlockUnlockEvents}) | CG: {st.Graphics?.CompositeMs:F2}ms";
+
+        RecalculateRundownTilesAndStartTimes();
+    }
+
+    private void RecalculateRundownTilesAndStartTimes()
+    {
+        var now = DateTime.Now;
+        int activeIdx = -1;
+        for (int i = 0; i < _playlist.Count; i++)
         {
-            UpdateCgTallyButtons(st.Graphics);
+            _playlist[i].RowNumber = i + 1;
+            if (_playlist[i].State == "ON_AIR" || (!string.IsNullOrEmpty(_lastActiveItemId) && _playlist[i].Id == _lastActiveItemId))
+                activeIdx = i;
         }
+
+        long rundownRemFrames = 0;
+        long breakRemFrames = -1;
+        long nextMissingFrames = -1;
+        long nextWarningFrames = -1;
+        int missingTotal = 0;
+        int warningTotal = 0;
+
+        bool isRunning = _lastTransportState is "PLAYING" or "PAUSED";
+        long cursorFrames = isRunning ? Math.Max(0, _lastClipRemainingFrames) : 0;
+        int startIdx = isRunning ? (activeIdx >= 0 ? activeIdx + 1 : 0) : 0;
+
+        for (int i = 0; i < _playlist.Count; i++)
+        {
+            var it = _playlist[i];
+            if (it.FileMissing || it.State == "ERROR") missingTotal++;
+            if (it.HasWarning) warningTotal++;
+
+            if (i < startIdx)
+            {
+                it.StartTimeText = "";
+                continue;
+            }
+            if (!isRunning && it.State == "DONE")
+            {
+                it.StartTimeText = "";
+                continue;
+            }
+
+            // Scheduled wall-clock start time for every upcoming row!
+            var rowStart = now.AddSeconds(cursorFrames / 25.0);
+            it.StartTimeText = rowStart.ToString("HH:mm:ss");
+
+            if (breakRemFrames < 0 && it.IsCommercialBreak)
+                breakRemFrames = cursorFrames;
+            if (nextMissingFrames < 0 && (it.FileMissing || it.State == "ERROR"))
+                nextMissingFrames = cursorFrames;
+            if (nextWarningFrames < 0 && it.HasWarning)
+                nextWarningFrames = cursorFrames;
+
+            cursorFrames += Math.Max(0, it.DurationFrames);
+        }
+
+        rundownRemFrames = cursorFrames;
+
+        // TILE 3: Rundown Total
+        TileRundownTotalText.Text = FramesToHms(rundownRemFrames);
+
+        // TILE 4: Rundown End (+ Date)
+        if (rundownRemFrames > 0)
+        {
+            var endDt = now.AddSeconds(rundownRemFrames / 25.0);
+            TileRundownEndText.Text = endDt.ToString("HH:mm:ss");
+            TileRundownEndDateText.Text = endDt.ToString("dd/MM/yyyy");
+        }
+        else
+        {
+            TileRundownEndText.Text = "--:--:--";
+            TileRundownEndDateText.Text = "--/--/----";
+        }
+
+        // TILE 5: Break Remaining (time to next commercial break, or full rundown total like screenshot)
+        TileBreakRemText.Text = breakRemFrames >= 0 ? FramesToHms(breakRemFrames) : FramesToHms(rundownRemFrames);
+
+        // TILE 6: Next Missing
+        TileNextMissingText.Text = nextMissingFrames >= 0 ? FramesToHms(nextMissingFrames) : "--:--:--";
+
+        // TILE 7: Next Warning
+        TileNextWarningText.Text = nextWarningFrames >= 0 ? FramesToHms(nextWarningFrames) : "--:--:--";
+
+        BottomStatusLeft.Text = $"Liste: {_playlist.Count} öğe | Eksik Dosya: {missingTotal} | Uyarı: {warningTotal}";
     }
 
     private async Task RefreshPlaylistAsync()
@@ -513,315 +517,204 @@ public partial class MainWindow : Window
         _playlist.Clear();
         foreach (var it in items) _playlist.Add(it);
 
+        RecalculateRundownTilesAndStartTimes();
+
         if (selectedId != null)
         {
             var match = _playlist.FirstOrDefault(x => x.Id == selectedId);
             if (match != null) PlaylistGrid.SelectedItem = match;
         }
-        UpdatePlaylistDurationStats();
-    }
-
-    private async Task RefreshClipsAsync(bool rescan = false)
-    {
-        var resp = await _rpc.CallAsync("clips.list", new { mxf_only = true, rescan });
-        if (!resp.Ok || !resp.Result.TryGetProperty("clips", out var clipsEl)) return;
-        _clipsIndexing = resp.Result.TryGetProperty("indexing", out var idxEl) && idxEl.GetBoolean();
-        _allClips = JsonSerializer.Deserialize<List<ClipMetadataDto>>(clipsEl.GetRawText()) ?? new();
-        ApplyClipFilter();
-        string dir = resp.Result.TryGetProperty("directory", out var dirEl) ? (dirEl.GetString() ?? "D:\\Clips") : "D:\\Clips";
-        ClipsDirLabel.Text = _clipsIndexing
-            ? $"{dir} ({_allClips.Count} klip — metadata taranıyor...)"
-            : $"{dir} ({_allClips.Count} klip)";
-    }
-
-    private void ApplyClipFilter()
-    {
-        string q = ClipFilterBox.Text.Trim();
-        _filteredClips.Clear();
-        foreach (var c in _allClips)
-        {
-            if (string.IsNullOrEmpty(q) || c.FileName.Contains(q, StringComparison.OrdinalIgnoreCase))
-            {
-                _filteredClips.Add(c);
-            }
-        }
-    }
-
-    private async Task RefreshLogsAsync()
-    {
-        if (!_rpc.IsConnected)
-        {
-            RefreshVisibleLogs();
-            return;
-        }
-
-        string catParam = _selectedLogCategory == "CONTROLLER" ? "ALL" : _selectedLogCategory;
-        var resp = await _rpc.CallAsync("system.get_logs", new { limit = 300, category = catParam });
-        if (!resp.Ok || !resp.Result.TryGetProperty("entries", out var entriesEl)) return;
-
-        _engineLogsCache = JsonSerializer.Deserialize<List<LogEntryDto>>(entriesEl.GetRawText()) ?? new();
-
-        long engineAlarmCount = resp.Result.TryGetProperty("alarm_count", out var acEl)
-            ? acEl.GetInt64()
-            : _engineLogsCache.Count(e => e.IsAlarm);
-        long ctrlAlarmCount = _ctrlLog.GetEntries().Count(e => e.IsAlarm);
-        long totalAlarms = engineAlarmCount + ctrlAlarmCount;
-
-        LogCatAlarmsBtn.Content = $"⚠ Alarmlar ({totalAlarms})";
-        LogCatAlarmsBtn.Background = totalAlarms > 0
-            ? new SolidColorBrush(Color.FromRgb(150, 32, 32))
-            : new SolidColorBrush(Color.FromRgb(42, 32, 34));
-
-        if (resp.Result.TryGetProperty("log_day_dir", out var dirEl))
-        {
-            string? d = dirEl.GetString();
-            if (!string.IsNullOrEmpty(d))
-                LogFolderInfoText.Text = $"Sunucu Günlükleri: {d}  |  Controller: {_ctrlLog.CurrentDayDir}";
-        }
-
-        RefreshVisibleLogs();
-    }
-
-    private void RefreshVisibleLogs()
-    {
-        if (LogsGrid == null || LogSearchBox == null || LogLevelCombo == null) return;
-
-        string search = LogSearchBox.Text.Trim();
-        string levelTag = (LogLevelCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "ALL";
-
-        IEnumerable<LogEntryDto> source;
-        if (_selectedLogCategory == "CONTROLLER")
-        {
-            source = _ctrlLog.GetEntries();
-        }
-        else if (_selectedLogCategory == "ALL")
-        {
-            source = _engineLogsCache
-                .Concat(_ctrlLog.GetEntries())
-                .OrderBy(e => e.Timestamp, StringComparer.Ordinal);
-        }
-        else if (_selectedLogCategory == "ALARMS")
-        {
-            source = _engineLogsCache.Where(e => e.IsAlarm)
-                .Concat(_ctrlLog.GetEntries().Where(e => e.IsAlarm))
-                .OrderBy(e => e.Timestamp, StringComparer.Ordinal);
-        }
-        else if (_selectedLogCategory == "AV")
-        {
-            source = _engineLogsCache.Where(e => e.ResolvedCategory is "VIDEO" or "AUDIO");
-        }
-        else
-        {
-            source = _engineLogsCache.Where(e => e.ResolvedCategory == _selectedLogCategory);
-        }
-
-        if (levelTag == "WARN")
-            source = source.Where(e => e.Level is "WARN" or "ERROR" or "FATAL");
-        else if (levelTag == "ERROR")
-            source = source.Where(e => e.Level is "ERROR" or "FATAL");
-
-        if (!string.IsNullOrEmpty(search))
-        {
-            source = source.Where(e =>
-                e.Message.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                e.Component.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                e.GroupLabel.Contains(search, StringComparison.OrdinalIgnoreCase));
-        }
-
-        var list = source.TakeLast(300).ToList();
-        _visibleLogs.Clear();
-        foreach (var item in list) _visibleLogs.Add(item);
-
-        if (LogAutoScrollCheck?.IsChecked == true && _visibleLogs.Count > 0)
-        {
-            LogsGrid.ScrollIntoView(_visibleLogs[^1]);
-        }
-    }
-
-    private async void LogCategoryBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button btn || btn.Tag is not string cat) return;
-        _selectedLogCategory = cat;
-
-        var defaultBg = new SolidColorBrush(Color.FromRgb(30, 37, 52));
-        var activeBg = new SolidColorBrush(Color.FromRgb(21, 101, 192));
-        Button[] allBtns = { LogCatAllBtn, LogCatPlayoutBtn, LogCatAvBtn, LogCatHwBtn, LogCatSysBtn, LogCatCtrlBtn };
-        foreach (var b in allBtns) b.Background = (b == btn) ? activeBg : defaultBg;
-
-        await RefreshLogsAsync();
-    }
-
-    private void LogFilterChanged(object sender, EventArgs e) => RefreshVisibleLogs();
-
-    private void OpenControllerLogsBtn_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Directory.CreateDirectory(_ctrlLog.CurrentDayDir);
-            Process.Start(new ProcessStartInfo("explorer.exe", _ctrlLog.CurrentDayDir) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            _ctrlLog.Warn("Controller", "Log klasörü açılamadı: " + ex.Message);
-        }
     }
 
     // =========================================================================
-    // UI EVENT HANDLERS
+    // TRANSPORT CONTROLS (CUE, PLAY, HOLD, TAKE NEXT, JUMP, STOP, LIVE, SLATE)
     // =========================================================================
-
-    private async void ConnectBtn_Click(object sender, RoutedEventArgs e) => await TryConnectAsync();
 
     private async void PlayBtn_Click(object sender, RoutedEventArgs e)
     {
         _ctrlLog.Info("Operator", "Komut: PLAY");
         var r = await _rpc.CallAsync("transport.play");
-        if (!r.Ok)
-        {
-            _ctrlLog.Error("Operator", "PLAY hatası: " + r.Error);
-            MessageBox.Show(r.Error, "Play Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        RefreshVisibleLogs();
-    }
-
-    private async void TakeNextBtn_Click(object sender, RoutedEventArgs e)
-    {
-        _ctrlLog.Info("Operator", "Komut: TAKE NEXT");
-        var r = await _rpc.CallAsync("transport.next");
-        if (!r.Ok)
-        {
-            _ctrlLog.Warn("Operator", "TAKE NEXT: " + r.Error);
-            MessageBox.Show(r.Error, "Take Next", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        RefreshVisibleLogs();
+        if (!r.Ok) MessageBox.Show(r.Error, "Play Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshPlaylistAsync();
     }
 
     private async void PauseBtn_Click(object sender, RoutedEventArgs e)
     {
         _ctrlLog.Info("Operator", "Komut: HOLD / PAUSE");
         await _rpc.CallAsync("transport.pause");
-        RefreshVisibleLogs();
     }
 
     private async void StopBtn_Click(object sender, RoutedEventArgs e)
     {
         _ctrlLog.Info("Operator", "Komut: STOP");
         await _rpc.CallAsync("transport.stop");
-        RefreshVisibleLogs();
-    }
-
-    private async void LiveOverrideBtn_Click(object sender, RoutedEventArgs e)
-    {
-        bool next = !_liveOverrideActive;
-        _ctrlLog.Info("Operator", $"LIVE SDI OVERRIDE -> {(next ? "AÇIK" : "KAPALI")}");
-        await _rpc.CallAsync("transport.take_live", new { enabled = next });
-        RefreshVisibleLogs();
-    }
-
-    private async void EmergencySlateBtn_Click(object sender, RoutedEventArgs e)
-    {
-        bool next = !_emergencySlateActive;
-        _ctrlLog.Warn("Operator", $"ACİL SLATE -> {(next ? "AÇIK" : "KAPALI")}");
-        await _rpc.CallAsync("transport.emergency_slate", new { enabled = next });
-        RefreshVisibleLogs();
-    }
-
-    private async void BypassRelayBtn_Click(object sender, RoutedEventArgs e)
-    {
-        bool next = !_bypassRelayActive;
-        _ctrlLog.Warn("Operator", $"BYPASS RELAY -> {(next ? "AÇIK (E-E)" : "KAPALI (PLAYOUT)")}");
-        await _rpc.CallAsync("hardware.set_bypass", new { enabled = next });
-        RefreshVisibleLogs();
-    }
-
-    private void HeadphoneBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected)
-        {
-            _audioMonitor.Stop();
-            _headphoneActive = false;
-            UpdateHeadphoneButton();
-            return;
-        }
-
-        _headphoneActive = !_headphoneActive;
-        string host = HostBox.Text.Trim();
-        if (!int.TryParse(PortBox.Text.Trim(), out int port)) port = 9550;
-
-        if (_headphoneActive)
-        {
-            _audioMonitor.Start(host, port, "program");
-            _ctrlLog.Info("AudioMonitor", "Kulaklık dinleme açıldı: PGM");
-        }
-        else
-        {
-            _audioMonitor.Stop();
-            _ctrlLog.Info("AudioMonitor", "Kulaklık dinleme kapatıldı.");
-        }
-        UpdateHeadphoneButton();
-        RefreshVisibleLogs();
-    }
-
-    private void UpdateHeadphoneButton()
-    {
-        if (_headphoneActive)
-        {
-            HeadphoneBtn.Content = "🎧 KULAKLIK: AÇIK (PGM)";
-            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
-            HeadphoneBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(102, 187, 106));
-        }
-        else
-        {
-            HeadphoneBtn.Content = "🎧 KULAKLIK: KAPALI";
-            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(38, 50, 56));
-            HeadphoneBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(84, 110, 122));
-        }
-    }
-
-    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        _audioMonitor.Volume = (float)(e.NewValue / 100.0);
-    }
-
-    private async void RefreshClipsBtn_Click(object sender, RoutedEventArgs e) => await RefreshClipsAsync(true);
-    private void ClipFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyClipFilter();
-
-    private async void AddSelectedClipBtn_Click(object sender, RoutedEventArgs e) => await AddSelectedClipAsync();
-    private async void ClipsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedClipAsync();
-
-    private async Task AddSelectedClipAsync()
-    {
-        if (ClipsGrid.SelectedItem is not ClipMetadataDto clip) return;
-        var r = await _rpc.CallAsync("playlist.add_clip", new { path = clip.FilePath, in_frame = 0, out_frame = -1, loop = false });
-        if (r.Ok) _ctrlLog.Info("Operator", "Akışa klip eklendi: " + clip.FileName);
-        else
-        {
-            _ctrlLog.Error("Operator", "Klip ekleme hatası: " + r.Error);
-            MessageBox.Show(r.Error, "Klip Ekleme Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
         await RefreshPlaylistAsync();
-        RefreshVisibleLogs();
     }
 
-    private async void AddLiveItemBtn_Click(object sender, RoutedEventArgs e)
+    private async void TakeNextBtn_Click(object sender, RoutedEventArgs e)
     {
-        _ctrlLog.Info("Operator", "Akışa LIVE SDI IN eklendi.");
-        await _rpc.CallAsync("playlist.add_live", new { title = "LIVE SDI IN", duration_frames = 0 });
+        _ctrlLog.Info("Operator", "Komut: TAKE NEXT");
+        var r = await _rpc.CallAsync("transport.next");
+        if (!r.Ok) MessageBox.Show(r.Error, "Take Next Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
         await RefreshPlaylistAsync();
     }
 
     private async void CueSelectedBtn_Click(object sender, RoutedEventArgs e)
     {
         if (PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
-        var r = await _rpc.CallAsync("transport.cue", new { item_id = item.Id });
-        if (r.Ok) _ctrlLog.Info("Operator", "Cue edildi: " + item.Title);
+        _ctrlLog.Info("Operator", $"Komut: CUE -> {item.Title}");
+        var r = await _rpc.CallAsync("playlist.cue", new { item_id = item.Id });
+        if (!r.Ok) MessageBox.Show(r.Error, "Cue Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshPlaylistAsync();
+    }
+
+    private async void JumpSelectedBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto item)
+        {
+            MessageBox.Show("JUMP için önce listeden bir satır seçin.", "JUMP", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _ctrlLog.Info("Operator", $"Komut: JUMP -> {item.Title}");
+        var r = await _rpc.CallAsync("transport.jump", new { item_id = item.Id });
+        if (!r.Ok) MessageBox.Show(r.Error, "JUMP Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshPlaylistAsync();
+    }
+
+    private async void LiveOverrideBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool next = !_liveOverrideActive;
+        _ctrlLog.Info("Operator", next ? "LIVE SDI PASS-THROUGH AÇILDI" : "LIVE SDI KAPATILDI");
+        await _rpc.CallAsync("transport.take_live", new { enabled = next });
+    }
+
+    private async void EmergencySlateBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool next = !_emergencySlateActive;
+        _ctrlLog.Warn("Operator", next ? "ACİL SLATE DEVREYE ALINDI" : "ACİL SLATE KAPATILDI");
+        await _rpc.CallAsync("transport.emergency_slate", new { enabled = next });
+    }
+
+    private void HeadphoneBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _headphoneActive = !_headphoneActive;
+        if (_headphoneActive)
+        {
+            _audioMonitor.Start(_settings.EngineHost, _settings.EnginePort, "program");
+            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+            HeadphoneBtn.Content = "🎧 ON";
+        }
         else
         {
-            _ctrlLog.Error("Operator", "Cue hatası: " + r.Error);
-            MessageBox.Show(r.Error, "Cue Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _audioMonitor.Stop();
+            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(42, 45, 52));
+            HeadphoneBtn.Content = "🎧";
         }
+    }
+
+    // =========================================================================
+    // RUNDOWN ACTIONS, FILE CHECK, IMPORT/EXPORT, PROPERTIES, KEYBOARD SHORTCUTS
+    // =========================================================================
+
+    private void PlaylistGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is PlaylistItemDto it)
+        {
+            ClipPlrTitleText.Text = $"{it.RowNumber}. {it.Title}";
+            ClipPlrMetaText.Text = $"Süre: {it.DurationDotTc} | Durum: {it.State}" +
+                                   (it.FileMissing ? " | EKSİK DOSYA!" : "") +
+                                   (!string.IsNullOrEmpty(it.LogoDisplay) ? $" | Logo: {it.LogoDisplay}" : "");
+            if (_activeDrawer == "PROPERTIES") PopulateSelectedItemProperties();
+        }
+    }
+
+    private async void PlaylistGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is PlaylistItemDto)
+        {
+            await OpenDrawerAsync("PROPERTIES");
+        }
+    }
+
+    private async void OpenPropsForSelected_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenDrawerAsync("PROPERTIES");
+    }
+
+    private void PopulateSelectedItemProperties()
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto it)
+        {
+            PropTitleBox.Text = "";
+            PropFilePathBox.Text = "";
+            PropStatusText.Text = "Listeden bir satır seçin.";
+            return;
+        }
+
+        PropTitleBox.Text = it.Title;
+        PropFilePathBox.Text = it.FilePath;
+        PropCategoryBox.Text = it.Category;
+        PropInFrameBox.Text = it.InFrame.ToString();
+        PropOutFrameBox.Text = it.OutFrame.ToString();
+        PropLoopCheck.IsChecked = it.Loop;
+
+        PropLogoCombo.Items.Clear();
+        PropLogoCombo.Items.Add("");
+        PropLogoCombo.Items.Add("OFF");
+        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD.mov");
+        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD_Canli.mov");
+        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD_Reklam.png");
+        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD_Tekrar.mov");
+        foreach (var lf in _logoFiles)
+        {
+            if (!PropLogoCombo.Items.Contains(lf.FileName)) PropLogoCombo.Items.Add(lf.FileName);
+        }
+        PropLogoCombo.Text = it.LogoFile;
+
+        if (it.FileMissing)
+        {
+            PropStatusText.Text = $"✖ DOSYA EKSİK!\n{it.ErrorMessage}";
+            PropStatusText.Foreground = Brushes.LightCoral;
+        }
+        else if (it.HasWarning)
+        {
+            PropStatusText.Text = $"⚠ UYARI:\n{it.WarningText}";
+            PropStatusText.Foreground = Brushes.Gold;
+        }
+        else
+        {
+            PropStatusText.Text = $"✓ HAZIR (1080i50) | Süre: {it.DurationDotTc} | Durum: {it.State}";
+            PropStatusText.Foreground = Brushes.LightGreen;
+        }
+    }
+
+    private async void SaveItemPropsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto it || !_rpc.IsConnected) return;
+        long.TryParse(PropInFrameBox.Text.Trim(), out long inF);
+        if (!long.TryParse(PropOutFrameBox.Text.Trim(), out long outF)) outF = -1;
+
+        var r = await _rpc.CallAsync("playlist.update_item", new
+        {
+            item_id = it.Id,
+            title = PropTitleBox.Text.Trim(),
+            logo_file = PropLogoCombo.Text.Trim(),
+            category = PropCategoryBox.Text.Trim(),
+            in_frame = inF,
+            out_frame = outF,
+            loop = PropLoopCheck.IsChecked == true
+        });
+        if (!r.Ok) MessageBox.Show(r.Error, "Güncelleme Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
         await RefreshPlaylistAsync();
-        RefreshVisibleLogs();
+        PopulateSelectedItemProperties();
+    }
+
+    private async void AssignRowLogoMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto it || sender is not MenuItem mi) return;
+        string logo = mi.Tag?.ToString() ?? "";
+        await _rpc.CallAsync("playlist.update_item", new { item_id = it.Id, logo_file = logo });
+        await RefreshPlaylistAsync();
     }
 
     private async void MoveUpBtn_Click(object sender, RoutedEventArgs e)
@@ -849,27 +742,298 @@ public partial class MainWindow : Window
 
     private async void ClearPlaylistBtn_Click(object sender, RoutedEventArgs e)
     {
-        _ctrlLog.Warn("Operator", "Yayın akışı temizlendi.");
+        if (MessageBox.Show("Yayın listesi temizlensin mi? (Yayındaki klip korunur)", "Liste Temizle",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         await _rpc.CallAsync("playlist.clear");
         await RefreshPlaylistAsync();
-        RefreshVisibleLogs();
     }
 
-    // =========================================================================
-    // HEALTH & HARDWARE I/O SETTINGS
-    // =========================================================================
-
-    private async void ResetHealthBtn_Click(object sender, RoutedEventArgs e)
+    private async void AddLiveItemBtn_Click(object sender, RoutedEventArgs e)
     {
-        _ctrlLog.Info("Operator", "Test / sağlık sayaçları sıfırlandı.");
-        await _rpc.CallAsync("health.reset");
-        await RefreshLogsAsync();
+        string title = string.IsNullOrWhiteSpace(LiveItemTitleBox.Text) ? "LIVE SDI IN" : LiveItemTitleBox.Text.Trim();
+        int.TryParse(LiveItemMinutesBox.Text.Trim(), out int mins);
+        long frames = Math.Max(0, mins) * 60L * 25L;
+        await _rpc.CallAsync("playlist.add_live", new { title, duration_frames = frames });
+        await RefreshPlaylistAsync();
     }
 
-    private async void ScanHardwareBtn_Click(object sender, RoutedEventArgs e) =>
-        await RefreshHardwareDiscoveryAndConfigAsync();
+    private async void VerifyFilesBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        var r = await _rpc.CallAsync("playlist.verify_files");
+        await RefreshPlaylistAsync();
+        if (r.Ok && r.Result.TryGetProperty("missing_count", out var mcEl))
+        {
+            int missing = mcEl.GetInt32();
+            _ctrlLog.Info("Operator", $"Dosya doğrulama tamamlandı: {missing} eksik dosya.");
+            if (missing > 0)
+                MessageBox.Show($"Listede {missing} adet diskte bulunamayan (MISSING) dosya tespit edildi!",
+                    "Dosya Kontrol Sonucu", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
-    private void HwDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
+    private async void LoadPlaylistBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected)
+        {
+            MessageBox.Show("Liste yüklemek için önce Engine bağlantısı kurulmalıdır.", "Bağlı Değil", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var dlg = new OpenFileDialog
+        {
+            Title = "Yayın Akışı (Playlist) Yükle",
+            Filter = "Tüm Yayın Listeleri (*.json;*.xml;*.lpl;*.xpl;*.m3u;*.csv;*.txt)|*.json;*.xml;*.lpl;*.xpl;*.m3u;*.csv;*.txt|Tüm Dosyalar (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            var entries = PlaylistFileService.LoadFromFile(dlg.FileName, _serverClipsDir);
+            if (entries.Count == 0)
+            {
+                MessageBox.Show("Dosyada geçerli yayın öğesi bulunamadı.", "Boş Liste", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            int added = 0;
+            foreach (var ent in entries)
+            {
+                if (ent.IsLive)
+                {
+                    await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames });
+                    added++;
+                }
+                else
+                {
+                    string logo = !string.IsNullOrEmpty(ent.LogoFile)
+                        ? ent.LogoFile
+                        : LiberoMamService.SuggestLogoForItem(ent.Title, ent.Category, _settings.AutoAssignLogoByCategory);
+                    var r = await _rpc.CallAsync("playlist.add_clip", new
+                    {
+                        path = ent.FilePath,
+                        title = ent.Title,
+                        logo_file = logo,
+                        category = ent.Category,
+                        loop = ent.Loop,
+                        allow_missing = true,
+                        expected_duration_frames = ent.DurationFrames
+                    });
+                    if (r.Ok) added++;
+                }
+            }
+            await _rpc.CallAsync("playlist.verify_files");
+            await RefreshPlaylistAsync();
+            _ctrlLog.Info("Operator", $"Liste yüklendi: {Path.GetFileName(dlg.FileName)} ({added} öğe)");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Liste okuma hatası: " + ex.Message, "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void SavePlaylistBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Yayın Akışını Kaydet",
+            Filter = "Broadcast Rundown JSON (*.json)|*.json",
+            FileName = $"Rundown_{_settings.ChannelName}_{DateTime.Now:yyyyMMdd_HHmm}.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+        PlaylistFileService.SaveToJson(dlg.FileName, _playlist);
+        _ctrlLog.Info("Operator", $"Liste kaydedildi: {dlg.FileName}");
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox) return;
+        if (e.Key == Key.F5)
+        {
+            VerifyFilesBtn_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete && PlaylistGrid.SelectedItem != null)
+        {
+            RemoveItemBtn_Click(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    // =========================================================================
+    // LIBERO MAM (192.168.3.254 / LIBEROMAMSK) & LOCAL DISK SEARCH PANEL
+    // =========================================================================
+
+    private async Task InitMamBackgroundAsync()
+    {
+        var (ok, msg, count) = await _mam.TestConnectionAsync();
+        TopMamBadge.Text = ok ? $"MAM: BAĞLI ({count:N0} klip)" : "MAM: BAĞLANTI YOK";
+        TopMamBadge.Foreground = ok ? Brushes.LightSkyBlue : Brushes.Orange;
+        SetMamStatusText.Text = msg;
+
+        if (ok)
+        {
+            var cats = await _mam.GetCategoriesAsync();
+            _mamCategories.Clear();
+            foreach (var c in cats) _mamCategories.Add(c);
+            if (_mamCategories.Count > 0) SearchCategoryCombo.SelectedIndex = 0;
+            _mamLoadedOnce = true;
+        }
+    }
+
+    private async void SearchSourceBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string src) return;
+        _searchSource = src;
+        bool isMam = src == "MAM";
+
+        SearchSourceMamBtn.Background = isMam ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(42, 45, 52));
+        SearchSourceLocalBtn.Background = !isMam ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(42, 45, 52));
+
+        MamFilterRow.Visibility = isMam ? Visibility.Visible : Visibility.Collapsed;
+        MamSearchGrid.Visibility = isMam ? Visibility.Visible : Visibility.Collapsed;
+        LocalClipsGrid.Visibility = !isMam ? Visibility.Visible : Visibility.Collapsed;
+
+        await ExecuteSearchAsync();
+    }
+
+    private async void SearchExecuteBtn_Click(object sender, RoutedEventArgs e) => await ExecuteSearchAsync();
+
+    private async void SearchQueryBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) await ExecuteSearchAsync();
+    }
+
+    private async void SearchFilterChanged(object sender, RoutedEventArgs e)
+    {
+        if (_activeDrawer == "SEARCH" && _searchSource == "MAM")
+            await ExecuteSearchAsync();
+    }
+
+    private async Task ExecuteSearchAsync()
+    {
+        string q = SearchQueryBox.Text.Trim();
+        if (_searchSource == "MAM")
+        {
+            SearchStatusText.Text = "MAM sorgulanıyor...";
+            try
+            {
+                int catId = (SearchCategoryCombo.SelectedItem as MamCategoryDto)?.CategoryId ?? 0;
+                bool onlyServer = SearchOnlyOnServerCheck.IsChecked == true;
+                var list = await _mam.SearchMediaAsync(q, catId, onlyServer, 250);
+                _mamResults.Clear();
+                foreach (var it in list) _mamResults.Add(it);
+                SearchStatusText.Text = $"MAM: {list.Count} sonuç";
+            }
+            catch (Exception ex)
+            {
+                SearchStatusText.Text = "MAM Hatası: " + ex.Message;
+            }
+        }
+        else
+        {
+            if (_allLocalClips.Count == 0 && _rpc.IsConnected)
+                await RefreshLocalClipsAsync(false);
+            ApplyLocalClipFilter();
+            SearchStatusText.Text = $"Disk ({_serverClipsDir}): {_filteredLocalClips.Count} klip";
+        }
+    }
+
+    private async Task RefreshLocalClipsAsync(bool rescan)
+    {
+        var resp = await _rpc.CallAsync("clips.list", new { mxf_only = true, rescan });
+        if (!resp.Ok || !resp.Result.TryGetProperty("clips", out var clipsEl)) return;
+        _allLocalClips = JsonSerializer.Deserialize<List<ClipMetadataDto>>(clipsEl.GetRawText()) ?? new();
+        ApplyLocalClipFilter();
+    }
+
+    private void ApplyLocalClipFilter()
+    {
+        string q = SearchQueryBox.Text.Trim();
+        _filteredLocalClips.Clear();
+        foreach (var c in _allLocalClips)
+        {
+            if (string.IsNullOrEmpty(q) || c.FileName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                _filteredLocalClips.Add(c);
+        }
+    }
+
+    private async void MamSearchGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: false);
+    private async void LocalClipsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: false);
+    private async void SearchAddEndBtn_Click(object sender, RoutedEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: false);
+    private async void SearchInsertAfterBtn_Click(object sender, RoutedEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: true);
+
+    private async Task AddSelectedSearchItemsAsync(bool insertAfterSelected)
+    {
+        if (!_rpc.IsConnected) return;
+        int insertIdx = insertAfterSelected && PlaylistGrid.SelectedIndex >= 0 ? PlaylistGrid.SelectedIndex + 1 : -1;
+
+        if (_searchSource == "MAM")
+        {
+            var selected = MamSearchGrid.SelectedItems.OfType<MamMediaItemDto>().ToList();
+            foreach (var m in selected)
+            {
+                string path = Path.Combine(_serverClipsDir, m.FileName);
+                string logo = LiberoMamService.SuggestLogoForItem(m.Name, m.CategoryName, _settings.AutoAssignLogoByCategory);
+                await _rpc.CallAsync("playlist.add_clip", new
+                {
+                    path,
+                    title = m.Name,
+                    logo_file = logo,
+                    category = m.CategoryName,
+                    allow_missing = true,
+                    expected_duration_frames = m.DurationFrames,
+                    insert_index = insertIdx
+                });
+                if (insertIdx >= 0) insertIdx++;
+            }
+        }
+        else
+        {
+            var selected = LocalClipsGrid.SelectedItems.OfType<ClipMetadataDto>().ToList();
+            foreach (var c in selected)
+            {
+                string logo = LiberoMamService.SuggestLogoForItem(c.FileName, "", _settings.AutoAssignLogoByCategory);
+                await _rpc.CallAsync("playlist.add_clip", new
+                {
+                    path = c.FilePath,
+                    title = Path.GetFileNameWithoutExtension(c.FileName),
+                    logo_file = logo,
+                    allow_missing = false,
+                    insert_index = insertIdx
+                });
+                if (insertIdx >= 0) insertIdx++;
+            }
+        }
+        await RefreshPlaylistAsync();
+    }
+
+    // =========================================================================
+    // SETTINGS PANEL (CONNECTION, SDI 1 HARDWARE, MAM DB, LOGS)
+    // =========================================================================
+
+    private async void SettingsConnectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.ChannelName = string.IsNullOrWhiteSpace(SetChannelNameBox.Text) ? "Semerkand-TV" : SetChannelNameBox.Text.Trim();
+        _settings.EngineHost = SetEngineHostBox.Text.Trim();
+        if (int.TryParse(SetEnginePortBox.Text.Trim(), out int p)) _settings.EnginePort = p;
+        _settings.Save();
+        ApplySettingsToUi();
+        await TryConnectAsync();
+    }
+
+    private async void TestMamBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.MamServer = SetMamServerBox.Text.Trim();
+        _settings.MamDatabase = SetMamDbBox.Text.Trim();
+        _settings.MamUser = SetMamUserBox.Text.Trim();
+        _settings.MamPassword = SetMamPassBox.Text;
+        _settings.AutoAssignLogoByCategory = SetAutoLogoCheck.IsChecked == true;
+        _settings.Save();
+        _mam.UpdateSettings(_settings);
+
+        SetMamStatusText.Text = "Test ediliyor...";
+        await InitMamBackgroundAsync();
+    }
 
     private static void SelectComboByTag(ComboBox cb, string tagValue)
     {
@@ -890,81 +1054,100 @@ public partial class MainWindow : Window
         return defVal;
     }
 
-    private async Task RefreshHardwareDiscoveryAndConfigAsync()
+    private async Task RefreshHardwareConfigAsync()
     {
-        var enumResp = await _rpc.CallAsync("hardware.enumerate");
-        if (enumResp.Ok && enumResp.Result.TryGetProperty("devices", out var devsEl))
-        {
-            var devs = JsonSerializer.Deserialize<List<DetectedDeviceDto>>(devsEl.GetRawText()) ?? new();
-            _detectedDevices.Clear();
-            foreach (var d in devs) _detectedDevices.Add(d);
-        }
-
         var cfgResp = await _rpc.CallAsync("hardware.get_config");
-        if (cfgResp.Ok)
-        {
-            var cfg = JsonSerializer.Deserialize<HardwareConfigDto>(cfgResp.Result.GetRawText());
-            if (cfg != null)
-            {
-                var match = _detectedDevices.FirstOrDefault(d =>
-                    d.Backend.Equals(cfg.Backend, StringComparison.OrdinalIgnoreCase) &&
-                    d.DeviceIndex == cfg.DeviceIndex);
-                if (match != null) HwDeviceCombo.SelectedItem = match;
-                else if (_detectedDevices.Count > 0) HwDeviceCombo.SelectedIndex = 0;
+        if (!cfgResp.Ok) return;
+        var cfg = JsonSerializer.Deserialize<HardwareConfigDto>(cfgResp.Result.GetRawText());
+        if (cfg == null) return;
 
-                SelectComboByTag(HwSdiOut1Combo, cfg.SdiOutputChannel.ToString());
-                SelectComboByTag(HwSdiOut2Combo, cfg.SdiOutputMirrorChannel.ToString());
-                SelectComboByTag(HwSdiIn1Combo, cfg.SdiInputChannel.ToString());
-                SelectComboByTag(HwSdiIn2Combo, cfg.SdiInputSecondaryChannel.ToString());
-                SelectComboByTag(HwRefCombo, cfg.ReferenceSource);
-                HwClipsDirBox.Text = cfg.ClipsDirectory;
-            }
-        }
+        SelectComboByTag(HwSdiOut1Combo, cfg.SdiOutputChannel.ToString());
+        SelectComboByTag(HwSdiOut2Combo, cfg.SdiOutputMirrorChannel.ToString());
+        SelectComboByTag(HwRefCombo, cfg.ReferenceSource);
+        HwClipsDirBox.Text = cfg.ClipsDirectory;
+        _serverClipsDir = cfg.ClipsDirectory;
+        _settings.SdiOutputChannel = cfg.SdiOutputChannel;
     }
 
     private async void ApplyHardwareBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected) return;
-        var dev = HwDeviceCombo.SelectedItem as DetectedDeviceDto;
-        string backend = dev?.Backend ?? "aja";
-        int devIdx = dev?.DeviceIndex ?? 0;
+        int out1 = GetComboTagInt(HwSdiOut1Combo, 1);
+        int out2 = GetComboTagInt(HwSdiOut2Combo, 0);
         string refSrc = (HwRefCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "external";
 
         HwApplyStatusText.Text = "Uygulanıyor...";
-        HwApplyStatusText.Foreground = Brushes.Gold;
-
         var resp = await _rpc.CallAsync("hardware.apply_config", new
         {
-            backend,
-            device_index = devIdx,
-            sdi_output_channel = GetComboTagInt(HwSdiOut1Combo, 1),
-            sdi_output_mirror_channel = GetComboTagInt(HwSdiOut2Combo, 2),
-            sdi_input_channel = GetComboTagInt(HwSdiIn1Combo, 3),
-            sdi_input_secondary_channel = GetComboTagInt(HwSdiIn2Combo, 4),
+            sdi_output_channel = out1,
+            sdi_output_mirror_channel = out2,
             reference_source = refSrc,
             clips_directory = HwClipsDirBox.Text.Trim()
         });
 
         if (resp.Ok)
         {
-            _ctrlLog.Info("Operator", $"Donanım ayarları uygulandı: backend={backend}, ref={refSrc}, out=SDI{GetComboTagInt(HwSdiOut1Combo, 1)}+SDI{GetComboTagInt(HwSdiOut2Combo, 2)}, in=SDI{GetComboTagInt(HwSdiIn1Combo, 3)}+SDI{GetComboTagInt(HwSdiIn2Combo, 4)}");
-            HwApplyStatusText.Text = "✓ Kaydedildi ve donanıma uygulandı!";
+            _settings.SdiOutputChannel = out1;
+            _settings.Save();
+            HwApplyStatusText.Text = $"✓ Uygulandı: SDI {out1} (Mirror: {(out2 == 0 ? "Kapalı" : "SDI " + out2)})";
             HwApplyStatusText.Foreground = Brushes.LightGreen;
-            await RefreshHardwareDiscoveryAndConfigAsync();
-            await RefreshClipsAsync(true);
-            await RefreshLogsAsync();
+            await RefreshHardwareConfigAsync();
         }
         else
         {
-            _ctrlLog.Error("Operator", "Donanım uygulama hatası: " + resp.Error);
             HwApplyStatusText.Text = "Hata: " + resp.Error;
             HwApplyStatusText.Foreground = Brushes.LightCoral;
-            RefreshVisibleLogs();
         }
     }
 
     // =========================================================================
-    // BROADCAST GRAPHICS / CG OVERLAYS (LOGO, CLOCK, HTML / IMSAKIYE)
+    // LOGS
+    // =========================================================================
+
+    private async Task RefreshLogsAsync()
+    {
+        var resp = await _rpc.CallAsync("system.get_logs", new { limit = 250 });
+        if (!resp.Ok || !resp.Result.TryGetProperty("entries", out var arrEl)) return;
+        _engineLogsCache = JsonSerializer.Deserialize<List<LogEntryDto>>(arrEl.GetRawText()) ?? new();
+        int alarmCount = resp.Result.TryGetProperty("alarm_count", out var acEl) ? acEl.GetInt32() : _engineLogsCache.Count(x => x.IsAlarm);
+        LogCatAlarmsBtn.Content = $"⚠ Alarm ({alarmCount})";
+        RefreshVisibleLogs();
+    }
+
+    private void LogCategoryBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string tag)
+        {
+            _selectedLogCategory = tag;
+            RefreshVisibleLogs();
+        }
+    }
+
+    private void RefreshVisibleLogs()
+    {
+        var merged = new List<LogEntryDto>(_engineLogsCache.Count + 64);
+        merged.AddRange(_engineLogsCache);
+        merged.AddRange(_ctrlLog.GetEntries());
+
+        var filtered = merged.Where(e => _selectedLogCategory switch
+        {
+            "ALARMS" => e.IsAlarm,
+            "PLAYOUT" => e.ResolvedCategory == "PLAYOUT",
+            "HARDWARE" => e.ResolvedCategory == "HARDWARE",
+            _ => true
+        }).OrderBy(x => x.Timestamp, StringComparer.Ordinal).TakeLast(250).ToList();
+
+        _visibleLogs.Clear();
+        foreach (var item in filtered) _visibleLogs.Add(item);
+    }
+
+    private void OpenControllerLogsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo { FileName = _ctrlLog.CurrentDayDir, UseShellExecute = true }); } catch { }
+    }
+
+    // =========================================================================
+    // BROADCAST GRAPHICS / CG (LOGO, BANNER, SUBTITLE, CLOCK, IMSAKIYE)
     // =========================================================================
 
     private void UpdateCgTallyButtons(GraphicsSummaryDto g)
@@ -975,58 +1158,46 @@ public partial class MainWindow : Window
         _cgClockOn = g.ClockEnabled;
         _cgHtmlOn = g.HtmlEnabled;
 
-        var onBg = new SolidColorBrush(Color.FromRgb(46, 125, 50));
-        var onBorder = new SolidColorBrush(Color.FromRgb(102, 187, 106));
-        var offBg = new SolidColorBrush(Color.FromRgb(31, 41, 55));
-        var offBorder = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+        var onGreen = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+        var onPurple = new SolidColorBrush(Color.FromRgb(123, 31, 162));
+        var onCyan = new SolidColorBrush(Color.FromRgb(0, 131, 143));
+        var offBg = new SolidColorBrush(Color.FromRgb(38, 41, 48));
+        var offBorder = new SolidColorBrush(Color.FromRgb(68, 74, 86));
 
         QuickLogoBtn.Content = _cgLogoOn ? "● LOGO" : "LOGO";
-        QuickLogoBtn.Background = _cgLogoOn ? onBg : offBg;
-        QuickLogoBtn.BorderBrush = _cgLogoOn ? onBorder : offBorder;
-        CgLogoToggleBtn.Content = _cgLogoOn ? "● LOGO AL (ON-AIR)" : "● LOGO VER (OFF)";
-        CgLogoToggleBtn.Background = _cgLogoOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(46, 125, 50));
-
-        string logoMsg = !string.IsNullOrEmpty(g.LogoError)
-            ? $"  •  Hata: {g.LogoError}"
-            : (g.LogoLoading ? "  •  Yükleniyor..." : (g.LogoEnabled ? $"  •  YAYINDA ({Path.GetFileName(g.LogoFile)})" : "  •  Kapalı"));
-        CgLogoStatusText.Text = logoMsg;
-        CgLogoStatusText.Foreground = !string.IsNullOrEmpty(g.LogoError) ? Brushes.LightCoral : (g.LogoEnabled ? Brushes.LightGreen : Brushes.LightGray);
+        QuickLogoBtn.Background = _cgLogoOn ? onGreen : offBg;
+        QuickLogoBtn.BorderBrush = _cgLogoOn ? Brushes.LightGreen : offBorder;
+        CgLogoToggleBtn.Content = _cgLogoOn ? "● LOGO AL (ON-AIR)" : "● LOGO VER";
+        CgLogoToggleBtn.Background = _cgLogoOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
+        CgLogoStatusText.Text = !string.IsNullOrEmpty(g.LogoError) ? $"Hata: {g.LogoError}"
+            : (g.LogoEnabled ? $"YAYINDA: {Path.GetFileName(g.LogoFile)}" : "Kapalı");
 
         QuickBannerBtn.Content = _cgBannerOn ? "● BANT" : "BANT";
-        QuickBannerBtn.Background = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(123, 31, 162)) : offBg;
-        QuickBannerBtn.BorderBrush = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(206, 147, 216)) : offBorder;
-        CgBannerToggleBtn.Content = _cgBannerOn ? "● BANT AL (ON-AIR)" : "● BANT VER (OFF)";
-        CgBannerToggleBtn.Background = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(106, 27, 154));
-
-        string banMsg = !string.IsNullOrEmpty(g.BannerError)
-            ? $"  •  Hata: {g.BannerError}"
-            : (_cgBannerOn
-                ? $"  •  YAYINDA ({Path.GetFileName(g.BannerFile)} {(g.BannerTotalFrames > 1 ? $"{g.BannerFrameIndex}/{g.BannerTotalFrames}" : "")})"
-                : "  •  Kapalı");
-        CgBannerStatusText.Text = banMsg;
-        CgBannerStatusText.Foreground = !string.IsNullOrEmpty(g.BannerError) ? Brushes.LightCoral : (_cgBannerOn ? Brushes.Plum : Brushes.LightGray);
+        QuickBannerBtn.Background = _cgBannerOn ? onPurple : offBg;
+        QuickBannerBtn.BorderBrush = _cgBannerOn ? Brushes.Plum : offBorder;
+        CgBannerToggleBtn.Content = _cgBannerOn ? "● BANT AL (ON-AIR)" : "● BANT VER";
+        CgBannerToggleBtn.Background = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onPurple;
+        CgBannerStatusText.Text = !string.IsNullOrEmpty(g.BannerError) ? $"Hata: {g.BannerError}"
+            : (_cgBannerOn ? $"YAYINDA: {Path.GetFileName(g.BannerFile)} ({g.BannerFrameIndex}/{g.BannerTotalFrames})" : "Kapalı");
 
         QuickSubtitleBtn.Content = _cgSubtitleOn ? "● ALTYAZI" : "ALTYAZI";
-        QuickSubtitleBtn.Background = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(0, 131, 143)) : offBg;
-        QuickSubtitleBtn.BorderBrush = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(77, 208, 225)) : offBorder;
-        CgSubtitleToggleBtn.Content = _cgSubtitleOn ? "● ALTYAZI AL (ON-AIR)" : "● ALTYAZI VER (OFF)";
-        CgSubtitleToggleBtn.Background = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(0, 131, 143));
+        QuickSubtitleBtn.Background = _cgSubtitleOn ? onCyan : offBg;
+        QuickSubtitleBtn.BorderBrush = _cgSubtitleOn ? Brushes.Cyan : offBorder;
+        CgSubtitleToggleBtn.Content = _cgSubtitleOn ? "● ALTYAZI AL (ON-AIR)" : "● ALTYAZI VER";
+        CgSubtitleToggleBtn.Background = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onCyan;
 
         QuickClockBtn.Content = _cgClockOn ? "● SAAT" : "SAAT";
-        QuickClockBtn.Background = _cgClockOn ? onBg : offBg;
-        QuickClockBtn.BorderBrush = _cgClockOn ? onBorder : offBorder;
-        CgClockToggleBtn.Content = _cgClockOn ? "● SAAT AL (ON-AIR)" : "● SAAT VER (OFF)";
-        CgClockToggleBtn.Background = _cgClockOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(46, 125, 50));
+        QuickClockBtn.Background = _cgClockOn ? onGreen : offBg;
+        QuickClockBtn.BorderBrush = _cgClockOn ? Brushes.LightGreen : offBorder;
+        CgClockToggleBtn.Content = _cgClockOn ? "● SAAT AL (ON-AIR)" : "● SAAT VER";
+        CgClockToggleBtn.Background = _cgClockOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
 
         QuickHtmlBtn.Content = _cgHtmlOn ? "● İMSAKİYE" : "İMSAKİYE";
-        QuickHtmlBtn.Background = _cgHtmlOn ? onBg : offBg;
-        QuickHtmlBtn.BorderBrush = _cgHtmlOn ? onBorder : offBorder;
-        CgHtmlToggleBtn.Content = _cgHtmlOn ? "● İMSAKİYE AL (ON-AIR)" : "● İMSAKİYE VER (OFF)";
-        CgHtmlToggleBtn.Background = _cgHtmlOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : new SolidColorBrush(Color.FromRgb(46, 125, 50));
-
-        string htmlStatus = string.IsNullOrEmpty(g.HtmlStatus) ? (_cgHtmlOn ? "YAYINDA" : "Kapalı") : g.HtmlStatus;
-        CgHtmlStatusText.Text = $"  •  {htmlStatus}";
-        CgHtmlStatusText.Foreground = _cgHtmlOn ? (g.HtmlReady ? Brushes.LightGreen : Brushes.Gold) : Brushes.LightGray;
+        QuickHtmlBtn.Background = _cgHtmlOn ? onGreen : offBg;
+        QuickHtmlBtn.BorderBrush = _cgHtmlOn ? Brushes.LightGreen : offBorder;
+        CgHtmlToggleBtn.Content = _cgHtmlOn ? "● İMSAKİYE AL (ON-AIR)" : "● İMSAKİYE VER";
+        CgHtmlToggleBtn.Background = _cgHtmlOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
+        CgHtmlStatusText.Text = string.IsNullOrEmpty(g.HtmlStatus) ? (_cgHtmlOn ? "YAYINDA" : "Kapalı") : g.HtmlStatus;
 
         HighlightLogoPreset(g.LogoFile);
     }
@@ -1034,12 +1205,10 @@ public partial class MainWindow : Window
     private void HighlightLogoPreset(string activeFile)
     {
         string fn = Path.GetFileName(activeFile ?? "");
-        var buttons = new[] { PresetLogoNormalBtn, PresetLogoCanliBtn, PresetLogoReklamBtn, PresetLogoTekrarBtn };
-        foreach (var b in buttons)
+        foreach (var b in new[] { PresetLogoNormalBtn, PresetLogoCanliBtn, PresetLogoReklamBtn, PresetLogoTekrarBtn })
         {
             bool match = !string.IsNullOrEmpty(fn) && string.Equals(fn, b.Tag?.ToString(), StringComparison.OrdinalIgnoreCase);
-            b.Background = match ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(30, 37, 52));
-            b.BorderBrush = match ? new SolidColorBrush(Color.FromRgb(100, 181, 246)) : new SolidColorBrush(Color.FromRgb(54, 65, 86));
+            b.Background = match ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(42, 45, 52));
         }
     }
 
@@ -1113,10 +1282,7 @@ public partial class MainWindow : Window
                 }
             }
         }
-        finally
-        {
-            _cgUpdatingUi = false;
-        }
+        finally { _cgUpdatingUi = false; }
     }
 
     private async Task RefreshLogoFilesInternalAsync(string directory, string? selectFile = null)
@@ -1126,14 +1292,30 @@ public partial class MainWindow : Window
         var list = JsonSerializer.Deserialize<List<LogoFileDto>>(filesEl.GetRawText()) ?? new();
         _logoFiles.Clear();
         foreach (var f in list) _logoFiles.Add(f);
-
         if (!string.IsNullOrEmpty(selectFile))
         {
-            string target = Path.GetFileName(selectFile);
-            var match = _logoFiles.FirstOrDefault(x =>
-                x.FileName.Equals(target, StringComparison.OrdinalIgnoreCase) ||
-                x.FullPath.Equals(selectFile, StringComparison.OrdinalIgnoreCase));
-            if (match != null) CgLogoFileCombo.SelectedItem = match;
+            string t = Path.GetFileName(selectFile);
+            var m = _logoFiles.FirstOrDefault(x => x.FileName.Equals(t, StringComparison.OrdinalIgnoreCase));
+            if (m != null) CgLogoFileCombo.SelectedItem = m;
+        }
+    }
+
+    private async Task RefreshBannerFilesInternalAsync(string directory, string? selectFile = null)
+    {
+        var resp = await _rpc.CallAsync("graphics.list_banners", new { directory });
+        if (!resp.Ok || !resp.Result.TryGetProperty("files", out var filesEl)) return;
+        var list = JsonSerializer.Deserialize<List<LogoFileDto>>(filesEl.GetRawText()) ?? new();
+        _bannerFiles.Clear();
+        foreach (var f in list) _bannerFiles.Add(f);
+        if (!string.IsNullOrEmpty(selectFile))
+        {
+            string t = Path.GetFileName(selectFile);
+            var m = _bannerFiles.FirstOrDefault(x => x.FileName.Equals(t, StringComparison.OrdinalIgnoreCase));
+            if (m != null) CgBannerListBox.SelectedItem = m;
+        }
+        else if (_bannerFiles.Count > 0 && CgBannerListBox.SelectedItem == null)
+        {
+            CgBannerListBox.SelectedIndex = 0;
         }
     }
 
@@ -1141,43 +1323,27 @@ public partial class MainWindow : Window
     {
         if (!_rpc.IsConnected) return;
         _cgUpdatingUi = true;
-        try
-        {
-            string dir = CgLogoDirBox.Text.Trim();
-            await _rpc.CallAsync("graphics.set_logo", new { logo_directory = dir });
-            await RefreshLogoFilesInternalAsync(dir, (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName);
-        }
-        finally
-        {
-            _cgUpdatingUi = false;
-        }
+        try { await RefreshLogoFilesInternalAsync(CgLogoDirBox.Text.Trim(), (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName); }
+        finally { _cgUpdatingUi = false; }
     }
 
     private async void LogoPresetBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (!_rpc.IsConnected || sender is not Button btn || btn.Tag is not string fileName) return;
-        string dir = CgLogoDirBox.Text.Trim();
+        if (!_rpc.IsConnected || sender is not Button btn || btn.Tag is not string fn) return;
         _cgUpdatingUi = true;
         try
         {
-            var match = _logoFiles.FirstOrDefault(x => x.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase));
-            if (match != null) CgLogoFileCombo.SelectedItem = match;
+            var m = _logoFiles.FirstOrDefault(x => x.FileName.Equals(fn, StringComparison.OrdinalIgnoreCase));
+            if (m != null) CgLogoFileCombo.SelectedItem = m;
         }
-        finally
-        {
-            _cgUpdatingUi = false;
-        }
-
-        _ctrlLog.Info("Operator", $"Logo seçildi: {fileName}");
-        await SendLogoUpdateAsync(filePathOverride: fileName, enabledOverride: null);
+        finally { _cgUpdatingUi = false; }
+        await SendLogoUpdateAsync(fn, null);
     }
 
     private async void CgLogoFileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_cgUpdatingUi || !_rpc.IsConnected) return;
-        if (CgLogoFileCombo.SelectedItem is not LogoFileDto item) return;
-        _ctrlLog.Info("Operator", $"Logo seçildi: {item.FileName}");
-        await SendLogoUpdateAsync(filePathOverride: item.FileName, enabledOverride: null);
+        if (_cgUpdatingUi || !_rpc.IsConnected || CgLogoFileCombo.SelectedItem is not LogoFileDto item) return;
+        await SendLogoUpdateAsync(item.FileName, null);
     }
 
     private async void QuickLogoBtn_Click(object sender, RoutedEventArgs e)
@@ -1185,43 +1351,118 @@ public partial class MainWindow : Window
         if (!_rpc.IsConnected) return;
         bool next = !_cgLogoOn;
         string? file = (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName;
-        if (next && string.IsNullOrEmpty(file))
-        {
-            file = "Semerkand_Tv_Logo_Corner_Hd.mov";
-        }
-        _ctrlLog.Info("Operator", next ? $"LOGO YAYINA VERİLDİ ({file})" : "LOGO YAYINDAN ALINDI");
-        await SendLogoUpdateAsync(filePathOverride: file, enabledOverride: next);
+        if (next && string.IsNullOrEmpty(file)) file = "Semerkand_Tv_Logo_Corner_HD.mov";
+        await SendLogoUpdateAsync(file, next);
     }
 
-    private async void ApplyLogoBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        string? file = (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName;
-        await SendLogoUpdateAsync(filePathOverride: file, enabledOverride: null);
-    }
+    private async void ApplyLogoBtn_Click(object sender, RoutedEventArgs e) =>
+        await SendLogoUpdateAsync((CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName, null);
 
     private async Task SendLogoUpdateAsync(string? filePathOverride, bool? enabledOverride)
     {
         int.TryParse(CgLogoOffsetXBox.Text.Trim(), out int ox);
         int.TryParse(CgLogoOffsetYBox.Text.Trim(), out int oy);
-        if (!double.TryParse(CgLogoOpacityBox.Text.Trim(), out double opPct)) opPct = 100.0;
-        if (!int.TryParse(CgLogoFadeBox.Text.Trim(), out int fadeMs)) fadeMs = 400;
-
-        var payload = new Dictionary<string, object>
+        if (!double.TryParse(CgLogoOpacityBox.Text.Trim(), out double op)) op = 100.0;
+        if (!int.TryParse(CgLogoFadeBox.Text.Trim(), out int fade)) fade = 400;
+        var p = new Dictionary<string, object>
         {
             ["logo_directory"] = CgLogoDirBox.Text.Trim(),
-            ["offset_x"] = ox,
-            ["offset_y"] = oy,
-            ["opacity"] = Math.Clamp(opPct / 100.0, 0.0, 1.0),
-            ["fade_ms"] = Math.Clamp(fadeMs, 0, 5000)
+            ["offset_x"] = ox, ["offset_y"] = oy,
+            ["opacity"] = Math.Clamp(op / 100.0, 0.0, 1.0), ["fade_ms"] = Math.Clamp(fade, 0, 5000)
         };
-        if (!string.IsNullOrEmpty(filePathOverride)) payload["file_path"] = filePathOverride;
-        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
+        if (!string.IsNullOrEmpty(filePathOverride)) p["file_path"] = filePathOverride;
+        if (enabledOverride.HasValue) p["enabled"] = enabledOverride.Value;
+        await _rpc.CallAsync("graphics.set_logo", p);
+    }
 
-        var resp = await _rpc.CallAsync("graphics.set_logo", payload);
-        if (!resp.Ok)
-            _ctrlLog.Error("Operator", "Logo hatası: " + resp.Error);
-        RefreshVisibleLogs();
+    private async void RefreshBannersBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        await RefreshBannerFilesInternalAsync(CgBannerDirBox.Text.Trim(), (CgBannerListBox.SelectedItem as LogoFileDto)?.FileName);
+    }
+
+    private async void CgBannerListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await SendBannerUpdateAsync(true, true);
+    private async void PlayBannerOnceBtn_Click(object sender, RoutedEventArgs e) => await SendBannerUpdateAsync(true, true);
+
+    private async void QuickBannerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        bool next = !_cgBannerOn;
+        if (next && CgBannerListBox.SelectedItem == null)
+        {
+            await OpenDrawerAsync("BANNER");
+            return;
+        }
+        await SendBannerUpdateAsync(next, next);
+    }
+
+    private async Task SendBannerUpdateAsync(bool? enabledOverride, bool restart)
+    {
+        int.TryParse(CgBannerOffsetXBox.Text.Trim(), out int ox);
+        int.TryParse(CgBannerOffsetYBox.Text.Trim(), out int oy);
+        if (!double.TryParse(CgBannerOpacityBox.Text.Trim(), out double op)) op = 100.0;
+        string? file = (CgBannerListBox.SelectedItem as LogoFileDto)?.FileName;
+        var p = new Dictionary<string, object>
+        {
+            ["banner_directory"] = CgBannerDirBox.Text.Trim(),
+            ["loop"] = CgBannerLoopCheck.IsChecked == true,
+            ["offset_x"] = ox, ["offset_y"] = oy,
+            ["opacity"] = Math.Clamp(op / 100.0, 0.0, 1.0), ["restart"] = restart
+        };
+        if (!string.IsNullOrEmpty(file)) p["file_path"] = file;
+        if (enabledOverride.HasValue) p["enabled"] = enabledOverride.Value;
+        await _rpc.CallAsync("graphics.set_banner", p);
+    }
+
+    private async void SubtitleThemeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string pair) return;
+        var parts = pair.Split('|');
+        if (parts.Length == 2)
+        {
+            CgSubtitleBgColorBox.Text = parts[0];
+            CgSubtitleTextColorBox.Text = parts[1];
+            if (_rpc.IsConnected && _cgSubtitleOn) await SendSubtitleUpdateAsync(null);
+        }
+    }
+
+    private async void QuickSubtitleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        bool next = !_cgSubtitleOn;
+        if (next && string.IsNullOrWhiteSpace(CgSubtitleTextBox.Text))
+        {
+            await OpenDrawerAsync("SUBTITLE");
+            return;
+        }
+        await SendSubtitleUpdateAsync(next);
+    }
+
+    private async void ApplySubtitleBtn_Click(object sender, RoutedEventArgs e) => await SendSubtitleUpdateAsync(null);
+
+    private async Task SendSubtitleUpdateAsync(bool? enabledOverride)
+    {
+        if (!int.TryParse(CgSubtitleSpeedBox.Text.Trim(), out int spd)) spd = 140;
+        if (!int.TryParse(CgSubtitleHeightBox.Text.Trim(), out int bh)) bh = 68;
+        if (!int.TryParse(CgSubtitleYBox.Text.Trim(), out int y)) y = 985;
+        if (!int.TryParse(CgSubtitleSizeBox.Text.Trim(), out int fsz)) fsz = 36;
+        if (!double.TryParse(CgSubtitleBgOpacityBox.Text.Trim(), out double bgOp)) bgOp = 95.0;
+        var p = new Dictionary<string, object>
+        {
+            ["text"] = CgSubtitleTextBox.Text.Trim(),
+            ["scroll_enabled"] = CgSubtitleScrollCheck.IsChecked == true,
+            ["scroll_speed"] = Math.Clamp(spd, 20, 600),
+            ["bar_height"] = Math.Clamp(bh, 24, 300),
+            ["y"] = Math.Clamp(y, 0, 1050),
+            ["font_family"] = string.IsNullOrWhiteSpace(CgSubtitleFontCombo.Text) ? "Segoe UI" : CgSubtitleFontCombo.Text.Trim(),
+            ["font_size"] = Math.Clamp(fsz, 14, 160),
+            ["bold"] = CgSubtitleBoldCheck.IsChecked == true,
+            ["bg_color"] = string.IsNullOrWhiteSpace(CgSubtitleBgColorBox.Text) ? "#FFFFFF" : CgSubtitleBgColorBox.Text.Trim(),
+            ["bg_opacity"] = Math.Clamp(bgOp / 100.0, 0.0, 1.0),
+            ["text_color"] = string.IsNullOrWhiteSpace(CgSubtitleTextColorBox.Text) ? "#0F172A" : CgSubtitleTextColorBox.Text.Trim()
+        };
+        if (enabledOverride.HasValue) p["enabled"] = enabledOverride.Value;
+        await _rpc.CallAsync("graphics.set_subtitle", p);
     }
 
     private async void ClockCornerPreset_Click(object sender, RoutedEventArgs e)
@@ -1232,259 +1473,65 @@ public partial class MainWindow : Window
         {
             CgClockXBox.Text = parts[0];
             CgClockYBox.Text = parts[1];
-            if (_rpc.IsConnected) await SendClockUpdateAsync(enabledOverride: null);
+            if (_rpc.IsConnected) await SendClockUpdateAsync(null);
         }
     }
 
     private async void QuickClockBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected) return;
-        bool next = !_cgClockOn;
-        _ctrlLog.Info("Operator", next ? "SAAT YAYINA VERİLDİ" : "SAAT YAYINDAN ALINDI");
-        await SendClockUpdateAsync(enabledOverride: next);
+        await SendClockUpdateAsync(!_cgClockOn);
     }
 
-    private async void ApplyClockBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        _ctrlLog.Info("Operator", $"Saat güncellendi: pos={CgClockXBox.Text},{CgClockYBox.Text} font={CgClockFontCombo.Text} {CgClockSizeBox.Text}px");
-        await SendClockUpdateAsync(enabledOverride: null);
-    }
+    private async void ApplyClockBtn_Click(object sender, RoutedEventArgs e) => await SendClockUpdateAsync(null);
 
     private async Task SendClockUpdateAsync(bool? enabledOverride)
     {
-        if (!int.TryParse(CgClockXBox.Text.Trim(), out int x)) x = 1660;
-        if (!int.TryParse(CgClockYBox.Text.Trim(), out int y)) y = 960;
-        if (!int.TryParse(CgClockSizeBox.Text.Trim(), out int sz)) sz = 44;
-        string font = string.IsNullOrWhiteSpace(CgClockFontCombo.Text) ? "Segoe UI" : CgClockFontCombo.Text.Trim();
-        string fmt = (CgClockFormatCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "HH:mm:ss";
-        string color = string.IsNullOrWhiteSpace(CgClockColorBox.Text) ? "#FFFFFF" : CgClockColorBox.Text.Trim();
-
-        var payload = new Dictionary<string, object>
+        if (!int.TryParse(CgClockXBox.Text.Trim(), out int x)) x = 1665;
+        if (!int.TryParse(CgClockYBox.Text.Trim(), out int y)) y = 250;
+        if (!int.TryParse(CgClockSizeBox.Text.Trim(), out int sz)) sz = 38;
+        var p = new Dictionary<string, object>
         {
-            ["x"] = x,
-            ["y"] = y,
-            ["font_family"] = font,
+            ["x"] = x, ["y"] = y,
+            ["font_family"] = string.IsNullOrWhiteSpace(CgClockFontCombo.Text) ? "Segoe UI" : CgClockFontCombo.Text.Trim(),
             ["font_size"] = Math.Clamp(sz, 14, 200),
             ["bold"] = CgClockBoldCheck.IsChecked == true,
-            ["format"] = fmt,
-            ["text_color"] = color,
+            ["format"] = (CgClockFormatCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "HH:mm:ss",
+            ["text_color"] = string.IsNullOrWhiteSpace(CgClockColorBox.Text) ? "#FFFFFF" : CgClockColorBox.Text.Trim(),
             ["box_enabled"] = CgClockBoxCheck.IsChecked == true,
             ["shadow_enabled"] = CgClockShadowCheck.IsChecked == true
         };
-        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
-
-        var resp = await _rpc.CallAsync("graphics.set_clock", payload);
-        if (!resp.Ok)
-            _ctrlLog.Error("Operator", "Saat hatası: " + resp.Error);
-        RefreshVisibleLogs();
+        if (enabledOverride.HasValue) p["enabled"] = enabledOverride.Value;
+        await _rpc.CallAsync("graphics.set_clock", p);
     }
 
     private async void QuickHtmlBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected) return;
         bool next = !_cgHtmlOn;
-        string url = CgHtmlUrlBox.Text.Trim();
-        if (next && string.IsNullOrEmpty(url))
+        if (next && string.IsNullOrWhiteSpace(CgHtmlUrlBox.Text))
         {
-            MessageBox.Show("Lütfen önce '🎨 Grafik / CG' sekmesinden İmsakiye HTML dosya yolunu veya URL adresini girin.",
-                "HTML Adresi Boş", MessageBoxButton.OK, MessageBoxImage.Information);
+            await OpenDrawerAsync("IMSAKIYE");
             return;
         }
-        _ctrlLog.Info("Operator", next ? $"İMSAKİYE YAYINA VERİLDİ ({url})" : "İMSAKİYE YAYINDAN ALINDI");
-        await SendHtmlUpdateAsync(enabledOverride: next, forceReload: false);
+        await SendHtmlUpdateAsync(next, false);
     }
 
-    private async void ApplyHtmlBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        _ctrlLog.Info("Operator", $"HTML/İmsakiye adresi güncellendi: {CgHtmlUrlBox.Text.Trim()}");
-        await SendHtmlUpdateAsync(enabledOverride: null, forceReload: true);
-    }
-
-    private async void ReloadHtmlBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        _ctrlLog.Info("Operator", "HTML/İmsakiye yenilendi (Reload).");
-        var resp = await _rpc.CallAsync("graphics.reload_html");
-        if (!resp.Ok)
-            _ctrlLog.Error("Operator", "HTML yenileme hatası: " + resp.Error);
-        RefreshVisibleLogs();
-    }
+    private async void ApplyHtmlBtn_Click(object sender, RoutedEventArgs e) => await SendHtmlUpdateAsync(null, true);
+    private async void ReloadHtmlBtn_Click(object sender, RoutedEventArgs e) => await _rpc.CallAsync("graphics.reload_html");
 
     private async Task SendHtmlUpdateAsync(bool? enabledOverride, bool forceReload)
     {
-        if (!double.TryParse(CgHtmlOpacityBox.Text.Trim(), out double opPct)) opPct = 100.0;
-        if (!int.TryParse(CgHtmlFadeBox.Text.Trim(), out int fadeMs)) fadeMs = 400;
-
-        var payload = new Dictionary<string, object>
+        if (!double.TryParse(CgHtmlOpacityBox.Text.Trim(), out double op)) op = 100.0;
+        if (!int.TryParse(CgHtmlFadeBox.Text.Trim(), out int fade)) fade = 400;
+        var p = new Dictionary<string, object>
         {
             ["url"] = CgHtmlUrlBox.Text.Trim(),
-            ["opacity"] = Math.Clamp(opPct / 100.0, 0.0, 1.0),
-            ["fade_ms"] = Math.Clamp(fadeMs, 0, 5000),
+            ["opacity"] = Math.Clamp(op / 100.0, 0.0, 1.0),
+            ["fade_ms"] = Math.Clamp(fade, 0, 5000),
             ["reload"] = forceReload
         };
-        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
-
-        var resp = await _rpc.CallAsync("graphics.set_html", payload);
-        if (!resp.Ok)
-        {
-            _ctrlLog.Error("Operator", "HTML overlay hatası: " + resp.Error);
-            MessageBox.Show(resp.Error, "HTML Overlay Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        RefreshVisibleLogs();
-    }
-
-    // --- BANT REKLAMLAR (D:\Logo\banners) ---
-
-    private async Task RefreshBannerFilesInternalAsync(string directory, string? selectFile = null)
-    {
-        var resp = await _rpc.CallAsync("graphics.list_banners", new { directory });
-        if (!resp.Ok || !resp.Result.TryGetProperty("files", out var filesEl)) return;
-        var list = JsonSerializer.Deserialize<List<LogoFileDto>>(filesEl.GetRawText()) ?? new();
-        _bannerFiles.Clear();
-        foreach (var f in list) _bannerFiles.Add(f);
-
-        if (!string.IsNullOrEmpty(selectFile))
-        {
-            string target = Path.GetFileName(selectFile);
-            var match = _bannerFiles.FirstOrDefault(x =>
-                x.FileName.Equals(target, StringComparison.OrdinalIgnoreCase) ||
-                x.FullPath.Equals(selectFile, StringComparison.OrdinalIgnoreCase));
-            if (match != null) CgBannerFileCombo.SelectedItem = match;
-        }
-        else if (_bannerFiles.Count > 0 && CgBannerFileCombo.SelectedItem == null)
-        {
-            CgBannerFileCombo.SelectedIndex = 0;
-        }
-    }
-
-    private async void RefreshBannersBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        string dir = CgBannerDirBox.Text.Trim();
-        await RefreshBannerFilesInternalAsync(dir, (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName);
-    }
-
-    private async void QuickBannerBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        bool next = !_cgBannerOn;
-        string? file = (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName;
-        if (next && string.IsNullOrEmpty(file))
-        {
-            MessageBox.Show("Lütfen önce '🎨 Grafik / CG' sekmesinden bir bant reklam dosyası seçin.",
-                "Bant Reklam Seçilmedi", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        _ctrlLog.Info("Operator", next ? $"BANT REKLAM YAYINA VERİLDİ ({file})" : "BANT REKLAM YAYINDAN ALINDI");
-        await SendBannerUpdateAsync(enabledOverride: next, restart: next);
-    }
-
-    private async void PlayBannerOnceBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        string? file = (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName;
-        if (string.IsNullOrEmpty(file))
-        {
-            MessageBox.Show("Lütfen bir bant reklam dosyası seçin.", "Bant Reklam", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        _ctrlLog.Info("Operator", $"BANT REKLAM BAŞTAN VERİLDİ ({file})");
-        await SendBannerUpdateAsync(enabledOverride: true, restart: true);
-    }
-
-    private async Task SendBannerUpdateAsync(bool? enabledOverride, bool restart)
-    {
-        int.TryParse(CgBannerOffsetXBox.Text.Trim(), out int ox);
-        int.TryParse(CgBannerOffsetYBox.Text.Trim(), out int oy);
-        if (!double.TryParse(CgBannerOpacityBox.Text.Trim(), out double opPct)) opPct = 100.0;
-        string? file = (CgBannerFileCombo.SelectedItem as LogoFileDto)?.FileName;
-
-        var payload = new Dictionary<string, object>
-        {
-            ["banner_directory"] = CgBannerDirBox.Text.Trim(),
-            ["loop"] = CgBannerLoopCheck.IsChecked == true,
-            ["offset_x"] = ox,
-            ["offset_y"] = oy,
-            ["opacity"] = Math.Clamp(opPct / 100.0, 0.0, 1.0),
-            ["restart"] = restart
-        };
-        if (!string.IsNullOrEmpty(file)) payload["file_path"] = file;
-        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
-
-        var resp = await _rpc.CallAsync("graphics.set_banner", payload);
-        if (!resp.Ok)
-            _ctrlLog.Error("Operator", "Bant reklam hatası: " + resp.Error);
-        RefreshVisibleLogs();
-    }
-
-    // --- ALTYAZI / KAYAN YAZI (KJ BANT) ---
-
-    private async void SubtitleThemeBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button btn || btn.Tag is not string pair) return;
-        var parts = pair.Split('|');
-        if (parts.Length == 2)
-        {
-            CgSubtitleBgColorBox.Text = parts[0];
-            CgSubtitleTextColorBox.Text = parts[1];
-            if (_rpc.IsConnected && _cgSubtitleOn)
-                await SendSubtitleUpdateAsync(enabledOverride: null);
-        }
-    }
-
-    private async void QuickSubtitleBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        bool next = !_cgSubtitleOn;
-        if (next && string.IsNullOrWhiteSpace(CgSubtitleTextBox.Text))
-        {
-            MessageBox.Show("Lütfen önce '🎨 Grafik / CG' sekmesindeki Altyazı alanına metin girin.",
-                "Altyazı Boş", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        _ctrlLog.Info("Operator", next ? "ALTYAZI YAYINA VERİLDİ" : "ALTYAZI YAYINDAN ALINDI");
-        await SendSubtitleUpdateAsync(enabledOverride: next);
-    }
-
-    private async void ApplySubtitleBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        _ctrlLog.Info("Operator", "Altyazı metni/stili güncellendi.");
-        await SendSubtitleUpdateAsync(enabledOverride: null);
-    }
-
-    private async Task SendSubtitleUpdateAsync(bool? enabledOverride)
-    {
-        if (!int.TryParse(CgSubtitleSpeedBox.Text.Trim(), out int spd)) spd = 140;
-        if (!int.TryParse(CgSubtitleHeightBox.Text.Trim(), out int bh)) bh = 68;
-        if (!int.TryParse(CgSubtitleYBox.Text.Trim(), out int y)) y = 985;
-        if (!int.TryParse(CgSubtitleSizeBox.Text.Trim(), out int fsz)) fsz = 36;
-        if (!double.TryParse(CgSubtitleBgOpacityBox.Text.Trim(), out double bgOp)) bgOp = 95.0;
-        string font = string.IsNullOrWhiteSpace(CgSubtitleFontCombo.Text) ? "Segoe UI" : CgSubtitleFontCombo.Text.Trim();
-        string bgCol = string.IsNullOrWhiteSpace(CgSubtitleBgColorBox.Text) ? "#FFFFFF" : CgSubtitleBgColorBox.Text.Trim();
-        string txtCol = string.IsNullOrWhiteSpace(CgSubtitleTextColorBox.Text) ? "#0F172A" : CgSubtitleTextColorBox.Text.Trim();
-
-        var payload = new Dictionary<string, object>
-        {
-            ["text"] = CgSubtitleTextBox.Text.Trim(),
-            ["scroll_enabled"] = CgSubtitleScrollCheck.IsChecked == true,
-            ["scroll_speed"] = Math.Clamp(spd, 20, 600),
-            ["bar_height"] = Math.Clamp(bh, 24, 300),
-            ["y"] = Math.Clamp(y, 0, 1050),
-            ["font_family"] = font,
-            ["font_size"] = Math.Clamp(fsz, 14, 160),
-            ["bold"] = CgSubtitleBoldCheck.IsChecked == true,
-            ["bg_color"] = bgCol,
-            ["bg_opacity"] = Math.Clamp(bgOp / 100.0, 0.0, 1.0),
-            ["text_color"] = txtCol
-        };
-        if (enabledOverride.HasValue) payload["enabled"] = enabledOverride.Value;
-
-        var resp = await _rpc.CallAsync("graphics.set_subtitle", payload);
-        if (!resp.Ok)
-            _ctrlLog.Error("Operator", "Altyazı hatası: " + resp.Error);
-        RefreshVisibleLogs();
+        if (enabledOverride.HasValue) p["enabled"] = enabledOverride.Value;
+        await _rpc.CallAsync("graphics.set_html", p);
     }
 }

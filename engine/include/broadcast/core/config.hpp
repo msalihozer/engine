@@ -22,7 +22,7 @@ struct EngineConfig {
     std::string backend = "virtual"; // "virtual" | "aja" | "decklink"
     int device_index = 0;
     int sdi_output_channel = 1;
-    int sdi_output_mirror_channel = 2; // 0 = disabled; 2 = mirror Program Out to SDI 2 simultaneously
+    int sdi_output_mirror_channel = 0; // 0 = SDI 1 only (free SDI 2 for Channel 2); 2 = mirror Program Out to SDI 2
     int sdi_input_channel = 3;
     int sdi_input_secondary_channel = 4; // Explicitly configured as SDI IN (never transmit)
     std::string reference_source = "external"; // "external" | "freerun" | "sdi_in"

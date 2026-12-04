@@ -43,6 +43,10 @@ struct PlaylistItem {
     bool loop = false;
     PlaylistItemState state = PlaylistItemState::Ready;
     std::string error_message;
+    std::string logo_file;        // Optional per-item auto logo (e.g. Semerkand_Tv_Logo_Corner_HD_Reklam.png or "OFF")
+    std::string category;         // MAM category (e.g. Reklam, Dini, Haber, Tanıtım)
+    bool file_missing = false;    // True if physical file does not exist on playout disk
+    std::string warning_text;     // Non-fatal broadcast compliance/audio/duration warning
 };
 
 enum class TransportState {
@@ -157,9 +161,19 @@ public:
     // Playlist Management
     std::vector<PlaylistItem> GetPlaylist() const;
     std::string AddClip(const std::string& file_path, int64_t in_frame = 0, int64_t out_frame = -1, bool loop = false, std::string* error_out = nullptr);
+    std::string AddClipEx(const std::string& file_path, const std::string& title_override,
+                          int64_t in_frame, int64_t out_frame, bool loop,
+                          const std::string& logo_file, const std::string& category,
+                          bool allow_missing, int64_t expected_duration_frames,
+                          int insert_index, std::string* error_out = nullptr);
     std::string AddLiveItem(const std::string& title, int64_t duration_frames = 0);
     bool RemoveItem(const std::string& item_id);
     bool MoveItem(const std::string& item_id, size_t to_index);
+    bool UpdateItem(const std::string& item_id, const std::string* title,
+                    const std::string* logo_file, const std::string* category,
+                    const int64_t* in_frame, const int64_t* out_frame,
+                    const bool* loop, std::string* error_out = nullptr);
+    int VerifyPlaylistFiles();
     void ClearPlaylist();
 
     // Transport Controls
@@ -168,6 +182,7 @@ public:
     void Pause();
     void Stop();
     bool TakeNext(std::string* error_out = nullptr);
+    bool JumpToItem(const std::string& item_id, std::string* error_out = nullptr);
     void SetLiveOverride(bool enabled);
     void SetEmergencySlate(bool enabled);
 
@@ -190,6 +205,7 @@ private:
     void TriggerPrerollNextLocked();
     void PrerollWorkerLoop();
     void AdvanceToNextOnAir();
+    void ApplyItemLogoIfConfigured(const PlaylistItem& item);
     MediaFramePtr MakeFailsafeFrame(int64_t output_seq, const std::string& reason);
     MediaFramePtr MakeHoldOrBlackFrame(int64_t output_seq, const MediaFramePtr& hold_src, const std::string& reason);
     std::string GenerateItemId();

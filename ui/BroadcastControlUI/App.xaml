@@ -3,23 +3,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="BgDeep" Color="#0D0F14"/>
-        <SolidColorBrush x:Key="BgPanel" Color="#151922"/>
-        <SolidColorBrush x:Key="BgCard" Color="#1C222E"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#2A3142"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#F0F4FA"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#8E9BB2"/>
-        <SolidColorBrush x:Key="TallyOnAir" Color="#E53935"/>
-        <SolidColorBrush x:Key="TallyCued" Color="#2E7D32"/>
-        <SolidColorBrush x:Key="TallyLive" Color="#F57C00"/>
-        <SolidColorBrush x:Key="AccentBlue" Color="#1E88E5"/>
+        <SolidColorBrush x:Key="BgDeep" Color="#141414"/>
+        <SolidColorBrush x:Key="BgPanel" Color="#1D1D1D"/>
+        <SolidColorBrush x:Key="BgTile" Color="#000000"/>
+        <SolidColorBrush x:Key="BgRail" Color="#181A1F"/>
+        <SolidColorBrush x:Key="BgDrawer" Color="#1B1E24"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#32353D"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#F0F2F5"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#9AA0A8"/>
 
         <Style TargetType="Button" x:Key="McrButton">
-            <Setter Property="Background" Value="#252C3B"/>
-            <Setter Property="Foreground" Value="#F0F4FA"/>
-            <Setter Property="BorderBrush" Value="#364156"/>
+            <Setter Property="Background" Value="#2A2D34"/>
+            <Setter Property="Foreground" Value="#F0F2F5"/>
+            <Setter Property="BorderBrush" Value="#434854"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -29,15 +27,15 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                CornerRadius="3" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.88"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#3A3F4B"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.72"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
@@ -48,28 +46,78 @@
             </Setter>
         </Style>
 
-        <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="#B0BEC5"/>
-            <Setter Property="Background" Value="#1B2230"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+        <!-- Cinegy-Style Square Transport Icon Button -->
+        <Style TargetType="Button" x:Key="TransportIconBtn">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="Background" Value="#3E4044"/>
+            <Setter Property="Foreground" Value="#F2F4F8"/>
+            <Setter Property="BorderBrush" Value="#5A5D63"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="TabBd" Background="{TemplateBinding Background}"
-                                BorderBrush="#2A3142" BorderThickness="1,1,1,0"
-                                CornerRadius="4,4,0,0" Padding="{TemplateBinding Padding}" Margin="0,0,4,0">
-                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="2">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBd" Property="Background" Value="#1E88E5"/>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#52555B"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2B2D31"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Left Collapsible Sidebar Rail Button -->
+        <Style TargetType="Button" x:Key="RailButton">
+            <Setter Property="Width" Value="58"/>
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#B0B7C3"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="3,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="2,4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#262B35"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style TargetType="TextBox" x:Key="DarkInput">
+            <Setter Property="Background" Value="#0E1014"/>
+            <Setter Property="Foreground" Value="#F0F4FA"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="BorderBrush" Value="#3A404D"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
     </Application.Resources>
 </Application>

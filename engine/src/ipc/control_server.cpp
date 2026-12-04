@@ -506,6 +506,10 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             o["loop"] = it.loop;
             o["state"] = ItemStateToString(it.state);
             o["error_message"] = it.error_message;
+            o["logo_file"] = it.logo_file;
+            o["category"] = it.category;
+            o["file_missing"] = it.file_missing;
+            o["warning_text"] = it.warning_text;
             arr.PushBack(std::move(o));
         }
         JsonValue res = JsonValue::MakeObject();
@@ -515,16 +519,51 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
 
     if (method == "playlist.add_clip") {
         std::string path = params.Find("path") ? params.Find("path")->AsString("") : "";
+        std::string title = params.Find("title") ? params.Find("title")->AsString("") : "";
         int64_t in_f = params.Find("in_frame") ? params.Find("in_frame")->AsInt(0) : 0;
         int64_t out_f = params.Find("out_frame") ? params.Find("out_frame")->AsInt(-1) : -1;
         bool loop = params.Find("loop") ? params.Find("loop")->AsBool(false) : false;
-        std::string id = engine_.AddClip(path, in_f, out_f, loop, &err);
+        std::string logo_file = params.Find("logo_file") ? params.Find("logo_file")->AsString("") : "";
+        std::string category = params.Find("category") ? params.Find("category")->AsString("") : "";
+        bool allow_missing = params.Find("allow_missing") ? params.Find("allow_missing")->AsBool(false) : false;
+        int64_t exp_dur = params.Find("expected_duration_frames") ? params.Find("expected_duration_frames")->AsInt(0) : 0;
+        int insert_idx = params.Find("insert_index") ? static_cast<int>(params.Find("insert_index")->AsInt(-1)) : -1;
+        std::string id = engine_.AddClipEx(path, title, in_f, out_f, loop, logo_file, category,
+                                           allow_missing, exp_dur, insert_idx, &err);
         if (id.empty()) {
             ok = false;
             return JsonValue::MakeObject();
         }
         JsonValue res = JsonValue::MakeObject();
         res["item_id"] = id;
+        return res;
+    }
+
+    if (method == "playlist.update_item") {
+        std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
+        std::string title_v, logo_v, cat_v;
+        int64_t in_v = 0, out_v = -1;
+        bool loop_v = false;
+        const std::string* p_title = nullptr;
+        const std::string* p_logo = nullptr;
+        const std::string* p_cat = nullptr;
+        const int64_t* p_in = nullptr;
+        const int64_t* p_out = nullptr;
+        const bool* p_loop = nullptr;
+        if (auto* v = params.Find("title")) { title_v = v->AsString(""); p_title = &title_v; }
+        if (auto* v = params.Find("logo_file")) { logo_v = v->AsString(""); p_logo = &logo_v; }
+        if (auto* v = params.Find("category")) { cat_v = v->AsString(""); p_cat = &cat_v; }
+        if (auto* v = params.Find("in_frame")) { in_v = v->AsInt(0); p_in = &in_v; }
+        if (auto* v = params.Find("out_frame")) { out_v = v->AsInt(-1); p_out = &out_v; }
+        if (auto* v = params.Find("loop")) { loop_v = v->AsBool(false); p_loop = &loop_v; }
+        ok = engine_.UpdateItem(id, p_title, p_logo, p_cat, p_in, p_out, p_loop, &err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "playlist.verify_files") {
+        int missing = engine_.VerifyPlaylistFiles();
+        JsonValue res = JsonValue::MakeObject();
+        res["missing_count"] = missing;
         return res;
     }
 
@@ -580,6 +619,12 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
 
     if (method == "transport.next") {
         ok = engine_.TakeNext(&err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.jump") {
+        std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
+        ok = engine_.JumpToItem(id, &err);
         return JsonValue::MakeObject();
     }
 

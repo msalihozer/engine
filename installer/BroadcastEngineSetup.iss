@@ -144,7 +144,7 @@ begin
 
   HardwarePage.Add('Sunucu Kimliği (Node ID):', False);
   HardwarePage.Add('Kart İndeksi (0 = İlk AJA Kartı):', False);
-  HardwarePage.Add('SDI Çıkış Kanalı (1 → SDI 1+2 OUT):', False);
+  HardwarePage.Add('SDI Çıkış Kanalı (1 = Kanal 1 / SDI 1 Only):', False);
   HardwarePage.Add('SDI Giriş Kanalı (3 → SDI 3+4 IN):', False);
 
   HardwarePage.Values[0] := 'dell-master-01';
@@ -244,7 +244,7 @@ begin
         '    "backend": "' + Backend + '",' + #13#10 +
         '    "device_index": ' + DevIdx + ',' + #13#10 +
         '    "sdi_output_channel": ' + SdiOut + ',' + #13#10 +
-        '    "sdi_output_mirror_channel": 2,' + #13#10 +
+        '    "sdi_output_mirror_channel": 0,' + #13#10 +
         '    "sdi_input_channel": ' + SdiIn + ',' + #13#10 +
         '    "sdi_input_secondary_channel": 4,' + #13#10 +
         '    "reference_source": "external",' + #13#10 +

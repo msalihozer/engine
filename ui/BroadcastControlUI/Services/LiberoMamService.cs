@@ -1,0 +1,188 @@
+using System.IO;
+using Microsoft.Data.SqlClient;
+using BroadcastControlUI.Models;
+
+namespace BroadcastControlUI.Services;
+
+public sealed class LiberoMamService
+{
+    private ControllerSettings _settings;
+
+    public LiberoMamService(ControllerSettings settings)
+    {
+        _settings = settings;
+    }
+
+    public void UpdateSettings(ControllerSettings settings) => _settings = settings;
+
+    private string BuildConnectionString(string? passwordOverride = null)
+    {
+        var csb = new SqlConnectionStringBuilder
+        {
+            DataSource = _settings.MamServer,
+            InitialCatalog = _settings.MamDatabase,
+            UserID = _settings.MamUser,
+            Password = passwordOverride ?? _settings.MamPassword,
+            Encrypt = false,
+            TrustServerCertificate = true,
+            ConnectTimeout = 4
+        };
+        return csb.ConnectionString;
+    }
+
+    private async Task<SqlConnection> OpenConnectionAsync()
+    {
+        try
+        {
+            var conn = new SqlConnection(BuildConnectionString());
+            await conn.OpenAsync();
+            return conn;
+        }
+        catch (SqlException) when (_settings.MamPassword == "Passw0rd")
+        {
+            var conn = new SqlConnection(BuildConnectionString("Passw0rd*"));
+            await conn.OpenAsync();
+            _settings.MamPassword = "Passw0rd*";
+            return conn;
+        }
+    }
+
+    public async Task<(bool Ok, string Message, int TotalActiveFiles)> TestConnectionAsync()
+    {
+        try
+        {
+            await using var conn = await OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM dbo.Files WHERE ISNULL(deleted,0)=0 AND ISNULL(isDirectory,0)=0";
+            int count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+            return (true, $"MAM Bağlı ({_settings.MamServer}/{_settings.MamDatabase} — {count:N0} klip)", count);
+        }
+        catch (Exception ex)
+        {
+            return (false, $"MAM bağlantı hatası: {ex.Message}", 0);
+        }
+    }
+
+    public async Task<List<MamCategoryDto>> GetCategoriesAsync()
+    {
+        var list = new List<MamCategoryDto> { new() { CategoryId = 0, CategoryName = "Tümü" } };
+        try
+        {
+            await using var conn = await OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT categoryId, categoryName FROM dbo.Categories ORDER BY categoryName";
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                list.Add(new MamCategoryDto
+                {
+                    CategoryId = r.GetInt32(0),
+                    CategoryName = r.IsDBNull(1) ? "" : r.GetString(1)
+                });
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    public async Task<List<MamMediaItemDto>> SearchMediaAsync(string query, int categoryId, bool onlyOnPlayoutServer, int limit = 250)
+    {
+        var results = new List<MamMediaItemDto>();
+        await using var conn = await OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+
+        string filterWhere = "WHERE ISNULL(f.deleted,0)=0 AND ISNULL(f.isDirectory,0)=0";
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            filterWhere += " AND (f.name LIKE @q OR f.fileName LIKE @q OR ISNULL(f.tags,'') LIKE @q)";
+            cmd.Parameters.AddWithValue("@q", "%" + query.Trim() + "%");
+        }
+        if (categoryId > 0)
+        {
+            filterWhere += " AND f.categoryId = @catId";
+            cmd.Parameters.AddWithValue("@catId", categoryId);
+        }
+        if (onlyOnPlayoutServer)
+        {
+            filterWhere += " AND EXISTS (SELECT 1 FROM dbo.FileLocations fl WHERE fl.fileId=f.fileId AND fl.storageId=@stId AND ISNULL(fl.deleted,0)=0 AND ISNULL(fl.transferred,1)=1)";
+        }
+
+        cmd.Parameters.AddWithValue("@stId", _settings.MamPlayoutStorageId);
+
+        cmd.CommandText = $@"
+SELECT TOP ({Math.Clamp(limit, 20, 1000)})
+    f.fileId,
+    ISNULL(f.name, '') AS clipName,
+    ISNULL(f.fileName, '') AS fileName,
+    ISNULL(f.duration, 0) AS durationMs,
+    ISNULL(f.width, 1920) AS width,
+    ISNULL(f.height, 1080) AS height,
+    ISNULL(f.codec, '') AS codec,
+    ISNULL(f.fileSize, 0) AS fileSize,
+    ISNULL(c.categoryName, '') AS categoryName,
+    f.fileCreateTime,
+    (SELECT TOP 1 fl.filePath FROM dbo.FileLocations fl
+     WHERE fl.fileId=f.fileId AND fl.storageId=@stId AND ISNULL(fl.deleted,0)=0
+     ORDER BY fl.id DESC) AS playoutPath,
+    (SELECT TOP 1 fl.filePath FROM dbo.FileLocations fl
+     WHERE fl.fileId=f.fileId AND fl.isMain=1 AND ISNULL(fl.deleted,0)=0
+     ORDER BY fl.id DESC) AS highResPath
+FROM dbo.Files f
+LEFT JOIN dbo.Categories c ON c.categoryId = f.categoryId
+{filterWhere}
+ORDER BY f.fileId DESC";
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            int fileId = r.GetInt32(0);
+            string clipName = r.GetString(1);
+            string fileName = r.GetString(2);
+            long durMs = Convert.ToInt64(r.GetValue(3));
+            int w = Convert.ToInt32(r.GetValue(4));
+            int h = Convert.ToInt32(r.GetValue(5));
+            string codec = r.GetString(6);
+            long fsize = Convert.ToInt64(r.GetValue(7));
+            string cat = r.GetString(8);
+            DateTime created = r.IsDBNull(9) ? DateTime.MinValue : r.GetDateTime(9);
+            string playoutPath = r.IsDBNull(10) ? "" : r.GetString(10);
+            string highResPath = r.IsDBNull(11) ? "" : r.GetString(11);
+
+            string resolvedFileName = !string.IsNullOrEmpty(playoutPath)
+                ? Path.GetFileName(playoutPath)
+                : (!string.IsNullOrEmpty(fileName) ? fileName : clipName + ".mxf");
+
+            results.Add(new MamMediaItemDto
+            {
+                FileId = fileId,
+                Name = string.IsNullOrEmpty(clipName) ? Path.GetFileNameWithoutExtension(resolvedFileName) : clipName,
+                FileName = resolvedFileName,
+                DurationMs = durMs,
+                Width = w,
+                Height = h,
+                Codec = codec,
+                FileSizeBytes = fsize,
+                CategoryName = cat,
+                CreatedAt = created,
+                OnPlayoutServer = !string.IsNullOrEmpty(playoutPath),
+                PlayoutUncPath = playoutPath,
+                HighResPath = highResPath
+            });
+        }
+        return results;
+    }
+
+    public static string SuggestLogoForItem(string title, string category, bool autoEnabled)
+    {
+        if (!autoEnabled) return "";
+        string lowTitle = (title ?? "").ToLowerInvariant();
+        string lowCat = (category ?? "").ToLowerInvariant();
+        if (lowCat.Contains("reklam") || lowTitle.StartsWith("reklam") || lowTitle.StartsWith("r_"))
+            return "Semerkand_Tv_Logo_Corner_HD_Reklam.png";
+        if (lowTitle.Contains("tekrar"))
+            return "Semerkand_Tv_Logo_Corner_HD_Tekrar.mov";
+        if (lowTitle.Contains("canli") || lowTitle.Contains("canlı"))
+            return "Semerkand_Tv_Logo_Corner_HD_Canli.mov";
+        return "";
+    }
+}

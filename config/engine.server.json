@@ -15,7 +15,7 @@
     "backend": "aja",
     "device_index": 0,
     "sdi_output_channel": 1,
-    "sdi_output_mirror_channel": 2,
+    "sdi_output_mirror_channel": 0,
     "sdi_input_channel": 3,
     "sdi_input_secondary_channel": 4,
     "reference_source": "external",

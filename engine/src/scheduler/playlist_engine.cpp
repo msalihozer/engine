@@ -302,33 +302,168 @@ std::vector<PlaylistItem> PlaylistEngine::GetPlaylist() const {
 }
 
 std::string PlaylistEngine::AddClip(const std::string& file_path, int64_t in_frame, int64_t out_frame, bool loop, std::string* error_out) {
-    ClipMetadata meta = MxfProbe::ProbeFile(file_path);
-    if (!meta.valid) {
-        if (error_out) *error_out = "Invalid media file: " + (meta.error.empty() ? file_path : meta.error);
-        return "";
+    return AddClipEx(file_path, "", in_frame, out_frame, loop, "", "", false, 0, -1, error_out);
+}
+
+std::string PlaylistEngine::AddClipEx(const std::string& file_path, const std::string& title_override,
+                                      int64_t in_frame, int64_t out_frame, bool loop,
+                                      const std::string& logo_file, const std::string& category,
+                                      bool allow_missing, int64_t expected_duration_frames,
+                                      int insert_index, std::string* error_out) {
+    // Resolve relative filename inside clips_directory if not an absolute path
+    std::string resolved_path = file_path;
+    if (!resolved_path.empty()) {
+        std::filesystem::path fp(resolved_path);
+        if (!fp.is_absolute() && !config_.clips_directory.empty()) {
+            resolved_path = (std::filesystem::path(config_.clips_directory) / fp).string();
+        }
     }
 
+    ClipMetadata meta = MxfProbe::ProbeFile(resolved_path);
     PlaylistItem item;
     item.id = GenerateItemId();
     item.type = PlaylistItemType::Clip;
-    item.title = meta.file_name;
-    item.file_path = file_path;
-    item.in_frame = std::max<int64_t>(0, in_frame);
-    item.out_frame = (out_frame > item.in_frame && out_frame <= meta.duration_frames) ? out_frame : meta.duration_frames;
-    item.duration_frames = std::max<int64_t>(0, item.out_frame - item.in_frame);
+    item.file_path = resolved_path;
     item.loop = loop;
-    item.state = PlaylistItemState::Ready;
+    item.logo_file = logo_file;
+    item.category = category;
+
+    if (!meta.valid) {
+        if (!allow_missing) {
+            if (error_out) *error_out = "Invalid media file: " + (meta.error.empty() ? resolved_path : meta.error);
+            return "";
+        }
+        item.title = !title_override.empty() ? title_override : std::filesystem::path(resolved_path).filename().string();
+        item.in_frame = std::max<int64_t>(0, in_frame);
+        int64_t dur = std::max<int64_t>(0, expected_duration_frames);
+        item.out_frame = (out_frame > item.in_frame) ? out_frame : (item.in_frame + dur);
+        item.duration_frames = std::max<int64_t>(0, item.out_frame - item.in_frame);
+        item.file_missing = true;
+        item.error_message = meta.error.empty() ? "Dosya diskte bulunamadı" : meta.error;
+        item.state = PlaylistItemState::Ready;
+    } else {
+        item.title = !title_override.empty() ? title_override : meta.file_name;
+        item.in_frame = std::max<int64_t>(0, in_frame);
+        item.out_frame = (out_frame > item.in_frame && out_frame <= meta.duration_frames) ? out_frame : meta.duration_frames;
+        item.duration_frames = std::max<int64_t>(0, item.out_frame - item.in_frame);
+        item.file_missing = false;
+        if (!meta.broadcast_compliant && !meta.compliance_note.empty()) {
+            item.warning_text = meta.compliance_note;
+        }
+        item.state = PlaylistItemState::Ready;
+    }
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
-        playlist_.push_back(item);
+        if (insert_index >= 0 && insert_index <= static_cast<int>(playlist_.size())) {
+            playlist_.insert(playlist_.begin() + insert_index, item);
+            if (active_index_ >= insert_index) active_index_++;
+            if (cued_index_ >= insert_index) cued_index_++;
+        } else {
+            playlist_.push_back(item);
+        }
         if (transport_state_ == TransportState::Playing && cued_index_ < 0) {
             TriggerPrerollNextLocked();
         }
     }
     SaveState();
-    BC_LOG_INFO("PlaylistEngine", "Added clip to rundown: " + item.title + " (" + std::to_string(item.duration_frames) + " frames)");
+    BC_LOG_INFO("PlaylistEngine", "Added clip to rundown: " + item.title +
+                                  " (" + std::to_string(item.duration_frames) + " frames" +
+                                  (item.file_missing ? ", MISSING" : "") + ")");
     return item.id;
+}
+
+bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* title,
+                                const std::string* logo_file, const std::string* category,
+                                const int64_t* in_frame, const int64_t* out_frame,
+                                const bool* loop, std::string* error_out) {
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        int idx = FindItemIndexLocked(item_id);
+        if (idx < 0) {
+            if (error_out) *error_out = "Playlist item not found: " + item_id;
+            return false;
+        }
+        auto& it = playlist_[idx];
+        if (title) it.title = *title;
+        if (logo_file) it.logo_file = *logo_file;
+        if (category) it.category = *category;
+        if (loop) it.loop = *loop;
+        if (in_frame) it.in_frame = std::max<int64_t>(0, *in_frame);
+        if (out_frame) it.out_frame = *out_frame;
+        if (it.out_frame > it.in_frame) {
+            it.duration_frames = it.out_frame - it.in_frame;
+        }
+    }
+    SaveState();
+    return true;
+}
+
+int PlaylistEngine::VerifyPlaylistFiles() {
+    std::vector<PlaylistItem> snapshot = GetPlaylist();
+    int missing_count = 0;
+
+    for (auto& it : snapshot) {
+        if (it.type != PlaylistItemType::Clip) continue;
+        std::error_code ec;
+        bool exists = !it.file_path.empty() && std::filesystem::exists(it.file_path, ec);
+        bool now_missing = !exists;
+        std::string warn;
+        std::string err_msg;
+        int64_t probed_dur = it.duration_frames;
+        int64_t probed_out = it.out_frame;
+
+        if (!exists) {
+            missing_count++;
+            err_msg = "Dosya diskte yok: " + it.file_path;
+        } else if (it.file_missing || it.duration_frames <= 0) {
+            ClipMetadata meta = MxfProbe::ProbeFile(it.file_path);
+            if (!meta.valid) {
+                now_missing = true;
+                missing_count++;
+                err_msg = meta.error.empty() ? "Okunamayan dosya" : meta.error;
+            } else {
+                probed_out = (it.out_frame > it.in_frame && it.out_frame <= meta.duration_frames)
+                                 ? it.out_frame
+                                 : meta.duration_frames;
+                probed_dur = std::max<int64_t>(0, probed_out - it.in_frame);
+                if (!meta.broadcast_compliant && !meta.compliance_note.empty()) {
+                    warn = meta.compliance_note;
+                }
+            }
+        } else {
+            warn = it.warning_text;
+        }
+
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        int idx = FindItemIndexLocked(it.id);
+        if (idx >= 0) {
+            playlist_[idx].file_missing = now_missing;
+            playlist_[idx].error_message = err_msg;
+            playlist_[idx].warning_text = warn;
+            playlist_[idx].duration_frames = probed_dur;
+            playlist_[idx].out_frame = probed_out;
+            if (!now_missing && playlist_[idx].state == PlaylistItemState::Error) {
+                playlist_[idx].state = PlaylistItemState::Ready;
+            }
+        }
+    }
+    SaveState();
+    return missing_count;
+}
+
+void PlaylistEngine::ApplyItemLogoIfConfigured(const PlaylistItem& item) {
+    if (item.logo_file.empty()) return;
+    OverlayCompositor* comp = compositor_.load(std::memory_order_acquire);
+    if (!comp) return;
+    LogoOverlayConfig lc = comp->GetConfig().logo;
+    if (item.logo_file == "OFF" || item.logo_file == "NONE" || item.logo_file == "-") {
+        lc.enabled = false;
+    } else {
+        lc.file_path = item.logo_file;
+        lc.enabled = true;
+    }
+    comp->SetLogoConfig(lc);
 }
 
 std::string PlaylistEngine::AddLiveItem(const std::string& title, int64_t duration_frames) {
@@ -513,6 +648,7 @@ bool PlaylistEngine::Play(std::string* error_out) {
     }
 
     SaveState();
+    ApplyItemLogoIfConfigured(to_load);
     BC_LOG_INFO("PlaylistEngine", "ON AIR: " + to_load.title);
     return true;
 }
@@ -543,43 +679,111 @@ void PlaylistEngine::Stop() {
 }
 
 void PlaylistEngine::AdvanceToNextOnAir() {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
-        playlist_[active_index_].state = PlaylistItemState::Done;
-        BC_LOG_INFO("ClipAudit",
-                    "FINISHED clip=" + playlist_[active_index_].title +
-                    " played_frames=" + std::to_string(active_clip_played_frames_) +
-                    " underruns=" + std::to_string(underrun_frames_.load(std::memory_order_relaxed)) +
-                    " audio_shortfalls=" + std::to_string(audio_shortfall_frames_.load(std::memory_order_relaxed)) +
-                    " silence_frames=" + std::to_string(audio_silence_frames_.load(std::memory_order_relaxed)));
-    }
+    PlaylistItem on_air_copy;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
+            playlist_[active_index_].state = PlaylistItemState::Done;
+            BC_LOG_INFO("ClipAudit",
+                        "FINISHED clip=" + playlist_[active_index_].title +
+                        " played_frames=" + std::to_string(active_clip_played_frames_) +
+                        " underruns=" + std::to_string(underrun_frames_.load(std::memory_order_relaxed)) +
+                        " audio_shortfalls=" + std::to_string(audio_shortfall_frames_.load(std::memory_order_relaxed)) +
+                        " silence_frames=" + std::to_string(audio_silence_frames_.load(std::memory_order_relaxed)));
+        }
 
-    int next_idx = (cued_index_ >= 0 && cued_index_ < static_cast<int>(playlist_.size()))
-                       ? cued_index_
-                       : FindNextRunnableIndexLocked(active_index_);
+        int next_idx = (cued_index_ >= 0 && cued_index_ < static_cast<int>(playlist_.size()))
+                           ? cued_index_
+                           : FindNextRunnableIndexLocked(active_index_);
 
-    if (next_idx < 0) {
-        BC_LOG_INFO("PlaylistEngine", "End of rundown reached; switching to failsafe/black.");
-        transport_state_ = TransportState::Stopped;
-        active_index_ = -1;
+        if (next_idx < 0) {
+            BC_LOG_INFO("PlaylistEngine", "End of rundown reached; switching to failsafe/black.");
+            transport_state_ = TransportState::Stopped;
+            active_index_ = -1;
+            cued_index_ = -1;
+            return;
+        }
+
+        active_index_ = next_idx;
         cued_index_ = -1;
-        return;
+        active_clip_played_frames_ = 0;
+        active_live_elapsed_frames_ = 0;
+        playlist_[active_index_].state = PlaylistItemState::OnAir;
+        on_air_copy = playlist_[active_index_];
+
+        if (playlist_[active_index_].type == PlaylistItemType::Clip) {
+            // Atomic O(1) swap of active and standby decoder slots -> ZERO dropped frames!
+            std::swap(active_slot_idx_, standby_slot_idx_);
+            gapless_switches_.fetch_add(1, std::memory_order_relaxed);
+        }
+
+        BC_LOG_INFO("PlaylistEngine", "GAPLESS SWITCH -> ON AIR: " + playlist_[active_index_].title);
+        TriggerPrerollNextLocked();
+    }
+    ApplyItemLogoIfConfigured(on_air_copy);
+}
+
+bool PlaylistEngine::JumpToItem(const std::string& item_id, std::string* error_out) {
+    PlaylistItem target;
+    int target_idx = -1;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        target_idx = FindItemIndexLocked(item_id);
+        if (target_idx < 0 || target_idx >= static_cast<int>(playlist_.size())) {
+            if (error_out) *error_out = "Jump target item not found: " + item_id;
+            return false;
+        }
+        target = playlist_[target_idx];
     }
 
-    active_index_ = next_idx;
-    cued_index_ = -1;
-    active_clip_played_frames_ = 0;
-    active_live_elapsed_frames_ = 0;
-    playlist_[active_index_].state = PlaylistItemState::OnAir;
-
-    if (playlist_[active_index_].type == PlaylistItemType::Clip) {
-        // Atomic O(1) swap of active and standby decoder slots -> ZERO dropped frames!
-        std::swap(active_slot_idx_, standby_slot_idx_);
-        gapless_switches_.fetch_add(1, std::memory_order_relaxed);
+    if (target.type == PlaylistItemType::Clip) {
+        std::string err;
+        if (!slots_[standby_slot_idx_]->Load(target, &err)) {
+            if (error_out) *error_out = err;
+            std::lock_guard<std::mutex> lock(state_mutex_);
+            int idx = FindItemIndexLocked(item_id);
+            if (idx >= 0) {
+                playlist_[idx].state = PlaylistItemState::Error;
+                playlist_[idx].error_message = err;
+                playlist_[idx].file_missing = true;
+            }
+            return false;
+        }
+        for (int i = 0; i < 100 && slots_[standby_slot_idx_]->BufferDepth() < 4 && !slots_[standby_slot_idx_]->IsEof(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
     }
 
-    BC_LOG_INFO("PlaylistEngine", "GAPLESS SWITCH -> ON AIR: " + playlist_[active_index_].title);
-    TriggerPrerollNextLocked();
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        int idx = FindItemIndexLocked(item_id);
+        if (idx < 0) return false;
+        if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size()) && active_index_ != idx) {
+            playlist_[active_index_].state = PlaylistItemState::Done;
+        }
+        for (int i = 0; i < static_cast<int>(playlist_.size()); ++i) {
+            if (playlist_[i].state == PlaylistItemState::Cued) playlist_[i].state = PlaylistItemState::Ready;
+        }
+        active_index_ = idx;
+        cued_index_ = -1;
+        active_clip_played_frames_ = 0;
+        active_live_elapsed_frames_ = 0;
+        paused_hold_frame_.reset();
+        transport_state_ = TransportState::Playing;
+        playlist_[active_index_].state = PlaylistItemState::OnAir;
+        playlist_[active_index_].file_missing = false;
+        playlist_[active_index_].error_message.clear();
+        if (target.type == PlaylistItemType::Clip) {
+            std::swap(active_slot_idx_, standby_slot_idx_);
+            gapless_switches_.fetch_add(1, std::memory_order_relaxed);
+        }
+        TriggerPrerollNextLocked();
+    }
+
+    SaveState();
+    ApplyItemLogoIfConfigured(target);
+    BC_LOG_INFO("PlaylistEngine", "JUMP -> ON AIR: " + target.title);
+    return true;
 }
 
 bool PlaylistEngine::TakeNext(std::string* error_out) {
@@ -1034,6 +1238,10 @@ bool PlaylistEngine::SaveState() const {
                 o["out_frame"] = item.out_frame;
                 o["duration_frames"] = item.duration_frames;
                 o["loop"] = item.loop;
+                o["logo_file"] = item.logo_file;
+                o["category"] = item.category;
+                o["file_missing"] = item.file_missing;
+                o["warning_text"] = item.warning_text;
                 arr.PushBack(std::move(o));
             }
         }
@@ -1086,6 +1294,10 @@ bool PlaylistEngine::LoadState() {
         it.out_frame = elem.Find("out_frame") ? elem.Find("out_frame")->AsInt(-1) : -1;
         it.duration_frames = elem.Find("duration_frames") ? elem.Find("duration_frames")->AsInt(0) : 0;
         it.loop = elem.Find("loop") ? elem.Find("loop")->AsBool(false) : false;
+        it.logo_file = elem.Find("logo_file") ? elem.Find("logo_file")->AsString("") : "";
+        it.category = elem.Find("category") ? elem.Find("category")->AsString("") : "";
+        it.file_missing = elem.Find("file_missing") ? elem.Find("file_missing")->AsBool(false) : false;
+        it.warning_text = elem.Find("warning_text") ? elem.Find("warning_text")->AsString("") : "";
         it.state = PlaylistItemState::Ready;
         playlist_.push_back(std::move(it));
     }
