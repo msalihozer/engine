@@ -80,15 +80,15 @@
             </Setter>
         </Style>
 
-        <!-- Left Collapsible Sidebar Rail Button -->
+        <!-- Right Collapsible Sidebar Rail Button -->
         <Style TargetType="Button" x:Key="RailButton">
-            <Setter Property="Width" Value="58"/>
-            <Setter Property="Height" Value="48"/>
+            <Setter Property="Width" Value="60"/>
+            <Setter Property="Height" Value="50"/>
             <Setter Property="Margin" Value="0,0,0,2"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#B0B7C3"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="3,0,0,0"/>
+            <Setter Property="BorderThickness" Value="0,0,3,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -103,6 +103,33 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#262B35"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Window Chrome Mini Action Button (Pop-out / Close) -->
+        <Style TargetType="Button" x:Key="WinChromeBtn">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#B0B7C3"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="2">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3A4252"/>
+                                <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

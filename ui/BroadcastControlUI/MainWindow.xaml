@@ -29,663 +29,22 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock x:Name="ChannelTitleText" Text="Semerkand-TV" FontSize="18" FontWeight="Bold" Foreground="#F5F7FA" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="ChannelTitleText" Text="Semerkand-TV" FontSize="18" FontWeight="Bold" Foreground="#F5F7FA" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- MAIN WORKSPACE: LEFT RAIL + COLLAPSIBLE DRAWER + RIGHT CINEGY PLAYOUT DECK -->
+        <!-- MAIN WORKSPACE: LEFT CINEGY PLAYOUT DECK + SPLITTER + RIGHT DOCKED TOOL WINDOWS + FAR-RIGHT RAIL -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="680"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition x:Name="RightDockColumn" Width="0"/>
                 <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 1. LEFT VERTICAL ICON RAIL (ALWAYS VISIBLE, PANELS CLOSED BY DEFAULT) -->
-            <Border Grid.Column="0" Background="{StaticResource BgRail}" BorderBrush="#2B2E36" BorderThickness="0,0,1,0">
-                <DockPanel LastChildFill="False">
-                    <StackPanel DockPanel.Dock="Top" Margin="0,4,0,0">
-                        <Button x:Name="RailLogoBtn" Tag="LOGO" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Köşe Logo (D:\Logo)">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="🖼" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Logo" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RailBannerBtn" Tag="BANNER" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Bant Reklamlar (D:\Logo\banners)">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="📢" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Banner" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RailSubtitleBtn" Tag="SUBTITLE" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Altyazı / Kayan Yazı (KJ)">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="💬" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Altyazı" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RailSearchBtn" Tag="SEARCH" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="MAM (192.168.3.254) ve Disk Klip Arama">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="🔍" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Search" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RailClockBtn" Tag="CLOCK" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Canlı Saat Ayarları">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="🕐" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Saat" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RailImsakiyeBtn" Tag="IMSAKIYE" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="İmsakiye HTML Overlay (CEF)">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="🕌" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="İmsakiye" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RailClipPlayerBtn" Tag="CLIPPLAYER" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Clip Player / Trim / Live / Akış Araçları">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="🎬" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Clip Plr" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RailPropsBtn" Tag="PROPERTIES" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Seçili Öğe Özellikleri ve Logo Atama">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="📋" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Özellik" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-
-                    <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,4">
-                        <Button x:Name="RailSettingsBtn" Tag="SETTINGS" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Bağlantı, Port, Kanal (SDI 1), MAM DB ve Log Ayarları">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="⚙" FontSize="17" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Ayarlar" FontSize="9" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-
-            <!-- 2. COLLAPSIBLE LEFT SIDE DRAWER (DEFAULT COLLAPSED!) -->
-            <Border x:Name="SideDrawerBorder" Grid.Column="1" Width="430" Visibility="Collapsed"
-                    Background="{StaticResource BgDrawer}" BorderBrush="#333844" BorderThickness="0,0,1,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="36"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- Drawer Header -->
-                    <Border Grid.Row="0" Background="#14171D" BorderBrush="#2D323D" BorderThickness="0,0,0,1" Padding="10,0">
-                        <DockPanel>
-                            <TextBlock x:Name="DrawerTitleText" Text="PANEL" FontWeight="Bold" FontSize="12" Foreground="#90CAF9" VerticalAlignment="Center"/>
-                            <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource McrButton}" Padding="8,2"
-                                    Background="Transparent" BorderBrush="Transparent" Click="CloseDrawerBtn_Click" HorizontalAlignment="Right" ToolTip="Paneli Kapat"/>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- DRAWER CONTENT STACK (ONLY ACTIVE PANEL VISIBLE) -->
-                    <Grid Grid.Row="1">
-                        <!-- PANEL A: LOGO -->
-                        <ScrollViewer x:Name="PanelLogo" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="10">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock x:Name="CgLogoStatusText" Text="Kapalı" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
-                                    <Button x:Name="CgLogoToggleBtn" DockPanel.Dock="Right" Content="● LOGO VER" Style="{StaticResource McrButton}"
-                                            Background="#2E7D32" BorderBrush="#43A047" Padding="14,5" HorizontalAlignment="Right" Click="QuickLogoBtn_Click"/>
-                                </DockPanel>
-
-                                <TextBlock Text="HIZLI LOGO SEÇİMİ (SEMERKAND)" FontSize="10" FontWeight="Bold" Foreground="#90A4AE" Margin="0,0,0,4"/>
-                                <UniformGrid Columns="2" Margin="0,0,0,10">
-                                    <Button x:Name="PresetLogoNormalBtn" Content="NORMAL" Tag="Semerkand_Tv_Logo_Corner_HD.mov" Style="{StaticResource McrButton}" Margin="0,0,4,4" Click="LogoPresetBtn_Click"/>
-                                    <Button x:Name="PresetLogoCanliBtn" Content="CANLI" Tag="Semerkand_Tv_Logo_Corner_HD_Canli.mov" Style="{StaticResource McrButton}" Margin="4,0,0,4" Click="LogoPresetBtn_Click"/>
-                                    <Button x:Name="PresetLogoReklamBtn" Content="REKLAM" Tag="Semerkand_Tv_Logo_Corner_HD_Reklam.png" Style="{StaticResource McrButton}" Margin="0,4,4,0" Click="LogoPresetBtn_Click"/>
-                                    <Button x:Name="PresetLogoTekrarBtn" Content="TEKRAR" Tag="Semerkand_Tv_Logo_Corner_HD_Tekrar.mov" Style="{StaticResource McrButton}" Margin="4,4,0,0" Click="LogoPresetBtn_Click"/>
-                                </UniformGrid>
-
-                                <TextBlock Text="Logo Klasörü (Sunucu):" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Content="🔄 Tara" Style="{StaticResource McrButton}" Margin="6,0,0,0" Click="RefreshLogosBtn_Click"/>
-                                    <TextBox x:Name="CgLogoDirBox" Text="D:\Logo" Style="{StaticResource DarkInput}"/>
-                                </DockPanel>
-
-                                <TextBlock Text="Tüm Logolar:" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="CgLogoFileCombo" DisplayMemberPath="DisplayLabel" Margin="0,0,0,10" SelectionChanged="CgLogoFileCombo_SelectionChanged"/>
-
-                                <UniformGrid Columns="4" Margin="0,0,0,10">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="Offset X" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgLogoOffsetXBox" Text="0" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="2,0,2,0">
-                                        <TextBlock Text="Offset Y" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgLogoOffsetYBox" Text="0" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="2,0,2,0">
-                                        <TextBlock Text="Opak %" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgLogoOpacityBox" Text="100" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Fade ms" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgLogoFadeBox" Text="400" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <Button Content="✓ Logo Ayarlarını Uygula" Style="{StaticResource McrButton}" Background="#1565C0" Click="ApplyLogoBtn_Click"/>
-                            </StackPanel>
-                        </ScrollViewer>
-
-                        <!-- PANEL B: BANNER (BANT REKLAMLAR) -->
-                        <ScrollViewer x:Name="PanelBanner" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="10">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock x:Name="CgBannerStatusText" Text="Kapalı" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
-                                    <Button x:Name="CgBannerToggleBtn" DockPanel.Dock="Right" Content="● BANT VER" Style="{StaticResource McrButton}"
-                                            Background="#6A1B9A" BorderBrush="#AB47BC" Padding="14,5" HorizontalAlignment="Right" Click="QuickBannerBtn_Click"/>
-                                </DockPanel>
-
-                                <TextBlock Text="Banner Klasörü (Sunucu):" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Content="🔄 Tara" Style="{StaticResource McrButton}" Margin="6,0,0,0" Click="RefreshBannersBtn_Click"/>
-                                    <TextBox x:Name="CgBannerDirBox" Text="D:\Logo\banners" Style="{StaticResource DarkInput}"/>
-                                </DockPanel>
-
-                                <TextBlock Text="Bant Reklam Dosyaları (Streaming &lt;20 MB RAM):" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <ListBox x:Name="CgBannerListBox" DisplayMemberPath="DisplayLabel" Height="220" Margin="0,0,0,10"
-                                         Background="#0E1014" Foreground="#F0F4FA" BorderBrush="#364156"
-                                         MouseDoubleClick="CgBannerListBox_MouseDoubleClick"/>
-
-                                <CheckBox x:Name="CgBannerLoopCheck" Content="Döngüde Oynat (İşaretsiz = Tek Sefer Oynat + Otomatik Gizle)"
-                                          IsChecked="False" Foreground="#E0E6F0" FontSize="11" Margin="0,0,0,8"/>
-
-                                <UniformGrid Columns="3" Margin="0,0,0,10">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="Offset X" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgBannerOffsetXBox" Text="0" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="2,0,2,0">
-                                        <TextBlock Text="Offset Y" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgBannerOffsetYBox" Text="0" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Opak %" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgBannerOpacityBox" Text="100" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <Button Content="▶ Seçili Bant Reklamı Baştan Ver" Style="{StaticResource McrButton}" Background="#6A1B9A" BorderBrush="#AB47BC" Click="PlayBannerOnceBtn_Click"/>
-                            </StackPanel>
-                        </ScrollViewer>
-
-                        <!-- PANEL C: ALTYAZI / KAYAN YAZI -->
-                        <ScrollViewer x:Name="PanelSubtitle" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="10">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock Text="CANLI ALTYAZI / KJ BANT" FontWeight="Bold" FontSize="11" Foreground="#4DD0E1" VerticalAlignment="Center"/>
-                                    <Button x:Name="CgSubtitleToggleBtn" DockPanel.Dock="Right" Content="● ALTYAZI VER" Style="{StaticResource McrButton}"
-                                            Background="#00838F" BorderBrush="#26C6DA" Padding="14,5" HorizontalAlignment="Right" Click="QuickSubtitleBtn_Click"/>
-                                </DockPanel>
-
-                                <TextBlock Text="Yayına Verilecek Metin:" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <TextBox x:Name="CgSubtitleTextBox" Style="{StaticResource DarkInput}" Height="86"
-                                         TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top"
-                                         VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
-
-                                <UniformGrid Columns="3" Margin="0,0,0,8">
-                                    <CheckBox x:Name="CgSubtitleScrollCheck" Content="Kayan Yazı" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Center"/>
-                                    <StackPanel Margin="4,0,4,0">
-                                        <TextBlock Text="Hız (px/sn)" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgSubtitleSpeedBox" Text="140" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Bant Kalınlığı" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgSubtitleHeightBox" Text="68" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <UniformGrid Columns="3" Margin="0,0,0,8">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="Y Pozisyon" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgSubtitleYBox" Text="985" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="2,0,2,0">
-                                        <TextBlock Text="Font Boyutu" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgSubtitleSizeBox" Text="36" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <CheckBox x:Name="CgSubtitleBoldCheck" Content="Kalın (Bold)" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Bottom" Margin="6,0,0,6"/>
-                                </UniformGrid>
-
-                                <TextBlock Text="Yazı Fontu (Sunucu Fontları):" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="CgSubtitleFontCombo" IsEditable="True" Margin="0,0,0,8"/>
-
-                                <TextBlock Text="Hızlı Bant Temaları:" FontSize="10" Foreground="#90A4AE" Margin="0,0,0,4"/>
-                                <UniformGrid Columns="3" Margin="0,0,0,8">
-                                    <Button Content="Beyaz / Koyu" Tag="#FFFFFF|#0F172A" Style="{StaticResource McrButton}" Margin="0,0,3,0" Click="SubtitleThemeBtn_Click"/>
-                                    <Button Content="Koyu / Beyaz" Tag="#0F172A|#FFFFFF" Style="{StaticResource McrButton}" Margin="2,0,2,0" Click="SubtitleThemeBtn_Click"/>
-                                    <Button Content="Kırmızı / Beyaz" Tag="#B71C1C|#FFFFFF" Style="{StaticResource McrButton}" Margin="3,0,0,0" Click="SubtitleThemeBtn_Click"/>
-                                </UniformGrid>
-
-                                <UniformGrid Columns="3" Margin="0,0,0,10">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="Arka Plan Renk" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgSubtitleBgColorBox" Text="#FFFFFF" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="2,0,2,0">
-                                        <TextBlock Text="Arka Opak %" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgSubtitleBgOpacityBox" Text="95" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Yazı Rengi" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgSubtitleTextColorBox" Text="#0F172A" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <Button Content="✓ Metni &amp; Stili Canlı Uygula" Style="{StaticResource McrButton}" Background="#00838F" BorderBrush="#26C6DA" Click="ApplySubtitleBtn_Click"/>
-                            </StackPanel>
-                        </ScrollViewer>
-
-                        <!-- PANEL D: SEARCH (LIBERO MAM 192.168.3.254 + LOCAL D:\Clips) -->
-                        <Grid x:Name="PanelSearch" Visibility="Collapsed" Margin="10">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <UniformGrid Grid.Row="0" Columns="2" Margin="0,0,0,6">
-                                <Button x:Name="SearchSourceMamBtn" Content="🗄 Libero MAM (DB)" Style="{StaticResource McrButton}" Background="#1565C0" Margin="0,0,3,0" Click="SearchSourceBtn_Click" Tag="MAM"/>
-                                <Button x:Name="SearchSourceLocalBtn" Content="💿 Sunucu Disk (D:\Clips)" Style="{StaticResource McrButton}" Margin="3,0,0,0" Click="SearchSourceBtn_Click" Tag="LOCAL"/>
-                            </UniformGrid>
-
-                            <DockPanel Grid.Row="1" Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" Content="Ara" Style="{StaticResource McrButton}" Background="#1565C0" Margin="5,0,0,0" Click="SearchExecuteBtn_Click"/>
-                                <TextBox x:Name="SearchQueryBox" Style="{StaticResource DarkInput}" KeyDown="SearchQueryBox_KeyDown"
-                                         ToolTip="Klip adı, ID veya etiket yazıp Enter'a basın"/>
-                            </DockPanel>
-
-                            <DockPanel x:Name="MamFilterRow" Grid.Row="2" Margin="0,0,0,6">
-                                <ComboBox x:Name="SearchCategoryCombo" Width="155" DisplayMemberPath="CategoryName" SelectionChanged="SearchFilterChanged"/>
-                                <CheckBox x:Name="SearchOnlyOnServerCheck" Content="Sadece Sunucuda Hazır" IsChecked="False"
-                                          Foreground="#B0BEC5" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"
-                                          Checked="SearchFilterChanged" Unchecked="SearchFilterChanged"/>
-                            </DockPanel>
-
-                            <!-- MAM Results DataGrid -->
-                            <DataGrid x:Name="MamSearchGrid" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True"
-                                      SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                      Background="#0E1014" Foreground="#EAEFF5" RowBackground="#14171E" AlternatingRowBackground="#181C24"
-                                      BorderBrush="#2E3440" HorizontalGridLinesBrush="#222630" FontSize="11"
-                                      MouseDoubleClick="MamSearchGrid_MouseDoubleClick">
-                                <DataGrid.ColumnHeaderStyle>
-                                    <Style TargetType="DataGridColumnHeader">
-                                        <Setter Property="Background" Value="#222630"/>
-                                        <Setter Property="Foreground" Value="#B0BEC5"/>
-                                        <Setter Property="Padding" Value="6,4"/>
-                                        <Setter Property="FontWeight" Value="SemiBold"/>
-                                    </Style>
-                                </DataGrid.ColumnHeaderStyle>
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Klip / ID" Binding="{Binding Name}" Width="*"/>
-                                    <DataGridTextColumn Header="Süre" Binding="{Binding DurationDotTc}" Width="74"/>
-                                    <DataGridTextColumn Header="Kat." Binding="{Binding CategoryName}" Width="62"/>
-                                    <DataGridTextColumn Header="Durum" Binding="{Binding ServerStatus}" Width="86">
-                                        <DataGridTextColumn.ElementStyle>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{Binding ServerStatusBrush}"/>
-                                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                            </Style>
-                                        </DataGridTextColumn.ElementStyle>
-                                    </DataGridTextColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
-
-                            <!-- Local Disk Results DataGrid (Hidden when MAM active) -->
-                            <DataGrid x:Name="LocalClipsGrid" Grid.Row="3" Visibility="Collapsed" AutoGenerateColumns="False" IsReadOnly="True"
-                                      SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                      Background="#0E1014" Foreground="#EAEFF5" RowBackground="#14171E" AlternatingRowBackground="#181C24"
-                                      BorderBrush="#2E3440" HorizontalGridLinesBrush="#222630" FontSize="11"
-                                      MouseDoubleClick="LocalClipsGrid_MouseDoubleClick">
-                                <DataGrid.ColumnHeaderStyle>
-                                    <Style TargetType="DataGridColumnHeader">
-                                        <Setter Property="Background" Value="#222630"/>
-                                        <Setter Property="Foreground" Value="#B0BEC5"/>
-                                        <Setter Property="Padding" Value="6,4"/>
-                                        <Setter Property="FontWeight" Value="SemiBold"/>
-                                    </Style>
-                                </DataGrid.ColumnHeaderStyle>
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Dosya" Binding="{Binding FileName}" Width="*"/>
-                                    <DataGridTextColumn Header="Süre" Binding="{Binding DurationTc}" Width="78"/>
-                                    <DataGridTextColumn Header="Boyut" Binding="{Binding SizeMb}" Width="58"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-
-                            <DockPanel Grid.Row="4" Margin="0,6,0,0">
-                                <TextBlock x:Name="SearchStatusText" Text="Hazır" FontSize="10" Foreground="#90A4AE" VerticalAlignment="Center"/>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Content="+ Seçilinin Altına" Style="{StaticResource McrButton}" Padding="8,4" Margin="0,0,4,0" Click="SearchInsertAfterBtn_Click"/>
-                                    <Button Content="+ Sona Ekle" Style="{StaticResource McrButton}" Background="#2E7D32" Padding="10,4" Click="SearchAddEndBtn_Click"/>
-                                </StackPanel>
-                            </DockPanel>
-                        </Grid>
-
-                        <!-- PANEL E: SAAT -->
-                        <ScrollViewer x:Name="PanelClock" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="10">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,10">
-                                    <TextBlock Text="BROADCAST SAAT" FontWeight="Bold" FontSize="11" Foreground="#A5D6A7" VerticalAlignment="Center"/>
-                                    <Button x:Name="CgClockToggleBtn" DockPanel.Dock="Right" Content="● SAAT VER" Style="{StaticResource McrButton}"
-                                            Background="#2E7D32" BorderBrush="#43A047" Padding="14,5" HorizontalAlignment="Right" Click="QuickClockBtn_Click"/>
-                                </DockPanel>
-
-                                <UniformGrid Columns="2" Margin="0,0,0,8">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="X Koordinat" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgClockXBox" Text="1665" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Y Koordinat" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgClockYBox" Text="250" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <UniformGrid Columns="4" Margin="0,0,0,10">
-                                    <Button Content="Sol Üst" Tag="60,45" Style="{StaticResource McrButton}" Padding="4,3" Margin="0,0,3,0" Click="ClockCornerPreset_Click"/>
-                                    <Button Content="Sağ Üst" Tag="1665,45" Style="{StaticResource McrButton}" Padding="4,3" Margin="2,0,2,0" Click="ClockCornerPreset_Click"/>
-                                    <Button Content="Sol Alt" Tag="60,960" Style="{StaticResource McrButton}" Padding="4,3" Margin="2,0,2,0" Click="ClockCornerPreset_Click"/>
-                                    <Button Content="Sağ Alt" Tag="1665,960" Style="{StaticResource McrButton}" Padding="4,3" Margin="3,0,0,0" Click="ClockCornerPreset_Click"/>
-                                </UniformGrid>
-
-                                <TextBlock Text="Yazı Fontu:" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="CgClockFontCombo" IsEditable="True" Margin="0,0,0,8"/>
-
-                                <UniformGrid Columns="3" Margin="0,0,0,8">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="Boyut (px)" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgClockSizeBox" Text="38" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="2,0,2,0">
-                                        <TextBlock Text="Format" FontSize="10" Foreground="#90A4AE"/>
-                                        <ComboBox x:Name="CgClockFormatCombo" SelectedIndex="0">
-                                            <ComboBoxItem Content="HH:mm:ss" Tag="HH:mm:ss"/>
-                                            <ComboBoxItem Content="HH:mm" Tag="HH:mm"/>
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Renk" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgClockColorBox" Text="#FFFFFF" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <WrapPanel Margin="0,0,0,10">
-                                    <CheckBox x:Name="CgClockBoldCheck" Content="Kalın" IsChecked="True" Foreground="#E0E6F0" Margin="0,0,12,0"/>
-                                    <CheckBox x:Name="CgClockBoxCheck" Content="Arka Kutu" IsChecked="False" Foreground="#E0E6F0" Margin="0,0,12,0"/>
-                                    <CheckBox x:Name="CgClockShadowCheck" Content="Gölge" IsChecked="True" Foreground="#E0E6F0"/>
-                                </WrapPanel>
-
-                                <Button Content="✓ Saat Ayarlarını Uygula" Style="{StaticResource McrButton}" Background="#2E7D32" Click="ApplyClockBtn_Click"/>
-                            </StackPanel>
-                        </ScrollViewer>
-
-                        <!-- PANEL F: İMSAKİYE (HTML OVERLAY CEF) -->
-                        <ScrollViewer x:Name="PanelImsakiye" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="10">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock x:Name="CgHtmlStatusText" Text="Kapalı" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
-                                    <Button x:Name="CgHtmlToggleBtn" DockPanel.Dock="Right" Content="● İMSAKİYE VER" Style="{StaticResource McrButton}"
-                                            Background="#2E7D32" BorderBrush="#43A047" Padding="14,5" HorizontalAlignment="Right" Click="QuickHtmlBtn_Click"/>
-                                </DockPanel>
-
-                                <TextBlock Text="HTML Dosya Yolu veya URL (Sunucu Üzerindeki Yol):" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-                                <TextBox x:Name="CgHtmlUrlBox" Style="{StaticResource DarkInput}" Margin="0,0,0,10"/>
-
-                                <UniformGrid Columns="2" Margin="0,0,0,10">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="Opaklık %" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgHtmlOpacityBox" Text="100" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Fade (ms)" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="CgHtmlFadeBox" Text="400" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <UniformGrid Columns="2">
-                                    <Button Content="✓ Adresi Uygula" Style="{StaticResource McrButton}" Background="#1565C0" Margin="0,0,4,0" Click="ApplyHtmlBtn_Click"/>
-                                    <Button Content="🔄 Sayfayı Yenile" Style="{StaticResource McrButton}" Margin="4,0,0,0" Click="ReloadHtmlBtn_Click"/>
-                                </UniformGrid>
-                            </StackPanel>
-                        </ScrollViewer>
-
-                        <!-- PANEL G: CLIP PLAYER / RUNDOWN TOOLS -->
-                        <ScrollViewer x:Name="PanelClipPlayer" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="10">
-                            <StackPanel>
-                                <TextBlock Text="SEÇİLİ KLİP &amp; AKIŞ KONTROLLERİ" FontWeight="Bold" FontSize="11" Foreground="#90CAF9" Margin="0,0,0,8"/>
-
-                                <Border Background="#11141A" BorderBrush="#2D3340" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <TextBlock x:Name="ClipPlrTitleText" Text="Seçili klip yok" FontWeight="Bold" FontSize="12" Foreground="White" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="ClipPlrMetaText" Text="Süre: 00:00:00.00 | Durum: --" FontFamily="Consolas" FontSize="11" Foreground="#90A4AE" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <UniformGrid Columns="2" Margin="0,0,0,10">
-                                    <Button Content="▼ Cue Seçili" Style="{StaticResource McrButton}" Margin="0,0,4,4" Click="CueSelectedBtn_Click"/>
-                                    <Button Content="↪ JUMP (Hemen Yayına)" Style="{StaticResource McrButton}" Background="#E65100" BorderBrush="#FB8C00" Margin="4,0,0,4" Click="JumpSelectedBtn_Click"/>
-                                    <Button Content="▲ Yukarı Taşı" Style="{StaticResource McrButton}" Margin="0,4,4,4" Click="MoveUpBtn_Click"/>
-                                    <Button Content="▼ Aşağı Taşı" Style="{StaticResource McrButton}" Margin="4,4,0,4" Click="MoveDownBtn_Click"/>
-                                    <Button Content="🗑 Seçiliyi Sil" Style="{StaticResource McrButton}" Background="#5C1D1D" Margin="0,4,4,0" Click="RemoveItemBtn_Click"/>
-                                    <Button Content="🧹 Listeyi Temizle" Style="{StaticResource McrButton}" Background="#4A1C1C" Margin="4,4,0,0" Click="ClearPlaylistBtn_Click"/>
-                                </UniformGrid>
-
-                                <TextBlock Text="CANLI SDI ÖĞESİ EKLE" FontWeight="Bold" FontSize="10" Foreground="#FFB74D" Margin="0,4,0,4"/>
-                                <UniformGrid Columns="2" Margin="0,0,0,6">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="Başlık" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="LiveItemTitleBox" Text="CANLI YAYIN (SDI IN)" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Süre (dk, 0=Sınırsız)" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="LiveItemMinutesBox" Text="30" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-                                <Button Content="+ Akışa LIVE SDI Ekle" Style="{StaticResource McrButton}" Background="#5D4037" BorderBrush="#FB8C00" Margin="0,0,0,12" Click="AddLiveItemBtn_Click"/>
-
-                                <TextBlock Text="LİSTE YÜKLE / KAYDET &amp; DOĞRULA" FontWeight="Bold" FontSize="10" Foreground="#80DEEA" Margin="0,0,0,4"/>
-                                <UniformGrid Columns="2">
-                                    <Button Content="📂 Liste Yükle (XML/JSON/M3U)" Style="{StaticResource McrButton}" Background="#1565C0" Margin="0,0,4,4" Click="LoadPlaylistBtn_Click"/>
-                                    <Button Content="💾 Listeyi Kaydet" Style="{StaticResource McrButton}" Margin="4,0,0,4" Click="SavePlaylistBtn_Click"/>
-                                </UniformGrid>
-                                <Button Content="✓ Tüm Dosyaları Diskte Kontrol Et" Style="{StaticResource McrButton}" Background="#2E7D32" Margin="0,4,0,0" Click="VerifyFilesBtn_Click"/>
-                            </StackPanel>
-                        </ScrollViewer>
-
-                        <!-- PANEL H: ÖZELLİKLER (SELECTED RUNDOWN ITEM PROPERTIES) -->
-                        <ScrollViewer x:Name="PanelProperties" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="10">
-                            <StackPanel>
-                                <TextBlock Text="SEÇİLİ SATIR ÖZELLİKLERİ" FontWeight="Bold" FontSize="11" Foreground="#FFE082" Margin="0,0,0,8"/>
-
-                                <TextBlock Text="Başlık / ID:" FontSize="10" Foreground="#90A4AE"/>
-                                <TextBox x:Name="PropTitleBox" Style="{StaticResource DarkInput}" Margin="0,2,0,8"/>
-
-                                <TextBlock Text="Dosya Yolu (Sunucu):" FontSize="10" Foreground="#90A4AE"/>
-                                <TextBox x:Name="PropFilePathBox" Style="{StaticResource DarkInput}" IsReadOnly="True" Foreground="#90A4AE" Margin="0,2,0,8"/>
-
-                                <TextBlock Text="Dosya &amp; Uyumluluk Durumu:" FontSize="10" Foreground="#90A4AE"/>
-                                <Border Background="#11141A" BorderBrush="#2D3340" BorderThickness="1" CornerRadius="3" Padding="8,6" Margin="0,2,0,8">
-                                    <TextBlock x:Name="PropStatusText" Text="Seçili öğe yok" FontFamily="Consolas" FontSize="11" Foreground="#A5D6A7" TextWrapping="Wrap"/>
-                                </Border>
-
-                                <TextBlock Text="Otomatik Logo (Bu Satır Yayına Girince):" FontSize="10" Foreground="#90A4AE"/>
-                                <ComboBox x:Name="PropLogoCombo" IsEditable="True" Margin="0,2,0,8"/>
-
-                                <TextBlock Text="Kategori:" FontSize="10" Foreground="#90A4AE"/>
-                                <TextBox x:Name="PropCategoryBox" Style="{StaticResource DarkInput}" Margin="0,2,0,8"/>
-
-                                <UniformGrid Columns="2" Margin="0,0,0,8">
-                                    <StackPanel Margin="0,0,4,0">
-                                        <TextBlock Text="In Frame (25fps)" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="PropInFrameBox" Text="0" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                    <StackPanel Margin="4,0,0,0">
-                                        <TextBlock Text="Out Frame (-1=Son)" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="PropOutFrameBox" Text="-1" Style="{StaticResource DarkInput}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <CheckBox x:Name="PropLoopCheck" Content="Bu klibi döngüde (Loop) oynat" Foreground="#E0E6F0" Margin="0,0,0,10"/>
-
-                                <Button Content="✓ Özellikleri Kaydet" Style="{StaticResource McrButton}" Background="#2E7D32" Click="SaveItemPropsBtn_Click"/>
-                            </StackPanel>
-                        </ScrollViewer>
-
-                        <!-- PANEL I: AYARLAR (BAĞLANTI, PORT, KANAL SDI 1, MAM DB, LOGLAR & SAĞLIK) -->
-                        <TabControl x:Name="PanelSettings" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Margin="6">
-                            <TabItem Header="Bağlantı &amp; Kanal">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
-                                    <StackPanel>
-                                        <TextBlock Text="ENGINE BAĞLANTISI &amp; KANAL" FontWeight="Bold" FontSize="11" Foreground="#90CAF9" Margin="0,0,0,6"/>
-                                        <TextBlock Text="Kanal Adı:" FontSize="10" Foreground="#90A4AE"/>
-                                        <TextBox x:Name="SetChannelNameBox" Text="Semerkand-TV" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
-
-                                        <UniformGrid Columns="2" Margin="0,0,0,8">
-                                            <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="Engine IP Adresi" FontSize="10" Foreground="#90A4AE"/>
-                                                <TextBox x:Name="SetEngineHostBox" Text="192.168.3.206" Style="{StaticResource DarkInput}"/>
-                                            </StackPanel>
-                                            <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="TCP Port" FontSize="10" Foreground="#90A4AE"/>
-                                                <TextBox x:Name="SetEnginePortBox" Text="9550" Style="{StaticResource DarkInput}"/>
-                                            </StackPanel>
-                                        </UniformGrid>
-
-                                        <Button x:Name="SetConnectBtn" Content="🔌 Kaydet ve Engine'e Bağlan" Style="{StaticResource McrButton}" Background="#2E7D32" Margin="0,0,0,12" Click="SettingsConnectBtn_Click"/>
-
-                                        <TextBlock Text="SDI KANAL YAPILANDIRMASI (TEK KANAL — SDI 1)" FontWeight="Bold" FontSize="11" Foreground="#A5D6A7" Margin="0,0,0,6"/>
-                                        <UniformGrid Columns="2" Margin="0,0,0,6">
-                                            <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="SDI Çıkış (Kanal)" FontSize="10" Foreground="#90A4AE"/>
-                                                <ComboBox x:Name="HwSdiOut1Combo">
-                                                    <ComboBoxItem Content="SDI 1 (Kanal 1)" Tag="1"/>
-                                                    <ComboBoxItem Content="SDI 2 (Kanal 2)" Tag="2"/>
-                                                    <ComboBoxItem Content="SDI 3" Tag="3"/>
-                                                    <ComboBoxItem Content="SDI 4" Tag="4"/>
-                                                </ComboBox>
-                                            </StackPanel>
-                                            <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="İkiz Çıkış (Mirror)" FontSize="10" Foreground="#90A4AE"/>
-                                                <ComboBox x:Name="HwSdiOut2Combo">
-                                                    <ComboBoxItem Content="Kapalı (Sadece SDI 1)" Tag="0"/>
-                                                    <ComboBoxItem Content="SDI 2" Tag="2"/>
-                                                </ComboBox>
-                                            </StackPanel>
-                                        </UniformGrid>
-
-                                        <UniformGrid Columns="2" Margin="0,0,0,6">
-                                            <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="Genlock / Reference" FontSize="10" Foreground="#90A4AE"/>
-                                                <ComboBox x:Name="HwRefCombo">
-                                                    <ComboBoxItem Content="External BNC" Tag="external"/>
-                                                    <ComboBoxItem Content="FreeRun (Dahili)" Tag="freerun"/>
-                                                    <ComboBoxItem Content="SDI In" Tag="sdi_in"/>
-                                                </ComboBox>
-                                            </StackPanel>
-                                            <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="Klip Dizini (Sunucu)" FontSize="10" Foreground="#90A4AE"/>
-                                                <TextBox x:Name="HwClipsDirBox" Text="D:\Clips" Style="{StaticResource DarkInput}"/>
-                                            </StackPanel>
-                                        </UniformGrid>
-                                        <Button Content="✓ Donanımı Uygula (SDI 1)" Style="{StaticResource McrButton}" Background="#1565C0" Margin="0,0,0,4" Click="ApplyHardwareBtn_Click"/>
-                                        <TextBlock x:Name="HwApplyStatusText" Text="" FontSize="10" Foreground="#A5D6A7" Margin="0,0,0,10"/>
-
-                                        <TextBlock Text="LIBERO MAM VERİTABANI (SQL SERVER)" FontWeight="Bold" FontSize="11" Foreground="#FFE082" Margin="0,0,0,6"/>
-                                        <UniformGrid Columns="2" Margin="0,0,0,6">
-                                            <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="MAM Sunucu IP" FontSize="10" Foreground="#90A4AE"/>
-                                                <TextBox x:Name="SetMamServerBox" Text="192.168.3.254" Style="{StaticResource DarkInput}"/>
-                                            </StackPanel>
-                                            <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="Veritabanı (DB)" FontSize="10" Foreground="#90A4AE"/>
-                                                <TextBox x:Name="SetMamDbBox" Text="LIBEROMAMSK" Style="{StaticResource DarkInput}"/>
-                                            </StackPanel>
-                                        </UniformGrid>
-                                        <UniformGrid Columns="2" Margin="0,0,0,6">
-                                            <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="Kullanıcı" FontSize="10" Foreground="#90A4AE"/>
-                                                <TextBox x:Name="SetMamUserBox" Text="semerkand" Style="{StaticResource DarkInput}"/>
-                                            </StackPanel>
-                                            <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="Şifre" FontSize="10" Foreground="#90A4AE"/>
-                                                <TextBox x:Name="SetMamPassBox" Text="Passw0rd*" Style="{StaticResource DarkInput}"/>
-                                            </StackPanel>
-                                        </UniformGrid>
-                                        <CheckBox x:Name="SetAutoLogoCheck" Content="MAM'dan eklerken Reklam/Tekrar/Canlı logosunu otomatik ata" IsChecked="True" Foreground="#E0E6F0" FontSize="11" Margin="0,0,0,8"/>
-                                        <Button Content="🗄 MAM Ayarlarını Kaydet &amp; Test Et" Style="{StaticResource McrButton}" Background="#37474F" Click="TestMamBtn_Click"/>
-                                        <TextBlock x:Name="SetMamStatusText" Text="" FontSize="10" Foreground="#80DEEA" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </ScrollViewer>
-                            </TabItem>
-
-                            <TabItem Header="Sağlık &amp; Loglar">
-                                <Grid Margin="4">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                    </Grid.RowDefinitions>
-
-                                    <Border Grid.Row="0" Background="#101318" BorderBrush="#2A303C" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,6">
-                                        <TextBlock x:Name="HealthSummaryText" Text="Motor bekleniyor..." FontFamily="Consolas" FontSize="11" Foreground="#CFD8DC" TextWrapping="Wrap"/>
-                                    </Border>
-
-                                    <WrapPanel Grid.Row="1" Margin="0,0,0,4">
-                                        <Button Content="Tümü" Tag="ALL" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
-                                        <Button x:Name="LogCatAlarmsBtn" Content="⚠ Alarm (0)" Tag="ALARMS" Style="{StaticResource McrButton}" Background="#3B2020" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
-                                        <Button Content="Yayın" Tag="PLAYOUT" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
-                                        <Button Content="Donanım" Tag="HARDWARE" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
-                                        <Button Content="📂 Loglar" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,0,3" Click="OpenControllerLogsBtn_Click"/>
-                                    </WrapPanel>
-
-                                    <DataGrid x:Name="LogsGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
-                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                              Background="#0D0F14" Foreground="#E6ECF5" RowBackground="#11151E" AlternatingRowBackground="#151A25"
-                                              BorderBrush="#2A3142" HorizontalGridLinesBrush="#1F2633" FontFamily="Consolas" FontSize="10">
-                                        <DataGrid.RowStyle>
-                                            <Style TargetType="DataGridRow">
-                                                <Setter Property="Background" Value="{Binding RowBgBrush}"/>
-                                            </Style>
-                                        </DataGrid.RowStyle>
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="Saat" Binding="{Binding ShortTime}" Width="58"/>
-                                            <DataGridTextColumn Header="Sev" Binding="{Binding Level}" Width="44">
-                                                <DataGridTextColumn.ElementStyle>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{Binding LevelBrush}"/>
-                                                        <Setter Property="FontWeight" Value="Bold"/>
-                                                    </Style>
-                                                </DataGridTextColumn.ElementStyle>
-                                            </DataGridTextColumn>
-                                            <DataGridTextColumn Header="Mesaj" Binding="{Binding Message}" Width="*">
-                                                <DataGridTextColumn.ElementStyle>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="TextWrapping" Value="Wrap"/>
-                                                    </Style>
-                                                </DataGridTextColumn.ElementStyle>
-                                            </DataGridTextColumn>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                </Grid>
-                            </TabItem>
-                        </TabControl>
-                    </Grid>
-                </Grid>
-            </Border>
-
-            <!-- 3. RIGHT MAIN CINEGY-STYLE PLAYOUT DECK (8 LCD TILES + TRANSPORT BAR + RUNDOWN GRID) -->
-            <Grid Grid.Column="2" Background="#161616">
+            <!-- 1. MAIN CINEGY-STYLE PLAYOUT DECK (8 LCD TILES + CLEAN TRANSPORT BAR + RUNDOWN GRID) -->
+            <Grid Grid.Column="0" Background="#161616">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -754,7 +113,7 @@
                         <StackPanel>
                             <TextBlock Text="Break Remaining" Foreground="#B5BAC2" FontSize="12" FontWeight="SemiBold"/>
                             <TextBlock x:Name="TileBreakRemText" Text="00:00:00" Foreground="#D8DCE2"
-                                       FontFamily="Consolas" FontSize="30" FontWeight="Bold" Margin="0,0,0,0"/>
+                                       FontFamily="Consolas" FontSize="30" FontWeight="Bold"/>
                         </StackPanel>
                     </Border>
 
@@ -782,23 +141,22 @@
                             <TextBlock Text="Current Time" Foreground="#B5BAC2" FontSize="12" FontWeight="SemiBold"/>
                             <TextBlock x:Name="TileCurrentTimeText" Text="00:00:00" Foreground="#E6E9EE"
                                        FontFamily="Consolas" FontSize="30" FontWeight="Bold"/>
-                            <TextBlock x:Name="TileCurrentDateText" Text="04.12.2026" Foreground="#B5BAC2"
+                            <TextBlock x:Name="TileCurrentDateText" Text="05.12.2026" Foreground="#B5BAC2"
                                        FontFamily="Consolas" FontSize="12" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Border>
                 </UniformGrid>
 
-                <!-- TRANSPORT ICON BAR + QUICK ACTIONS + CG ON-AIR TALLIES -->
+                <!-- CLEAN TRANSPORT ICON BAR (CG BUTTONS REMOVED — MANAGED IN RIGHT TOOL WINDOWS!) -->
                 <Border Grid.Row="1" Background="#1D1E21" BorderBrush="#2E3036" BorderThickness="0,1,0,1" Padding="8,5">
                     <DockPanel>
-                        <!-- Cinegy 6 Core Transport Buttons -->
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="▼" Style="{StaticResource TransportIconBtn}" Click="CueSelectedBtn_Click" ToolTip="CUE — Seçili satırı sıradaki olarak hazırla"/>
                             <Button Content="▶" Style="{StaticResource TransportIconBtn}" Click="PlayBtn_Click" ToolTip="PLAY — Yayını başlat / devam ettir"/>
                             <Button Content="⏸" Style="{StaticResource TransportIconBtn}" Click="PauseBtn_Click" ToolTip="HOLD / PAUSE — Görüntüyü dondur"/>
                             <Button Content="➡" Style="{StaticResource TransportIconBtn}" Click="TakeNextBtn_Click" ToolTip="TAKE NEXT — Anında sonraki klibe geç"/>
                             <Button Content="↪" Style="{StaticResource TransportIconBtn}" Click="JumpSelectedBtn_Click" ToolTip="JUMP — Seçili satıra anında atla (ON-AIR)"/>
-                            <Button Content="■" Style="{StaticResource TransportIconBtn}" Click="StopBtn_Click" Margin="0,0,14,0" ToolTip="STOP — Yayını durdur"/>
+                            <Button Content="■" Style="{StaticResource TransportIconBtn}" Click="StopBtn_Click" Margin="0,0,16,0" ToolTip="STOP — Yayını durdur"/>
 
                             <Button x:Name="LiveOverrideBtn" Content="LIVE" Style="{StaticResource McrButton}"
                                     Background="#4E342E" BorderBrush="#FB8C00" Padding="10,6" Margin="0,0,5,0" Click="LiveOverrideBtn_Click" ToolTip="Canlı SDI Geçişi"/>
@@ -806,17 +164,8 @@
                                     Background="#4A1C1C" BorderBrush="#E53935" Padding="10,6" Margin="0,0,12,0" Click="EmergencySlateBtn_Click" ToolTip="Acil Durum Slate"/>
 
                             <Button Content="📂 Liste Yükle" Style="{StaticResource McrButton}" Background="#1F3A5F" BorderBrush="#42A5F5" Padding="10,6" Margin="0,0,5,0" Click="LoadPlaylistBtn_Click"/>
-                            <Button Content="✓ Kontrol" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,5,0" Click="VerifyFilesBtn_Click" ToolTip="Listedeki tüm dosyaların diskte varlığını kontrol et (F5)"/>
-                        </StackPanel>
-
-                        <!-- Right Quick CG ON-AIR Toggles & Headphone -->
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button x:Name="QuickLogoBtn" Content="LOGO" Style="{StaticResource McrButton}" Padding="8,5" Margin="0,0,4,0" Click="QuickLogoBtn_Click"/>
-                            <Button x:Name="QuickBannerBtn" Content="BANT" Style="{StaticResource McrButton}" Padding="8,5" Margin="0,0,4,0" Click="QuickBannerBtn_Click"/>
-                            <Button x:Name="QuickSubtitleBtn" Content="ALTYAZI" Style="{StaticResource McrButton}" Padding="8,5" Margin="0,0,4,0" Click="QuickSubtitleBtn_Click"/>
-                            <Button x:Name="QuickClockBtn" Content="SAAT" Style="{StaticResource McrButton}" Padding="8,5" Margin="0,0,4,0" Click="QuickClockBtn_Click"/>
-                            <Button x:Name="QuickHtmlBtn" Content="İMSAKİYE" Style="{StaticResource McrButton}" Padding="8,5" Margin="0,0,8,0" Click="QuickHtmlBtn_Click"/>
-                            <Button x:Name="HeadphoneBtn" Content="🎧" Style="{StaticResource McrButton}" Padding="8,5" Click="HeadphoneBtn_Click" ToolTip="Canlı PGM Kulaklık İzleme Aç/Kapat"/>
+                            <Button Content="💾 Kaydet" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,5,0" Click="SavePlaylistBtn_Click"/>
+                            <Button Content="✓ Kontrol" Style="{StaticResource McrButton}" Padding="10,6" Click="VerifyFilesBtn_Click" ToolTip="Listedeki tüm dosyaların diskte varlığını kontrol et (F5)"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -987,6 +336,764 @@
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
+
+            <!-- 2. RESIZABLE SPLITTER BETWEEN RUNDOWN AND RIGHT TOOL WINDOWS -->
+            <GridSplitter x:Name="RightDockSplitter" Grid.Column="1" Width="5" Visibility="Collapsed"
+                          HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                          Background="#252830" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+
+            <!-- 3. RIGHT DOCKABLE TOOL-WINDOWS HOST (MULTIPLE WINDOWED PANELS, DEFAULT CLOSED) -->
+            <Border x:Name="RightDockBorder" Grid.Column="2" Visibility="Collapsed"
+                    Background="#13151A" BorderBrush="#2F3440" BorderThickness="1,0,1,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
+                    <StackPanel x:Name="RightDockStack">
+
+                        <!-- TOOL WINDOW 1: LOGO -->
+                        <Border x:Name="WinLogo" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="WinLogoDot" Width="8" Height="8" CornerRadius="4" Background="#546E7A" Margin="0,0,6,0"/>
+                                            <TextBlock Text="🖼 Köşe Logo (D:\Logo)" FontWeight="Bold" FontSize="11" Foreground="#90CAF9" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="LOGO" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="LOGO" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostLogo" Grid.Row="1">
+                                    <StackPanel x:Name="BodyLogo" Margin="10">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock x:Name="CgLogoStatusText" Text="Kapalı" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
+                                            <Button x:Name="CgLogoToggleBtn" DockPanel.Dock="Right" Content="● LOGO VER" Style="{StaticResource McrButton}"
+                                                    Background="#2E7D32" BorderBrush="#43A047" Padding="14,5" HorizontalAlignment="Right" Click="QuickLogoBtn_Click"/>
+                                        </DockPanel>
+                                        <UniformGrid Columns="4" Margin="0,0,0,8">
+                                            <Button x:Name="PresetLogoNormalBtn" Content="NORMAL" Tag="Semerkand_Tv_Logo_Corner_HD.mov" Style="{StaticResource McrButton}" Padding="4,4" Margin="0,0,3,0" Click="LogoPresetBtn_Click"/>
+                                            <Button x:Name="PresetLogoCanliBtn" Content="CANLI" Tag="Semerkand_Tv_Logo_Corner_HD_Canli.mov" Style="{StaticResource McrButton}" Padding="4,4" Margin="2,0,2,0" Click="LogoPresetBtn_Click"/>
+                                            <Button x:Name="PresetLogoReklamBtn" Content="REKLAM" Tag="Semerkand_Tv_Logo_Corner_HD_Reklam.png" Style="{StaticResource McrButton}" Padding="4,4" Margin="2,0,2,0" Click="LogoPresetBtn_Click"/>
+                                            <Button x:Name="PresetLogoTekrarBtn" Content="TEKRAR" Tag="Semerkand_Tv_Logo_Corner_HD_Tekrar.mov" Style="{StaticResource McrButton}" Padding="4,4" Margin="3,0,0,0" Click="LogoPresetBtn_Click"/>
+                                        </UniformGrid>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <Button DockPanel.Dock="Right" Content="🔄" Style="{StaticResource McrButton}" Margin="5,0,0,0" Padding="8,4" Click="RefreshLogosBtn_Click" ToolTip="D:\Logo Tara"/>
+                                            <TextBox x:Name="CgLogoDirBox" Text="D:\Logo" Style="{StaticResource DarkInput}"/>
+                                        </DockPanel>
+                                        <ComboBox x:Name="CgLogoFileCombo" DisplayMemberPath="DisplayLabel" Margin="0,0,0,8" SelectionChanged="CgLogoFileCombo_SelectionChanged"/>
+                                        <UniformGrid Columns="4" Margin="0,0,0,8">
+                                            <StackPanel Margin="0,0,3,0">
+                                                <TextBlock Text="Offset X" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgLogoOffsetXBox" Text="0" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="2,0,2,0">
+                                                <TextBlock Text="Offset Y" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgLogoOffsetYBox" Text="0" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="2,0,2,0">
+                                                <TextBlock Text="Opak %" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgLogoOpacityBox" Text="100" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="3,0,0,0">
+                                                <TextBlock Text="Fade ms" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgLogoFadeBox" Text="400" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <Button Content="✓ Logo Ayarlarını Uygula" Style="{StaticResource McrButton}" Background="#1565C0" Click="ApplyLogoBtn_Click"/>
+                                    </StackPanel>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 2: BANNER -->
+                        <Border x:Name="WinBanner" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="WinBannerDot" Width="8" Height="8" CornerRadius="4" Background="#546E7A" Margin="0,0,6,0"/>
+                                            <TextBlock Text="📢 Bant Reklamlar (D:\Logo\banners)" FontWeight="Bold" FontSize="11" Foreground="#CE93D8" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="BANNER" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="BANNER" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostBanner" Grid.Row="1">
+                                    <StackPanel x:Name="BodyBanner" Margin="10">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock x:Name="CgBannerStatusText" Text="Kapalı" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
+                                            <Button x:Name="CgBannerToggleBtn" DockPanel.Dock="Right" Content="● BANT VER" Style="{StaticResource McrButton}"
+                                                    Background="#6A1B9A" BorderBrush="#AB47BC" Padding="14,5" HorizontalAlignment="Right" Click="QuickBannerBtn_Click"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <Button DockPanel.Dock="Right" Content="🔄" Style="{StaticResource McrButton}" Margin="5,0,0,0" Padding="8,4" Click="RefreshBannersBtn_Click"/>
+                                            <TextBox x:Name="CgBannerDirBox" Text="D:\Logo\banners" Style="{StaticResource DarkInput}"/>
+                                        </DockPanel>
+                                        <ListBox x:Name="CgBannerListBox" DisplayMemberPath="DisplayLabel" Height="165" Margin="0,0,0,8"
+                                                 Background="#0E1014" Foreground="#F0F4FA" BorderBrush="#364156"
+                                                 MouseDoubleClick="CgBannerListBox_MouseDoubleClick"/>
+                                        <CheckBox x:Name="CgBannerLoopCheck" Content="Döngüde Oynat (İşaretsiz = Tek Sefer + Oto Gizle)"
+                                                  IsChecked="False" Foreground="#E0E6F0" FontSize="11" Margin="0,0,0,6"/>
+                                        <UniformGrid Columns="3" Margin="0,0,0,8">
+                                            <StackPanel Margin="0,0,3,0">
+                                                <TextBlock Text="Offset X" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgBannerOffsetXBox" Text="0" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="2,0,2,0">
+                                                <TextBlock Text="Offset Y" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgBannerOffsetYBox" Text="0" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="3,0,0,0">
+                                                <TextBlock Text="Opak %" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgBannerOpacityBox" Text="100" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <Button Content="▶ Seçili Bant Reklamı Baştan Ver" Style="{StaticResource McrButton}" Background="#6A1B9A" BorderBrush="#AB47BC" Click="PlayBannerOnceBtn_Click"/>
+                                    </StackPanel>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 3: ALTYAZI / KJ -->
+                        <Border x:Name="WinSubtitle" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="WinSubtitleDot" Width="8" Height="8" CornerRadius="4" Background="#546E7A" Margin="0,0,6,0"/>
+                                            <TextBlock Text="💬 Altyazı / Kayan Yazı (KJ)" FontWeight="Bold" FontSize="11" Foreground="#4DD0E1" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="SUBTITLE" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="SUBTITLE" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostSubtitle" Grid.Row="1">
+                                    <StackPanel x:Name="BodySubtitle" Margin="10">
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Metin:" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
+                                            <Button x:Name="CgSubtitleToggleBtn" DockPanel.Dock="Right" Content="● ALTYAZI VER" Style="{StaticResource McrButton}"
+                                                    Background="#00838F" BorderBrush="#26C6DA" Padding="14,5" HorizontalAlignment="Right" Click="QuickSubtitleBtn_Click"/>
+                                        </DockPanel>
+                                        <TextBox x:Name="CgSubtitleTextBox" Style="{StaticResource DarkInput}" Height="72"
+                                                 TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top"
+                                                 VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                                        <UniformGrid Columns="3" Margin="0,0,0,6">
+                                            <CheckBox x:Name="CgSubtitleScrollCheck" Content="Kayan Yazı" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Center"/>
+                                            <StackPanel Margin="3,0,3,0">
+                                                <TextBlock Text="Hız (px/sn)" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgSubtitleSpeedBox" Text="140" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="3,0,0,0">
+                                                <TextBlock Text="Bant Kalınlığı" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgSubtitleHeightBox" Text="68" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="3" Margin="0,0,0,6">
+                                            <StackPanel Margin="0,0,3,0">
+                                                <TextBlock Text="Y Pozisyon" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgSubtitleYBox" Text="985" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="2,0,2,0">
+                                                <TextBlock Text="Font Boyutu" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgSubtitleSizeBox" Text="36" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <CheckBox x:Name="CgSubtitleBoldCheck" Content="Kalın" IsChecked="True" Foreground="#E0E6F0" VerticalAlignment="Bottom" Margin="6,0,0,6"/>
+                                        </UniformGrid>
+                                        <ComboBox x:Name="CgSubtitleFontCombo" IsEditable="True" Margin="0,0,0,6"/>
+                                        <UniformGrid Columns="3" Margin="0,0,0,6">
+                                            <Button Content="Beyaz/Koyu" Tag="#FFFFFF|#0F172A" Style="{StaticResource McrButton}" Padding="4,3" Margin="0,0,3,0" Click="SubtitleThemeBtn_Click"/>
+                                            <Button Content="Koyu/Beyaz" Tag="#0F172A|#FFFFFF" Style="{StaticResource McrButton}" Padding="4,3" Margin="2,0,2,0" Click="SubtitleThemeBtn_Click"/>
+                                            <Button Content="Kırmızı/Beyaz" Tag="#B71C1C|#FFFFFF" Style="{StaticResource McrButton}" Padding="4,3" Margin="3,0,0,0" Click="SubtitleThemeBtn_Click"/>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="3" Margin="0,0,0,8">
+                                            <StackPanel Margin="0,0,3,0">
+                                                <TextBlock Text="Arka Renk" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgSubtitleBgColorBox" Text="#FFFFFF" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="2,0,2,0">
+                                                <TextBlock Text="Arka Opak %" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgSubtitleBgOpacityBox" Text="95" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="3,0,0,0">
+                                                <TextBlock Text="Yazı Renk" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgSubtitleTextColorBox" Text="#0F172A" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <Button Content="✓ Metni &amp; Stili Canlı Uygula" Style="{StaticResource McrButton}" Background="#00838F" BorderBrush="#26C6DA" Click="ApplySubtitleBtn_Click"/>
+                                    </StackPanel>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 4: SEARCH (LIBERO MAM + DISK) -->
+                        <Border x:Name="WinSearch" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <TextBlock Text="🔍 Medya Arama (Libero MAM &amp; Disk)" FontWeight="Bold" FontSize="11" Foreground="#64B5F6" VerticalAlignment="Center"/>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="SEARCH" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="SEARCH" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostSearch" Grid.Row="1">
+                                    <Grid x:Name="BodySearch" Margin="10" Height="420">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <UniformGrid Grid.Row="0" Columns="2" Margin="0,0,0,6">
+                                            <Button x:Name="SearchSourceMamBtn" Content="🗄 Libero MAM (DB)" Style="{StaticResource McrButton}" Background="#1565C0" Margin="0,0,3,0" Click="SearchSourceBtn_Click" Tag="MAM"/>
+                                            <Button x:Name="SearchSourceLocalBtn" Content="💿 Sunucu Disk (D:\Clips)" Style="{StaticResource McrButton}" Margin="3,0,0,0" Click="SearchSourceBtn_Click" Tag="LOCAL"/>
+                                        </UniformGrid>
+
+                                        <DockPanel Grid.Row="1" Margin="0,0,0,6">
+                                            <Button DockPanel.Dock="Right" Content="Ara" Style="{StaticResource McrButton}" Background="#1565C0" Margin="5,0,0,0" Click="SearchExecuteBtn_Click"/>
+                                            <TextBox x:Name="SearchQueryBox" Style="{StaticResource DarkInput}" KeyDown="SearchQueryBox_KeyDown"/>
+                                        </DockPanel>
+
+                                        <DockPanel x:Name="MamFilterRow" Grid.Row="2" Margin="0,0,0,6">
+                                            <ComboBox x:Name="SearchCategoryCombo" Width="145" DisplayMemberPath="CategoryName" SelectionChanged="SearchFilterChanged"/>
+                                            <CheckBox x:Name="SearchOnlyOnServerCheck" Content="Sadece Sunucuda Hazır" IsChecked="False"
+                                                      Foreground="#B0BEC5" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                      Checked="SearchFilterChanged" Unchecked="SearchFilterChanged"/>
+                                        </DockPanel>
+
+                                        <DataGrid x:Name="MamSearchGrid" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True"
+                                                  SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                                  Background="#0E1014" Foreground="#EAEFF5" RowBackground="#14171E" AlternatingRowBackground="#181C24"
+                                                  BorderBrush="#2E3440" HorizontalGridLinesBrush="#222630" FontSize="11"
+                                                  MouseDoubleClick="MamSearchGrid_MouseDoubleClick">
+                                            <DataGrid.ColumnHeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader">
+                                                    <Setter Property="Background" Value="#222630"/>
+                                                    <Setter Property="Foreground" Value="#B0BEC5"/>
+                                                    <Setter Property="Padding" Value="6,4"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </Style>
+                                            </DataGrid.ColumnHeaderStyle>
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Klip / ID" Binding="{Binding Name}" Width="*"/>
+                                                <DataGridTextColumn Header="Süre" Binding="{Binding DurationDotTc}" Width="72"/>
+                                                <DataGridTextColumn Header="Kat." Binding="{Binding CategoryName}" Width="58"/>
+                                                <DataGridTextColumn Header="Durum" Binding="{Binding ServerStatus}" Width="84">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{Binding ServerStatusBrush}"/>
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+
+                                        <DataGrid x:Name="LocalClipsGrid" Grid.Row="3" Visibility="Collapsed" AutoGenerateColumns="False" IsReadOnly="True"
+                                                  SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                                  Background="#0E1014" Foreground="#EAEFF5" RowBackground="#14171E" AlternatingRowBackground="#181C24"
+                                                  BorderBrush="#2E3440" HorizontalGridLinesBrush="#222630" FontSize="11"
+                                                  MouseDoubleClick="LocalClipsGrid_MouseDoubleClick">
+                                            <DataGrid.ColumnHeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader">
+                                                    <Setter Property="Background" Value="#222630"/>
+                                                    <Setter Property="Foreground" Value="#B0BEC5"/>
+                                                    <Setter Property="Padding" Value="6,4"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </Style>
+                                            </DataGrid.ColumnHeaderStyle>
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Dosya" Binding="{Binding FileName}" Width="*"/>
+                                                <DataGridTextColumn Header="Süre" Binding="{Binding DurationTc}" Width="78"/>
+                                                <DataGridTextColumn Header="Boyut" Binding="{Binding SizeMb}" Width="56"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+
+                                        <DockPanel Grid.Row="4" Margin="0,6,0,0">
+                                            <TextBlock x:Name="SearchStatusText" Text="Hazır" FontSize="10" Foreground="#90A4AE" VerticalAlignment="Center"/>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Content="+ Altına" Style="{StaticResource McrButton}" Padding="8,4" Margin="0,0,4,0" Click="SearchInsertAfterBtn_Click"/>
+                                                <Button Content="+ Sona Ekle" Style="{StaticResource McrButton}" Background="#2E7D32" Padding="10,4" Click="SearchAddEndBtn_Click"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Grid>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 5: SAAT -->
+                        <Border x:Name="WinClock" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="WinClockDot" Width="8" Height="8" CornerRadius="4" Background="#546E7A" Margin="0,0,6,0"/>
+                                            <TextBlock Text="🕐 Canlı Saat" FontWeight="Bold" FontSize="11" Foreground="#A5D6A7" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="CLOCK" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="CLOCK" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostClock" Grid.Row="1">
+                                    <StackPanel x:Name="BodyClock" Margin="10">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock Text="Pozisyon &amp; Font:" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
+                                            <Button x:Name="CgClockToggleBtn" DockPanel.Dock="Right" Content="● SAAT VER" Style="{StaticResource McrButton}"
+                                                    Background="#2E7D32" BorderBrush="#43A047" Padding="14,5" HorizontalAlignment="Right" Click="QuickClockBtn_Click"/>
+                                        </DockPanel>
+                                        <UniformGrid Columns="2" Margin="0,0,0,6">
+                                            <StackPanel Margin="0,0,4,0">
+                                                <TextBlock Text="X Koordinat" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgClockXBox" Text="1665" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="4,0,0,0">
+                                                <TextBlock Text="Y Koordinat" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgClockYBox" Text="250" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="4" Margin="0,0,0,8">
+                                            <Button Content="Sol Üst" Tag="60,45" Style="{StaticResource McrButton}" Padding="4,3" Margin="0,0,3,0" Click="ClockCornerPreset_Click"/>
+                                            <Button Content="Sağ Üst" Tag="1665,45" Style="{StaticResource McrButton}" Padding="4,3" Margin="2,0,2,0" Click="ClockCornerPreset_Click"/>
+                                            <Button Content="Sol Alt" Tag="60,960" Style="{StaticResource McrButton}" Padding="4,3" Margin="2,0,2,0" Click="ClockCornerPreset_Click"/>
+                                            <Button Content="Sağ Alt" Tag="1665,960" Style="{StaticResource McrButton}" Padding="4,3" Margin="3,0,0,0" Click="ClockCornerPreset_Click"/>
+                                        </UniformGrid>
+                                        <ComboBox x:Name="CgClockFontCombo" IsEditable="True" Margin="0,0,0,6"/>
+                                        <UniformGrid Columns="3" Margin="0,0,0,8">
+                                            <StackPanel Margin="0,0,3,0">
+                                                <TextBlock Text="Boyut" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgClockSizeBox" Text="38" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="2,0,2,0">
+                                                <TextBlock Text="Format" FontSize="10" Foreground="#90A4AE"/>
+                                                <ComboBox x:Name="CgClockFormatCombo" SelectedIndex="0">
+                                                    <ComboBoxItem Content="HH:mm:ss" Tag="HH:mm:ss"/>
+                                                    <ComboBoxItem Content="HH:mm" Tag="HH:mm"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Margin="3,0,0,0">
+                                                <TextBlock Text="Renk" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgClockColorBox" Text="#FFFFFF" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <CheckBox x:Name="CgClockBoldCheck" Content="Kalın" IsChecked="True" Foreground="#E0E6F0" Margin="0,0,12,0"/>
+                                            <CheckBox x:Name="CgClockBoxCheck" Content="Arka Kutu" IsChecked="False" Foreground="#E0E6F0" Margin="0,0,12,0"/>
+                                            <CheckBox x:Name="CgClockShadowCheck" Content="Gölge" IsChecked="True" Foreground="#E0E6F0"/>
+                                        </WrapPanel>
+                                        <Button Content="✓ Saat Ayarlarını Uygula" Style="{StaticResource McrButton}" Background="#2E7D32" Click="ApplyClockBtn_Click"/>
+                                    </StackPanel>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 6: İMSAKİYE -->
+                        <Border x:Name="WinImsakiye" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="WinHtmlDot" Width="8" Height="8" CornerRadius="4" Background="#546E7A" Margin="0,0,6,0"/>
+                                            <TextBlock Text="🕌 İmsakiye / HTML Overlay (CEF)" FontWeight="Bold" FontSize="11" Foreground="#FFE082" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="IMSAKIYE" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="IMSAKIYE" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostImsakiye" Grid.Row="1">
+                                    <StackPanel x:Name="BodyImsakiye" Margin="10">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock x:Name="CgHtmlStatusText" Text="Kapalı" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
+                                            <Button x:Name="CgHtmlToggleBtn" DockPanel.Dock="Right" Content="● İMSAKİYE VER" Style="{StaticResource McrButton}"
+                                                    Background="#2E7D32" BorderBrush="#43A047" Padding="14,5" HorizontalAlignment="Right" Click="QuickHtmlBtn_Click"/>
+                                        </DockPanel>
+                                        <TextBlock Text="HTML Dosya Yolu / URL (Sunucu):" FontSize="10" Foreground="#90A4AE" Margin="0,0,0,2"/>
+                                        <TextBox x:Name="CgHtmlUrlBox" Style="{StaticResource DarkInput}" Margin="0,0,0,8"/>
+                                        <UniformGrid Columns="2" Margin="0,0,0,8">
+                                            <StackPanel Margin="0,0,4,0">
+                                                <TextBlock Text="Opaklık %" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgHtmlOpacityBox" Text="100" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="4,0,0,0">
+                                                <TextBlock Text="Fade (ms)" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="CgHtmlFadeBox" Text="400" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="2">
+                                            <Button Content="✓ Adresi Uygula" Style="{StaticResource McrButton}" Background="#1565C0" Margin="0,0,4,0" Click="ApplyHtmlBtn_Click"/>
+                                            <Button Content="🔄 Yenile" Style="{StaticResource McrButton}" Margin="4,0,0,0" Click="ReloadHtmlBtn_Click"/>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 7: CLIP PLAYER -->
+                        <Border x:Name="WinClipPlayer" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <TextBlock Text="🎬 Clip Player &amp; Akış Araçları" FontWeight="Bold" FontSize="11" Foreground="#90CAF9" VerticalAlignment="Center"/>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="CLIPPLAYER" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="CLIPPLAYER" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostClipPlayer" Grid.Row="1">
+                                    <StackPanel x:Name="BodyClipPlayer" Margin="10">
+                                        <Border Background="#11141A" BorderBrush="#2D3340" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <TextBlock x:Name="ClipPlrTitleText" Text="Seçili klip yok" FontWeight="Bold" FontSize="12" Foreground="White" TextWrapping="Wrap"/>
+                                                <TextBlock x:Name="ClipPlrMetaText" Text="Süre: 00:00:00.00 | Durum: --" FontFamily="Consolas" FontSize="11" Foreground="#90A4AE" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <UniformGrid Columns="2" Margin="0,0,0,8">
+                                            <Button Content="▼ Cue Seçili" Style="{StaticResource McrButton}" Margin="0,0,4,4" Click="CueSelectedBtn_Click"/>
+                                            <Button Content="↪ JUMP (Yayına Al)" Style="{StaticResource McrButton}" Background="#E65100" BorderBrush="#FB8C00" Margin="4,0,0,4" Click="JumpSelectedBtn_Click"/>
+                                            <Button Content="▲ Yukarı Taşı" Style="{StaticResource McrButton}" Margin="0,3,4,4" Click="MoveUpBtn_Click"/>
+                                            <Button Content="▼ Aşağı Taşı" Style="{StaticResource McrButton}" Margin="4,3,0,4" Click="MoveDownBtn_Click"/>
+                                            <Button Content="🗑 Seçiliyi Sil" Style="{StaticResource McrButton}" Background="#5C1D1D" Margin="0,3,4,0" Click="RemoveItemBtn_Click"/>
+                                            <Button Content="🧹 Listeyi Temizle" Style="{StaticResource McrButton}" Background="#4A1C1C" Margin="4,3,0,0" Click="ClearPlaylistBtn_Click"/>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="2" Margin="0,0,0,6">
+                                            <StackPanel Margin="0,0,4,0">
+                                                <TextBlock Text="Canlı Başlık" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="LiveItemTitleBox" Text="CANLI YAYIN (SDI IN)" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="4,0,0,0">
+                                                <TextBlock Text="Süre (dk, 0=Sınırsız)" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="LiveItemMinutesBox" Text="30" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="2">
+                                            <Button Content="+ LIVE SDI Ekle" Style="{StaticResource McrButton}" Background="#5D4037" BorderBrush="#FB8C00" Margin="0,0,4,0" Click="AddLiveItemBtn_Click"/>
+                                            <Button x:Name="HeadphoneBtn" Content="🎧 Kulaklık: KAPALI" Style="{StaticResource McrButton}" Margin="4,0,0,0" Click="HeadphoneBtn_Click"/>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 8: ÖZELLİKLER -->
+                        <Border x:Name="WinProperties" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#394152" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#242A36" BorderBrush="#353D4D" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <TextBlock Text="📋 Seçili Satır Özellikleri" FontWeight="Bold" FontSize="11" Foreground="#FFE082" VerticalAlignment="Center"/>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="PROPERTIES" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="PROPERTIES" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostProperties" Grid.Row="1">
+                                    <StackPanel x:Name="BodyProperties" Margin="10">
+                                        <TextBlock Text="Başlık / ID:" FontSize="10" Foreground="#90A4AE"/>
+                                        <TextBox x:Name="PropTitleBox" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
+                                        <TextBlock Text="Dosya Yolu (Sunucu):" FontSize="10" Foreground="#90A4AE"/>
+                                        <TextBox x:Name="PropFilePathBox" Style="{StaticResource DarkInput}" IsReadOnly="True" Foreground="#90A4AE" Margin="0,2,0,6"/>
+                                        <Border Background="#11141A" BorderBrush="#2D3340" BorderThickness="1" CornerRadius="3" Padding="8,5" Margin="0,0,0,6">
+                                            <TextBlock x:Name="PropStatusText" Text="Listeden bir satır seçin" FontFamily="Consolas" FontSize="11" Foreground="#A5D6A7" TextWrapping="Wrap"/>
+                                        </Border>
+                                        <TextBlock Text="Otomatik Logo (Bu Satır Yayına Girince):" FontSize="10" Foreground="#90A4AE"/>
+                                        <ComboBox x:Name="PropLogoCombo" IsEditable="True" Margin="0,2,0,6"/>
+                                        <TextBlock Text="Kategori:" FontSize="10" Foreground="#90A4AE"/>
+                                        <TextBox x:Name="PropCategoryBox" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
+                                        <UniformGrid Columns="2" Margin="0,0,0,6">
+                                            <StackPanel Margin="0,0,4,0">
+                                                <TextBlock Text="In Frame (25fps)" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="PropInFrameBox" Text="0" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="4,0,0,0">
+                                                <TextBlock Text="Out Frame (-1=Son)" FontSize="10" Foreground="#90A4AE"/>
+                                                <TextBox x:Name="PropOutFrameBox" Text="-1" Style="{StaticResource DarkInput}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <CheckBox x:Name="PropLoopCheck" Content="Bu klibi döngüde (Loop) oynat" Foreground="#E0E6F0" Margin="0,0,0,8"/>
+                                        <Button Content="✓ Özellikleri Kaydet" Style="{StaticResource McrButton}" Background="#2E7D32" Click="SaveItemPropsBtn_Click"/>
+                                    </StackPanel>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- TOOL WINDOW 9: AYARLAR (ADMIN PASSWORD PROTECTED!) -->
+                        <Border x:Name="WinSettings" Visibility="Collapsed" Background="#1B1F27" BorderBrush="#4C566A" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#2B2230" BorderBrush="#4B3B54" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
+                                    <DockPanel>
+                                        <TextBlock Text="🔓 Yönetici Ayarları (Kanal • SDI 1 • MAM • Log)" FontWeight="Bold" FontSize="11" Foreground="#FFCC80" VerticalAlignment="Center"/>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="❐" Tag="SETTINGS" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
+                                            <Button Content="✕" Tag="SETTINGS" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Kapat ve Kilitle"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ContentControl x:Name="HostSettings" Grid.Row="1">
+                                    <TabControl x:Name="BodySettings" Background="Transparent" BorderThickness="0" Margin="6" Height="500">
+                                        <TabItem Header="Bağlantı &amp; Kanal">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
+                                                <StackPanel>
+                                                    <TextBlock Text="ENGINE BAĞLANTISI &amp; KANAL" FontWeight="Bold" FontSize="11" Foreground="#90CAF9" Margin="0,0,0,4"/>
+                                                    <TextBlock Text="Kanal Adı:" FontSize="10" Foreground="#90A4AE"/>
+                                                    <TextBox x:Name="SetChannelNameBox" Text="Semerkand-TV" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
+                                                    <UniformGrid Columns="2" Margin="0,0,0,8">
+                                                        <StackPanel Margin="0,0,4,0">
+                                                            <TextBlock Text="Engine IP Adresi" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="SetEngineHostBox" Text="192.168.3.206" Style="{StaticResource DarkInput}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="4,0,0,0">
+                                                            <TextBlock Text="TCP Port" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="SetEnginePortBox" Text="9550" Style="{StaticResource DarkInput}"/>
+                                                        </StackPanel>
+                                                    </UniformGrid>
+                                                    <Button Content="🔌 Kaydet ve Engine'e Bağlan" Style="{StaticResource McrButton}" Background="#2E7D32" Margin="0,0,0,10" Click="SettingsConnectBtn_Click"/>
+
+                                                    <TextBlock Text="SDI KANAL YAPILANDIRMASI (SDI 1 ONLY)" FontWeight="Bold" FontSize="11" Foreground="#A5D6A7" Margin="0,0,0,4"/>
+                                                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                        <StackPanel Margin="0,0,4,0">
+                                                            <TextBlock Text="SDI Çıkış (Kanal)" FontSize="10" Foreground="#90A4AE"/>
+                                                            <ComboBox x:Name="HwSdiOut1Combo">
+                                                                <ComboBoxItem Content="SDI 1 (Kanal 1)" Tag="1"/>
+                                                                <ComboBoxItem Content="SDI 2 (Kanal 2)" Tag="2"/>
+                                                                <ComboBoxItem Content="SDI 3" Tag="3"/>
+                                                                <ComboBoxItem Content="SDI 4" Tag="4"/>
+                                                            </ComboBox>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="4,0,0,0">
+                                                            <TextBlock Text="İkiz Çıkış (Mirror)" FontSize="10" Foreground="#90A4AE"/>
+                                                            <ComboBox x:Name="HwSdiOut2Combo">
+                                                                <ComboBoxItem Content="Kapalı (Sadece SDI 1)" Tag="0"/>
+                                                                <ComboBoxItem Content="SDI 2" Tag="2"/>
+                                                            </ComboBox>
+                                                        </StackPanel>
+                                                    </UniformGrid>
+                                                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                        <StackPanel Margin="0,0,4,0">
+                                                            <TextBlock Text="Genlock / Reference" FontSize="10" Foreground="#90A4AE"/>
+                                                            <ComboBox x:Name="HwRefCombo">
+                                                                <ComboBoxItem Content="External BNC" Tag="external"/>
+                                                                <ComboBoxItem Content="FreeRun (Dahili)" Tag="freerun"/>
+                                                                <ComboBoxItem Content="SDI In" Tag="sdi_in"/>
+                                                            </ComboBox>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="4,0,0,0">
+                                                            <TextBlock Text="Klip Dizini (Sunucu)" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="HwClipsDirBox" Text="D:\Clips" Style="{StaticResource DarkInput}"/>
+                                                        </StackPanel>
+                                                    </UniformGrid>
+                                                    <Button Content="✓ Donanımı Uygula (SDI 1)" Style="{StaticResource McrButton}" Background="#1565C0" Margin="0,0,0,3" Click="ApplyHardwareBtn_Click"/>
+                                                    <TextBlock x:Name="HwApplyStatusText" Text="" FontSize="10" Foreground="#A5D6A7" Margin="0,0,0,10"/>
+
+                                                    <TextBlock Text="LIBERO MAM VERİTABANI (SQL SERVER)" FontWeight="Bold" FontSize="11" Foreground="#FFE082" Margin="0,0,0,4"/>
+                                                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                        <StackPanel Margin="0,0,4,0">
+                                                            <TextBlock Text="MAM Sunucu IP" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="SetMamServerBox" Text="192.168.3.254" Style="{StaticResource DarkInput}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="4,0,0,0">
+                                                            <TextBlock Text="Veritabanı (DB)" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="SetMamDbBox" Text="LIBEROMAMSK" Style="{StaticResource DarkInput}"/>
+                                                        </StackPanel>
+                                                    </UniformGrid>
+                                                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                        <StackPanel Margin="0,0,4,0">
+                                                            <TextBlock Text="Kullanıcı" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="SetMamUserBox" Text="semerkand" Style="{StaticResource DarkInput}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="4,0,0,0">
+                                                            <TextBlock Text="Şifre" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="SetMamPassBox" Text="Passw0rd*" Style="{StaticResource DarkInput}"/>
+                                                        </StackPanel>
+                                                    </UniformGrid>
+                                                    <CheckBox x:Name="SetAutoLogoCheck" Content="MAM'dan eklerken Reklam/Tekrar/Canlı logosunu otomatik ata" IsChecked="True" Foreground="#E0E6F0" FontSize="11" Margin="0,0,0,6"/>
+                                                    <Button Content="🗄 MAM Ayarlarını Kaydet &amp; Test Et" Style="{StaticResource McrButton}" Background="#37474F" Click="TestMamBtn_Click"/>
+                                                    <TextBlock x:Name="SetMamStatusText" Text="" FontSize="10" Foreground="#80DEEA" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                            </ScrollViewer>
+                                        </TabItem>
+
+                                        <TabItem Header="Sağlık &amp; Loglar">
+                                            <Grid Margin="4">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="*"/>
+                                                </Grid.RowDefinitions>
+                                                <Border Grid.Row="0" Background="#101318" BorderBrush="#2A303C" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                                                    <TextBlock x:Name="HealthSummaryText" Text="Motor bekleniyor..." FontFamily="Consolas" FontSize="10" Foreground="#CFD8DC" TextWrapping="Wrap"/>
+                                                </Border>
+                                                <WrapPanel Grid.Row="1" Margin="0,0,0,4">
+                                                    <Button Content="Tümü" Tag="ALL" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
+                                                    <Button x:Name="LogCatAlarmsBtn" Content="⚠ Alarm (0)" Tag="ALARMS" Style="{StaticResource McrButton}" Background="#3B2020" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
+                                                    <Button Content="Yayın" Tag="PLAYOUT" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
+                                                    <Button Content="Donanım" Tag="HARDWARE" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,3,3" Click="LogCategoryBtn_Click"/>
+                                                    <Button Content="📂 Loglar" Style="{StaticResource McrButton}" Padding="6,2" Margin="0,0,0,3" Click="OpenControllerLogsBtn_Click"/>
+                                                </WrapPanel>
+                                                <DataGrid x:Name="LogsGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+                                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                                          Background="#0D0F14" Foreground="#E6ECF5" RowBackground="#11151E" AlternatingRowBackground="#151A25"
+                                                          BorderBrush="#2A3142" HorizontalGridLinesBrush="#1F2633" FontFamily="Consolas" FontSize="10">
+                                                    <DataGrid.RowStyle>
+                                                        <Style TargetType="DataGridRow">
+                                                            <Setter Property="Background" Value="{Binding RowBgBrush}"/>
+                                                        </Style>
+                                                    </DataGrid.RowStyle>
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Saat" Binding="{Binding ShortTime}" Width="56"/>
+                                                        <DataGridTextColumn Header="Sev" Binding="{Binding Level}" Width="42">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{Binding LevelBrush}"/>
+                                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                        <DataGridTextColumn Header="Mesaj" Binding="{Binding Message}" Width="*">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </Grid>
+                                        </TabItem>
+                                    </TabControl>
+                                </ContentControl>
+                            </Grid>
+                        </Border>
+
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- 4. FAR-RIGHT VERTICAL TOOL-WINDOW RAIL (ALL PANELS DEFAULT CLOSED, WITH LIVE ON-AIR DOTS) -->
+            <Border Grid.Column="3" Background="{StaticResource BgRail}" BorderBrush="#2B2E36" BorderThickness="1,0,0,0">
+                <DockPanel LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,4,0,0">
+                        <Button x:Name="RailLogoBtn" Tag="LOGO" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Köşe Logo Penceresi (D:\Logo)">
+                            <Grid Width="52">
+                                <Border x:Name="DotRailLogo" Width="7" Height="7" CornerRadius="4" Background="#37474F" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,3,0"/>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="🖼" FontSize="16" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Logo" FontSize="9" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="RailBannerBtn" Tag="BANNER" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Bant Reklamlar Penceresi (D:\Logo\banners)">
+                            <Grid Width="52">
+                                <Border x:Name="DotRailBanner" Width="7" Height="7" CornerRadius="4" Background="#37474F" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,3,0"/>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="📢" FontSize="16" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Banner" FontSize="9" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="RailSubtitleBtn" Tag="SUBTITLE" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Altyazı / Kayan Yazı Penceresi">
+                            <Grid Width="52">
+                                <Border x:Name="DotRailSubtitle" Width="7" Height="7" CornerRadius="4" Background="#37474F" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,3,0"/>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="💬" FontSize="16" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Altyazı" FontSize="9" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="RailSearchBtn" Tag="SEARCH" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="MAM &amp; Disk Arama Penceresi">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="🔍" FontSize="16" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Search" FontSize="9" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="RailClockBtn" Tag="CLOCK" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Canlı Saat Penceresi">
+                            <Grid Width="52">
+                                <Border x:Name="DotRailClock" Width="7" Height="7" CornerRadius="4" Background="#37474F" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,3,0"/>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="🕐" FontSize="16" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Saat" FontSize="9" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="RailImsakiyeBtn" Tag="IMSAKIYE" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="İmsakiye HTML Penceresi">
+                            <Grid Width="52">
+                                <Border x:Name="DotRailHtml" Width="7" Height="7" CornerRadius="4" Background="#37474F" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,3,0"/>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="🕌" FontSize="16" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="İmsakiye" FontSize="9" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="RailClipPlayerBtn" Tag="CLIPPLAYER" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Clip Player Penceresi">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="🎬" FontSize="16" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Clip Plr" FontSize="9" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="RailPropsBtn" Tag="PROPERTIES" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Özellikler Penceresi">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="📋" FontSize="16" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Özellik" FontSize="9" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,4">
+                        <Button x:Name="RailSettingsBtn" Tag="SETTINGS" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="🔒 Yönetici Ayarları (Şifre Korumalı)">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="🔒" FontSize="16" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Ayarlar" FontSize="9" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
         </Grid>
 
         <!-- BOTTOM COMPACT BROADCAST TELEMETRY BAR -->

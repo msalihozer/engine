@@ -36,7 +36,10 @@ public partial class MainWindow : Window
     private List<ClipMetadataDto> _allLocalClips = new();
     private List<LogEntryDto> _engineLogsCache = new();
     private string _selectedLogCategory = "ALL";
-    private string _activeDrawer = "";
+    private readonly HashSet<string> _openDockedWindows = new();
+    private readonly Dictionary<string, Window> _floatingWindows = new();
+    private bool _settingsUnlocked;
+    private double _lastDockWidth = 430;
     private string _searchSource = "MAM";
     private string _serverClipsDir = "D:\\Clips";
 
@@ -100,6 +103,10 @@ public partial class MainWindow : Window
         {
             _clockTimer.Stop();
             _telemetryTimer.Stop();
+            foreach (var w in _floatingWindows.Values.ToList())
+            {
+                try { w.Close(); } catch { }
+            }
             _audioMonitor.Dispose();
             _rpc.Dispose();
         };
@@ -120,59 +127,123 @@ public partial class MainWindow : Window
     }
 
     // =========================================================================
-    // COLLAPSIBLE LEFT SIDEBAR RAIL (DEFAULT CLOSED)
+    // RIGHT DOCKABLE & FLOATABLE TOOL WINDOWS (DEFAULT ALL CLOSED + ADMIN LOCK)
     // =========================================================================
+
+    private (Border Card, ContentControl Host, FrameworkElement Body, Button RailBtn, string Title, double FloatW, double FloatH) GetToolWindowParts(string key) => key switch
+    {
+        "LOGO"       => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "🖼 Köşe Logo (D:\\Logo)", 420, 360),
+        "BANNER"     => (WinBanner, HostBanner, BodyBanner, RailBannerBtn, "📢 Bant Reklamlar (D:\\Logo\\banners)", 430, 420),
+        "SUBTITLE"   => (WinSubtitle, HostSubtitle, BodySubtitle, RailSubtitleBtn, "💬 Altyazı / Kayan Yazı (KJ)", 440, 430),
+        "SEARCH"     => (WinSearch, HostSearch, BodySearch, RailSearchBtn, "🔍 Medya Arama (Libero MAM & Disk)", 500, 520),
+        "CLOCK"      => (WinClock, HostClock, BodyClock, RailClockBtn, "🕐 Canlı Saat", 410, 350),
+        "IMSAKIYE"   => (WinImsakiye, HostImsakiye, BodyImsakiye, RailImsakiyeBtn, "🕌 İmsakiye / HTML Overlay (CEF)", 430, 260),
+        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Clip Player & Akış Araçları", 430, 360),
+        "PROPERTIES" => (WinProperties, HostProperties, BodyProperties, RailPropsBtn, "📋 Seçili Satır Özellikleri", 430, 460),
+        "SETTINGS"   => (WinSettings, HostSettings, BodySettings, RailSettingsBtn, "🔓 Yönetici Ayarları", 470, 580),
+        _            => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "Panel", 420, 380)
+    };
 
     private async void RailPanelBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button btn || btn.Tag is not string panelKey) return;
-        if (_activeDrawer == panelKey)
+        if (sender is not Button btn || btn.Tag is not string key) return;
+
+        // If already floating as standalone window, focus or close it
+        if (_floatingWindows.TryGetValue(key, out var floatWin))
         {
-            CloseDrawer();
+            floatWin.Activate();
             return;
         }
-        await OpenDrawerAsync(panelKey);
-    }
 
-    private void CloseDrawerBtn_Click(object sender, RoutedEventArgs e) => CloseDrawer();
-
-    private void CloseDrawer()
-    {
-        _activeDrawer = "";
-        SideDrawerBorder.Visibility = Visibility.Collapsed;
-        HighlightRailButton("");
-    }
-
-    private async Task OpenDrawerAsync(string key)
-    {
-        _activeDrawer = key;
-        SideDrawerBorder.Visibility = Visibility.Visible;
-
-        PanelLogo.Visibility = key == "LOGO" ? Visibility.Visible : Visibility.Collapsed;
-        PanelBanner.Visibility = key == "BANNER" ? Visibility.Visible : Visibility.Collapsed;
-        PanelSubtitle.Visibility = key == "SUBTITLE" ? Visibility.Visible : Visibility.Collapsed;
-        PanelSearch.Visibility = key == "SEARCH" ? Visibility.Visible : Visibility.Collapsed;
-        PanelClock.Visibility = key == "CLOCK" ? Visibility.Visible : Visibility.Collapsed;
-        PanelImsakiye.Visibility = key == "IMSAKIYE" ? Visibility.Visible : Visibility.Collapsed;
-        PanelClipPlayer.Visibility = key == "CLIPPLAYER" ? Visibility.Visible : Visibility.Collapsed;
-        PanelProperties.Visibility = key == "PROPERTIES" ? Visibility.Visible : Visibility.Collapsed;
-        PanelSettings.Visibility = key == "SETTINGS" ? Visibility.Visible : Visibility.Collapsed;
-
-        DrawerTitleText.Text = key switch
+        // Toggle docked window off if already open
+        if (_openDockedWindows.Contains(key))
         {
-            "LOGO" => "🖼 KÖŞE LOGO (D:\\Logo)",
-            "BANNER" => "📢 BANT REKLAMLAR (D:\\Logo\\banners)",
-            "SUBTITLE" => "💬 ALTYAZI / KAYAN YAZI (KJ)",
-            "SEARCH" => "🔍 MEDYA ARAMA (LIBERO MAM & DİSK)",
-            "CLOCK" => "🕐 CANLI BROADCAST SAAT",
-            "IMSAKIYE" => "🕌 İMSAKİYE / HTML OVERLAY (CEF)",
-            "CLIPPLAYER" => "🎬 CLIP PLAYER & AKIŞ ARAÇLARI",
-            "PROPERTIES" => "📋 SEÇİLİ SATIR ÖZELLİKLERİ",
-            "SETTINGS" => "⚙ BAĞLANTI, KANAL (SDI 1) & AYARLAR",
-            _ => "PANEL"
+            CloseToolWindow(key);
+            return;
+        }
+
+        await OpenToolWindowAsync(key);
+    }
+
+    private void CloseToolWindowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string key)
+            CloseToolWindow(key);
+    }
+
+    private void FloatToolWindowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string key) return;
+        if (_floatingWindows.ContainsKey(key)) return;
+
+        var parts = GetToolWindowParts(key);
+        parts.Host.Content = null;
+        parts.Card.Visibility = Visibility.Collapsed;
+        _openDockedWindows.Remove(key);
+        UpdateRightDockVisibility();
+
+        var wrapper = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(24, 27, 34)),
+            Padding = new Thickness(4),
+            Child = parts.Body
         };
 
-        HighlightRailButton(key);
+        var win = new Window
+        {
+            Title = parts.Title,
+            Width = parts.FloatW,
+            Height = parts.FloatH,
+            MinWidth = 340,
+            MinHeight = 220,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            WindowStyle = WindowStyle.ToolWindow,
+            Background = new SolidColorBrush(Color.FromRgb(24, 27, 34)),
+            Foreground = Brushes.White,
+            Content = wrapper
+        };
+
+        win.Closed += (_, _) =>
+        {
+            wrapper.Child = null;
+            parts.Host.Content = parts.Body;
+            _floatingWindows.Remove(key);
+            if (key == "SETTINGS") _settingsUnlocked = false;
+            RefreshRailHighlights();
+        };
+
+        _floatingWindows[key] = win;
+        RefreshRailHighlights();
+        win.Show();
+    }
+
+    private async Task OpenToolWindowAsync(string key)
+    {
+        // Admin password authentication required for Settings!
+        if (key == "SETTINGS" && !_settingsUnlocked)
+        {
+            var dlg = new AdminLoginDialog { Owner = this };
+            if (dlg.ShowDialog() != true)
+            {
+                _ctrlLog.Warn("Security", "Ayarlar yönetici girişi iptal edildi veya başarısız.");
+                return;
+            }
+            _settingsUnlocked = true;
+            _ctrlLog.Info("Security", "Yönetici girişi doğrulandı (admin) — Ayarlar açıldı.");
+        }
+
+        if (_floatingWindows.TryGetValue(key, out var fw))
+        {
+            fw.Activate();
+            return;
+        }
+
+        var parts = GetToolWindowParts(key);
+        parts.Card.Visibility = Visibility.Visible;
+        _openDockedWindows.Add(key);
+        UpdateRightDockVisibility();
+        RefreshRailHighlights();
 
         if (key == "SEARCH")
         {
@@ -195,29 +266,53 @@ public partial class MainWindow : Window
         }
     }
 
-    private void HighlightRailButton(string activeKey)
+    private void CloseToolWindow(string key)
     {
-        var map = new (Button Btn, string Key)[]
-        {
-            (RailLogoBtn, "LOGO"),
-            (RailBannerBtn, "BANNER"),
-            (RailSubtitleBtn, "SUBTITLE"),
-            (RailSearchBtn, "SEARCH"),
-            (RailClockBtn, "CLOCK"),
-            (RailImsakiyeBtn, "IMSAKIYE"),
-            (RailClipPlayerBtn, "CLIPPLAYER"),
-            (RailPropsBtn, "PROPERTIES"),
-            (RailSettingsBtn, "SETTINGS")
-        };
+        var parts = GetToolWindowParts(key);
+        parts.Card.Visibility = Visibility.Collapsed;
+        _openDockedWindows.Remove(key);
+        if (key == "SETTINGS") _settingsUnlocked = false;
+        UpdateRightDockVisibility();
+        RefreshRailHighlights();
+    }
 
+    private void UpdateRightDockVisibility()
+    {
+        bool anyOpen = _openDockedWindows.Count > 0;
+        if (anyOpen)
+        {
+            RightDockBorder.Visibility = Visibility.Visible;
+            RightDockSplitter.Visibility = Visibility.Visible;
+            if (RightDockColumn.Width.Value < 100)
+                RightDockColumn.Width = new GridLength(_lastDockWidth);
+        }
+        else
+        {
+            if (RightDockColumn.Width.Value >= 150)
+                _lastDockWidth = RightDockColumn.Width.Value;
+            RightDockBorder.Visibility = Visibility.Collapsed;
+            RightDockSplitter.Visibility = Visibility.Collapsed;
+            RightDockColumn.Width = new GridLength(0);
+        }
+    }
+
+    private bool IsToolWindowOpen(string key) =>
+        _openDockedWindows.Contains(key) || _floatingWindows.ContainsKey(key);
+
+    private void RefreshRailHighlights()
+    {
+        var keys = new[] { "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
         var activeBg = new SolidColorBrush(Color.FromRgb(34, 41, 56));
         var activeBorder = new SolidColorBrush(Color.FromRgb(33, 150, 243));
-        foreach (var (btn, key) in map)
+        var mutedFg = new SolidColorBrush(Color.FromRgb(176, 183, 195));
+
+        foreach (var k in keys)
         {
-            bool on = key == activeKey;
+            var btn = GetToolWindowParts(k).RailBtn;
+            bool on = IsToolWindowOpen(k);
             btn.Background = on ? activeBg : Brushes.Transparent;
             btn.BorderBrush = on ? activeBorder : Brushes.Transparent;
-            btn.Foreground = on ? Brushes.White : new SolidColorBrush(Color.FromRgb(176, 183, 195));
+            btn.Foreground = on ? Brushes.White : mutedFg;
         }
     }
 
@@ -300,7 +395,7 @@ public partial class MainWindow : Window
             {
                 await RefreshPlaylistAsync();
             }
-            if (_tickCounter % 10 == 0 && _activeDrawer == "SETTINGS")
+            if (_tickCounter % 10 == 0 && IsToolWindowOpen("SETTINGS"))
             {
                 await RefreshLogsAsync();
             }
@@ -602,13 +697,13 @@ public partial class MainWindow : Window
         {
             _audioMonitor.Start(_settings.EngineHost, _settings.EnginePort, "program");
             HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
-            HeadphoneBtn.Content = "🎧 ON";
+            HeadphoneBtn.Content = "🎧 Kulaklık: AÇIK";
         }
         else
         {
             _audioMonitor.Stop();
             HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(42, 45, 52));
-            HeadphoneBtn.Content = "🎧";
+            HeadphoneBtn.Content = "🎧 Kulaklık: KAPALI";
         }
     }
 
@@ -624,7 +719,7 @@ public partial class MainWindow : Window
             ClipPlrMetaText.Text = $"Süre: {it.DurationDotTc} | Durum: {it.State}" +
                                    (it.FileMissing ? " | EKSİK DOSYA!" : "") +
                                    (!string.IsNullOrEmpty(it.LogoDisplay) ? $" | Logo: {it.LogoDisplay}" : "");
-            if (_activeDrawer == "PROPERTIES") PopulateSelectedItemProperties();
+            if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
         }
     }
 
@@ -632,13 +727,13 @@ public partial class MainWindow : Window
     {
         if (PlaylistGrid.SelectedItem is PlaylistItemDto)
         {
-            await OpenDrawerAsync("PROPERTIES");
+            await OpenToolWindowAsync("PROPERTIES");
         }
     }
 
     private async void OpenPropsForSelected_Click(object sender, RoutedEventArgs e)
     {
-        await OpenDrawerAsync("PROPERTIES");
+        await OpenToolWindowAsync("PROPERTIES");
     }
 
     private void PopulateSelectedItemProperties()
@@ -905,7 +1000,7 @@ public partial class MainWindow : Window
 
     private async void SearchFilterChanged(object sender, RoutedEventArgs e)
     {
-        if (_activeDrawer == "SEARCH" && _searchSource == "MAM")
+        if (IsToolWindowOpen("SEARCH") && _searchSource == "MAM")
             await ExecuteSearchAsync();
     }
 
@@ -1159,42 +1254,39 @@ public partial class MainWindow : Window
         _cgHtmlOn = g.HtmlEnabled;
 
         var onGreen = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+        var dotGreen = new SolidColorBrush(Color.FromRgb(0, 230, 118));
         var onPurple = new SolidColorBrush(Color.FromRgb(123, 31, 162));
+        var dotPurple = new SolidColorBrush(Color.FromRgb(206, 147, 216));
         var onCyan = new SolidColorBrush(Color.FromRgb(0, 131, 143));
-        var offBg = new SolidColorBrush(Color.FromRgb(38, 41, 48));
-        var offBorder = new SolidColorBrush(Color.FromRgb(68, 74, 86));
+        var dotCyan = new SolidColorBrush(Color.FromRgb(77, 208, 225));
+        var dotOff = new SolidColorBrush(Color.FromRgb(55, 71, 79));
 
-        QuickLogoBtn.Content = _cgLogoOn ? "● LOGO" : "LOGO";
-        QuickLogoBtn.Background = _cgLogoOn ? onGreen : offBg;
-        QuickLogoBtn.BorderBrush = _cgLogoOn ? Brushes.LightGreen : offBorder;
+        DotRailLogo.Background = _cgLogoOn ? dotGreen : dotOff;
+        WinLogoDot.Background = _cgLogoOn ? dotGreen : dotOff;
         CgLogoToggleBtn.Content = _cgLogoOn ? "● LOGO AL (ON-AIR)" : "● LOGO VER";
         CgLogoToggleBtn.Background = _cgLogoOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
         CgLogoStatusText.Text = !string.IsNullOrEmpty(g.LogoError) ? $"Hata: {g.LogoError}"
             : (g.LogoEnabled ? $"YAYINDA: {Path.GetFileName(g.LogoFile)}" : "Kapalı");
 
-        QuickBannerBtn.Content = _cgBannerOn ? "● BANT" : "BANT";
-        QuickBannerBtn.Background = _cgBannerOn ? onPurple : offBg;
-        QuickBannerBtn.BorderBrush = _cgBannerOn ? Brushes.Plum : offBorder;
+        DotRailBanner.Background = _cgBannerOn ? dotPurple : dotOff;
+        WinBannerDot.Background = _cgBannerOn ? dotPurple : dotOff;
         CgBannerToggleBtn.Content = _cgBannerOn ? "● BANT AL (ON-AIR)" : "● BANT VER";
         CgBannerToggleBtn.Background = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onPurple;
         CgBannerStatusText.Text = !string.IsNullOrEmpty(g.BannerError) ? $"Hata: {g.BannerError}"
             : (_cgBannerOn ? $"YAYINDA: {Path.GetFileName(g.BannerFile)} ({g.BannerFrameIndex}/{g.BannerTotalFrames})" : "Kapalı");
 
-        QuickSubtitleBtn.Content = _cgSubtitleOn ? "● ALTYAZI" : "ALTYAZI";
-        QuickSubtitleBtn.Background = _cgSubtitleOn ? onCyan : offBg;
-        QuickSubtitleBtn.BorderBrush = _cgSubtitleOn ? Brushes.Cyan : offBorder;
+        DotRailSubtitle.Background = _cgSubtitleOn ? dotCyan : dotOff;
+        WinSubtitleDot.Background = _cgSubtitleOn ? dotCyan : dotOff;
         CgSubtitleToggleBtn.Content = _cgSubtitleOn ? "● ALTYAZI AL (ON-AIR)" : "● ALTYAZI VER";
         CgSubtitleToggleBtn.Background = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onCyan;
 
-        QuickClockBtn.Content = _cgClockOn ? "● SAAT" : "SAAT";
-        QuickClockBtn.Background = _cgClockOn ? onGreen : offBg;
-        QuickClockBtn.BorderBrush = _cgClockOn ? Brushes.LightGreen : offBorder;
+        DotRailClock.Background = _cgClockOn ? dotGreen : dotOff;
+        WinClockDot.Background = _cgClockOn ? dotGreen : dotOff;
         CgClockToggleBtn.Content = _cgClockOn ? "● SAAT AL (ON-AIR)" : "● SAAT VER";
         CgClockToggleBtn.Background = _cgClockOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
 
-        QuickHtmlBtn.Content = _cgHtmlOn ? "● İMSAKİYE" : "İMSAKİYE";
-        QuickHtmlBtn.Background = _cgHtmlOn ? onGreen : offBg;
-        QuickHtmlBtn.BorderBrush = _cgHtmlOn ? Brushes.LightGreen : offBorder;
+        DotRailHtml.Background = _cgHtmlOn ? dotGreen : dotOff;
+        WinHtmlDot.Background = _cgHtmlOn ? dotGreen : dotOff;
         CgHtmlToggleBtn.Content = _cgHtmlOn ? "● İMSAKİYE AL (ON-AIR)" : "● İMSAKİYE VER";
         CgHtmlToggleBtn.Background = _cgHtmlOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
         CgHtmlStatusText.Text = string.IsNullOrEmpty(g.HtmlStatus) ? (_cgHtmlOn ? "YAYINDA" : "Kapalı") : g.HtmlStatus;
@@ -1390,7 +1482,7 @@ public partial class MainWindow : Window
         bool next = !_cgBannerOn;
         if (next && CgBannerListBox.SelectedItem == null)
         {
-            await OpenDrawerAsync("BANNER");
+            await OpenToolWindowAsync("BANNER");
             return;
         }
         await SendBannerUpdateAsync(next, next);
@@ -1432,7 +1524,7 @@ public partial class MainWindow : Window
         bool next = !_cgSubtitleOn;
         if (next && string.IsNullOrWhiteSpace(CgSubtitleTextBox.Text))
         {
-            await OpenDrawerAsync("SUBTITLE");
+            await OpenToolWindowAsync("SUBTITLE");
             return;
         }
         await SendSubtitleUpdateAsync(next);
@@ -1511,7 +1603,7 @@ public partial class MainWindow : Window
         bool next = !_cgHtmlOn;
         if (next && string.IsNullOrWhiteSpace(CgHtmlUrlBox.Text))
         {
-            await OpenDrawerAsync("IMSAKIYE");
+            await OpenToolWindowAsync("IMSAKIYE");
             return;
         }
         await SendHtmlUpdateAsync(next, false);
