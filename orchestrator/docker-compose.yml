@@ -1,0 +1,71 @@
+name: broadcast-orchestrator
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: broadcast_ops_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-broadcast_ops}
+      POSTGRES_USER: ${POSTGRES_USER:-broadcast_ops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      TZ: Europe/Istanbul
+    volumes:
+      - broadcast_pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    # Database port is bound ONLY to localhost on 192.168.100.82 (never exposed to LAN!)
+    ports:
+      - "127.0.0.1:${POSTGRES_LOCAL_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-broadcast_ops} -d ${POSTGRES_DB:-broadcast_ops}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - broadcast_net
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: broadcast_ops_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-broadcast_ops}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-broadcast_ops}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY must be set in .env}
+      CONTROLLER_API_KEY: ${CONTROLLER_API_KEY:?CONTROLLER_API_KEY must be set in .env}
+      TRANSFER_API_KEY: ${TRANSFER_API_KEY:?TRANSFER_API_KEY must be set in .env}
+      WEB_READ_API_KEY: ${WEB_READ_API_KEY:?WEB_READ_API_KEY must be set in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      LEASE_SECONDS: ${LEASE_SECONDS:-30}
+      DEVICE_OFFLINE_SECONDS: ${DEVICE_OFFLINE_SECONDS:-25}
+      WATCHDOG_INTERVAL_SECONDS: ${WATCHDOG_INTERVAL_SECONDS:-5}
+      TRANSFER_MAX_ATTEMPTS: ${TRANSFER_MAX_ATTEMPTS:-5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TZ: Europe/Istanbul
+    ports:
+      - "${API_PORT:-8090}:8090"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - broadcast_net
+
+volumes:
+  broadcast_pgdata:
+    name: broadcast_ops_pgdata
+
+networks:
+  broadcast_net:
+    name: broadcast_ops_net
+    driver: bridge

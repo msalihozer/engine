@@ -33,3 +33,9 @@ recordings/
 .vs/
 .vscode/
 .idea/
+
+# Orchestrator secrets & DB backups (NEVER commit!)
+orchestrator/.env
+orchestrator/backups/
+__pycache__/
+*.pyc
