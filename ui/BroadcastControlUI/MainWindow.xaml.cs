@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         LogsGrid.ItemsSource = _visibleLogs;
 
         ApplySettingsToUi();
+        InitializeDailySyncFeature();
         _ctrlLog.Info("Controller", $"MCR Playout Controller başlatıldı ({_settings.ChannelName}).");
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
@@ -97,6 +98,10 @@ public partial class MainWindow : Window
             _telemetryTimer.Start();
             await TryConnectAsync();
             _ = InitMamBackgroundAsync();
+            if (_settings.AutoCheckOnStartup)
+            {
+                _ = RunAllSystemChecksAsync();
+            }
         };
 
         Closed += (_, _) =>
@@ -107,6 +112,7 @@ public partial class MainWindow : Window
             {
                 try { w.Close(); } catch { }
             }
+            _orch?.Dispose();
             _audioMonitor.Dispose();
             _rpc.Dispose();
         };
@@ -124,6 +130,7 @@ public partial class MainWindow : Window
         SetMamUserBox.Text = _settings.MamUser;
         SetMamPassBox.Text = _settings.MamPassword;
         SetAutoLogoCheck.IsChecked = _settings.AutoAssignLogoByCategory;
+        ApplyOrchestratorSettingsToUi();
     }
 
     // =========================================================================
@@ -132,6 +139,7 @@ public partial class MainWindow : Window
 
     private (Border Card, ContentControl Host, FrameworkElement Body, Button RailBtn, string Title, double FloatW, double FloatH) GetToolWindowParts(string key) => key switch
     {
+        "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi & 202 Transfer", 560, 680),
         "LOGO"       => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "🖼 Köşe Logo (D:\\Logo)", 420, 360),
         "BANNER"     => (WinBanner, HostBanner, BodyBanner, RailBannerBtn, "📢 Bant Reklamlar (D:\\Logo\\banners)", 430, 420),
         "SUBTITLE"   => (WinSubtitle, HostSubtitle, BodySubtitle, RailSubtitleBtn, "💬 Altyazı / Kayan Yazı (KJ)", 440, 430),
@@ -259,6 +267,11 @@ public partial class MainWindow : Window
         {
             PopulateSelectedItemProperties();
         }
+        else if (key == "DAILYSYNC")
+        {
+            await RunAllSystemChecksAsync();
+            await RefreshDailyTransferStatusesAsync();
+        }
         else if (key == "SETTINGS" && _rpc.IsConnected)
         {
             await RefreshHardwareConfigAsync();
@@ -301,7 +314,7 @@ public partial class MainWindow : Window
 
     private void RefreshRailHighlights()
     {
-        var keys = new[] { "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
+        var keys = new[] { "DAILYSYNC", "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
         var activeBg = new SolidColorBrush(Color.FromRgb(34, 41, 56));
         var activeBorder = new SolidColorBrush(Color.FromRgb(33, 150, 243));
         var mutedFg = new SolidColorBrush(Color.FromRgb(176, 183, 195));
@@ -327,11 +340,13 @@ public partial class MainWindow : Window
         if (ok)
         {
             _ctrlLog.Info("Connection", $"Engine bağlandı: {_settings.EngineHost}:{_settings.EnginePort}");
+            await _rpc.CallAsync("playlist.verify_files");
             await RefreshPlaylistAsync();
             await RefreshHardwareConfigAsync();
             await RefreshGraphicsAllAsync();
             await RefreshLocalClipsAsync(false);
             await RefreshLogsAsync();
+            _ = RunAllSystemChecksAsync();
         }
         else
         {
@@ -398,6 +413,14 @@ public partial class MainWindow : Window
             if (_tickCounter % 10 == 0 && IsToolWindowOpen("SETTINGS"))
             {
                 await RefreshLogsAsync();
+            }
+            if (_tickCounter % 15 == 0 && _dailyAllRows.Count > 0)
+            {
+                await RefreshDailyTransferStatusesAsync();
+            }
+            if (_tickCounter % 50 == 0 && _orch != null && _orch.IsConfigured)
+            {
+                _ = _orch.SendControllerHeartbeatAsync(_rpc.IsConnected);
             }
         }
         finally
