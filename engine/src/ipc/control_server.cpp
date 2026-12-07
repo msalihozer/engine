@@ -12,11 +12,79 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <filesystem>
 
 namespace broadcast {
 
 namespace {
+
+std::string ToLowerAscii(std::string s) {
+    for (char& c : s) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return s;
+}
+
+void QueryDiskSpace(const std::string& dir, uint64_t& free_bytes, uint64_t& total_bytes) {
+    free_bytes = 0;
+    total_bytes = 0;
+    std::error_code ec;
+    auto sp = std::filesystem::space(std::filesystem::path(dir), ec);
+    if (!ec) {
+        free_bytes = static_cast<uint64_t>(sp.available);
+        total_bytes = static_cast<uint64_t>(sp.capacity);
+    }
+}
+
+bool ResolveSafeClipPath(const std::string& clips_dir, const std::string& name_or_path,
+                         std::filesystem::path& out_path, std::string& err) {
+    if (name_or_path.empty()) {
+        err = "file_name or path is required";
+        return false;
+    }
+    // Reject obvious path traversal attempts before normalization
+    if (name_or_path.find("..") != std::string::npos) {
+        err = "Path traversal ('..') is not allowed";
+        return false;
+    }
+
+    std::filesystem::path root = std::filesystem::path(clips_dir).lexically_normal();
+    std::filesystem::path req(name_or_path);
+    std::filesystem::path candidate = req.is_absolute()
+        ? req.lexically_normal()
+        : (root / req).lexically_normal();
+
+    std::string root_low = ToLowerAscii(root.string());
+    while (!root_low.empty() && (root_low.back() == '\\' || root_low.back() == '/')) {
+        root_low.pop_back();
+    }
+    std::string cand_low = ToLowerAscii(candidate.string());
+    if (cand_low.size() <= root_low.size() ||
+        cand_low.compare(0, root_low.size(), root_low) != 0 ||
+        (cand_low[root_low.size()] != '\\' && cand_low[root_low.size()] != '/')) {
+        err = "Requested path is outside clips_directory";
+        return false;
+    }
+
+    out_path = candidate;
+    return true;
+}
+
+void CheckPlaylistUsage(const std::vector<PlaylistItem>& items, const std::string& file_name_lower,
+                        bool& in_use_on_air, bool& in_use_cued) {
+    in_use_on_air = false;
+    in_use_cued = false;
+    for (const auto& it : items) {
+        if (it.type != PlaylistItemType::Clip || it.file_path.empty()) continue;
+        std::string item_fn = ToLowerAscii(std::filesystem::path(it.file_path).filename().string());
+        if (item_fn == file_name_lower) {
+            if (it.state == PlaylistItemState::OnAir) in_use_on_air = true;
+            if (it.state == PlaylistItemState::Cued) in_use_cued = true;
+        }
+    }
+}
 
 bool SendAll(SOCKET s, const char* data, size_t len) {
     size_t sent = 0;
@@ -348,6 +416,12 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         sys_obj["system_ram_used_mb"] = sys.system_ram_used_mb;
         sys_obj["system_ram_total_mb"] = sys.system_ram_total_mb;
         sys_obj["uptime_seconds"] = sys.uptime_seconds;
+
+        uint64_t clips_disk_free = 0, clips_disk_total = 0;
+        QueryDiskSpace(active_cfg.clips_directory, clips_disk_free, clips_disk_total);
+        sys_obj["clips_disk_free_bytes"] = clips_disk_free;
+        sys_obj["clips_disk_total_bytes"] = clips_disk_total;
+        sys_obj["clips_disk_free_gb"] = static_cast<double>(clips_disk_free) / (1024.0 * 1024.0 * 1024.0);
         res["system"] = std::move(sys_obj);
 
         JsonValue hw = JsonValue::MakeObject();
@@ -487,6 +561,170 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["indexing"] = indexing;
         res["total_clips"] = static_cast<int64_t>(clips.size());
         res["clips"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "clips.probe_file") {
+        EngineConfig active_cfg = runner_ ? runner_->GetActiveConfig() : engine_.Config();
+        std::string req_name = params.Find("file_name") ? params.Find("file_name")->AsString("") : "";
+        if (req_name.empty() && params.Find("path")) {
+            req_name = params.Find("path")->AsString("");
+        }
+        bool do_probe = params.Find("probe") ? params.Find("probe")->AsBool(true) : true;
+        bool rescan_lib = params.Find("rescan_library") ? params.Find("rescan_library")->AsBool(false) : false;
+
+        std::filesystem::path resolved;
+        if (!ResolveSafeClipPath(active_cfg.clips_directory, req_name, resolved, err)) {
+            ok = false;
+            return JsonValue::MakeObject();
+        }
+
+        std::string file_name = resolved.filename().string();
+        std::string file_name_low = ToLowerAscii(file_name);
+
+        auto pl_items = engine_.GetPlaylist();
+        bool in_use_on_air = false;
+        bool in_use_cued = false;
+        CheckPlaylistUsage(pl_items, file_name_low, in_use_on_air, in_use_cued);
+
+        uint64_t disk_free = 0, disk_total = 0;
+        QueryDiskSpace(active_cfg.clips_directory, disk_free, disk_total);
+
+        std::error_code ec;
+        bool exists = std::filesystem::exists(resolved, ec) && std::filesystem::is_regular_file(resolved, ec);
+        uint64_t fsize = exists ? static_cast<uint64_t>(std::filesystem::file_size(resolved, ec)) : 0;
+
+        JsonValue res = JsonValue::MakeObject();
+        res["file_path"] = resolved.string();
+        res["file_name"] = file_name;
+        res["exists"] = exists;
+        res["file_size_bytes"] = fsize;
+        res["in_use_on_air"] = in_use_on_air;
+        res["in_use_cued"] = in_use_cued;
+        res["safe_to_overwrite"] = (!in_use_on_air && !in_use_cued);
+        res["clips_disk_free_bytes"] = disk_free;
+        res["clips_disk_total_bytes"] = disk_total;
+        res["clips_disk_free_gb"] = static_cast<double>(disk_free) / (1024.0 * 1024.0 * 1024.0);
+
+        if (exists && do_probe) {
+            ClipMetadata meta = MxfProbe::ProbeFile(resolved.string());
+            res["valid"] = meta.valid;
+            res["broadcast_compliant"] = meta.broadcast_compliant;
+            res["compliance_note"] = meta.compliance_note;
+            res["error"] = meta.error;
+            res["container_format"] = meta.container_format;
+            res["video_codec"] = meta.video_codec;
+            res["width"] = meta.width;
+            res["height"] = meta.height;
+            res["fps_num"] = meta.fps_num;
+            res["fps_den"] = meta.fps_den;
+            res["interlaced"] = meta.interlaced;
+            res["audio_streams"] = meta.audio_streams;
+            res["total_audio_channels"] = meta.total_audio_channels;
+            res["audio_sample_rate"] = meta.audio_sample_rate;
+            res["duration_frames"] = meta.duration_frames;
+            res["duration_seconds"] = meta.duration_seconds;
+            res["duration_tc"] = Timecode::FromFrameCount(meta.duration_frames, 25).ToString();
+            res["start_tc"] = meta.start_timecode.ToString();
+
+            if (rescan_lib && meta.valid) {
+                if (media_library_) media_library_->TriggerRescan();
+                engine_.VerifyPlaylistFiles();
+            }
+        } else {
+            res["valid"] = false;
+            res["broadcast_compliant"] = false;
+            res["compliance_note"] = "";
+            res["error"] = exists ? "" : "File not found";
+            res["duration_frames"] = static_cast<int64_t>(0);
+            res["duration_tc"] = "00:00:00:00";
+        }
+        return res;
+    }
+
+    if (method == "clips.check_batch") {
+        EngineConfig active_cfg = runner_ ? runner_->GetActiveConfig() : engine_.Config();
+        const JsonValue* names_arr = params.Find("file_names");
+        if (!names_arr || !names_arr->IsArray()) {
+            ok = false;
+            err = "file_names array is required";
+            return JsonValue::MakeObject();
+        }
+        bool probe_existing = params.Find("probe_existing") ? params.Find("probe_existing")->AsBool(false) : false;
+
+        auto pl_items = engine_.GetPlaylist();
+        uint64_t disk_free = 0, disk_total = 0;
+        QueryDiskSpace(active_cfg.clips_directory, disk_free, disk_total);
+
+        JsonValue out_files = JsonValue::MakeArray();
+        int64_t existing_count = 0;
+        int64_t missing_count = 0;
+
+        for (const auto& entry : names_arr->AsArray()) {
+            std::string req_name = entry.AsString("");
+            JsonValue fo = JsonValue::MakeObject();
+            std::filesystem::path resolved;
+            std::string path_err;
+            if (!ResolveSafeClipPath(active_cfg.clips_directory, req_name, resolved, path_err)) {
+                fo["file_name"] = req_name;
+                fo["file_path"] = "";
+                fo["exists"] = false;
+                fo["file_size_bytes"] = static_cast<uint64_t>(0);
+                fo["in_use_on_air"] = false;
+                fo["in_use_cued"] = false;
+                fo["safe_to_overwrite"] = false;
+                fo["valid"] = false;
+                fo["error"] = path_err;
+                missing_count++;
+                out_files.PushBack(std::move(fo));
+                continue;
+            }
+
+            std::string fn = resolved.filename().string();
+            bool in_use_on_air = false, in_use_cued = false;
+            CheckPlaylistUsage(pl_items, ToLowerAscii(fn), in_use_on_air, in_use_cued);
+
+            std::error_code ec;
+            bool exists = std::filesystem::exists(resolved, ec) && std::filesystem::is_regular_file(resolved, ec);
+            uint64_t fsize = exists ? static_cast<uint64_t>(std::filesystem::file_size(resolved, ec)) : 0;
+
+            fo["file_name"] = fn;
+            fo["file_path"] = resolved.string();
+            fo["exists"] = exists;
+            fo["file_size_bytes"] = fsize;
+            fo["in_use_on_air"] = in_use_on_air;
+            fo["in_use_cued"] = in_use_cued;
+            fo["safe_to_overwrite"] = (!in_use_on_air && !in_use_cued);
+
+            if (exists) {
+                existing_count++;
+                if (probe_existing) {
+                    ClipMetadata meta = MxfProbe::ProbeFile(resolved.string());
+                    fo["valid"] = meta.valid;
+                    fo["broadcast_compliant"] = meta.broadcast_compliant;
+                    fo["duration_frames"] = meta.duration_frames;
+                    fo["error"] = meta.error;
+                } else {
+                    fo["valid"] = (fsize > 0);
+                    fo["error"] = "";
+                }
+            } else {
+                missing_count++;
+                fo["valid"] = false;
+                fo["error"] = "File not found";
+            }
+            out_files.PushBack(std::move(fo));
+        }
+
+        JsonValue res = JsonValue::MakeObject();
+        res["clips_directory"] = active_cfg.clips_directory;
+        res["clips_disk_free_bytes"] = disk_free;
+        res["clips_disk_total_bytes"] = disk_total;
+        res["clips_disk_free_gb"] = static_cast<double>(disk_free) / (1024.0 * 1024.0 * 1024.0);
+        res["total_checked"] = existing_count + missing_count;
+        res["existing_count"] = existing_count;
+        res["missing_count"] = missing_count;
+        res["files"] = std::move(out_files);
         return res;
     }
 

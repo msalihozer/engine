@@ -14,6 +14,14 @@
 #include "broadcast/scheduler/failsafe_generator.hpp"
 #include "broadcast/scheduler/playlist_engine.hpp"
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
+
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -262,6 +270,127 @@ int main() {
         std::cout << "[PASS] 5. Broadcast CG Overlay Compositor (Rec.709 Alpha Sprite + Clock '" << st.clock_text
                   << "' + Subtitle Bar + " << fonts.size() << " fonts, composite=" << st.last_composite_ms << " ms)\n";
     }
+
+    // ------------------------------------------------------------------------
+    // 6. Transfer Safety RPCs: clips.probe_file, clips.check_batch & Disk Telemetry
+    // ------------------------------------------------------------------------
+#ifdef _WIN32
+    {
+        EngineConfig cfg;
+        cfg.clips_directory = test_dir.string();
+        cfg.recordings_directory = (test_dir / "rec").string();
+        cfg.state_file = (test_dir / "state6.json").string();
+        cfg.backend = "virtual";
+        cfg.auto_resume_state = false;
+
+        PlaylistEngine engine(cfg);
+        REQUIRE(engine.Initialize(), "Test 6 PlaylistEngine init failed");
+        auto hw = CreateVideoIOBackend("virtual");
+        std::string err;
+        REQUIRE(hw->Initialize(cfg, engine.Pool(), &err), "Test 6 virtual backend init failed");
+
+        // Cue clip1 so we can also verify in_use_cued / safe_to_overwrite=false!
+        std::string cid = engine.AddClip(clip1_path, 0, -1, false, &err);
+        REQUIRE(!cid.empty(), "Test 6 AddClip failed");
+        REQUIRE(engine.CueItem(cid, &err), "Test 6 CueItem failed");
+
+        ControlServer rpc(engine, *hw);
+        REQUIRE(rpc.Start("127.0.0.1", 19551), "Test 6 ControlServer Start failed");
+
+        auto call_rpc = [](const std::string& method, const JsonValue& params) -> JsonValue {
+            SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            sockaddr_in addr{};
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons(19551);
+            inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+            if (connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+                closesocket(s);
+                return JsonValue::MakeObject();
+            }
+            JsonValue req = JsonValue::MakeObject();
+            req["id"] = 1;
+            req["method"] = method;
+            req["params"] = params;
+            std::string body = req.Dump(false);
+            uint32_t len = static_cast<uint32_t>(body.size());
+            uint8_t hdr[4] = {
+                static_cast<uint8_t>((len >> 24) & 0xFF),
+                static_cast<uint8_t>((len >> 16) & 0xFF),
+                static_cast<uint8_t>((len >> 8) & 0xFF),
+                static_cast<uint8_t>(len & 0xFF)
+            };
+            send(s, reinterpret_cast<const char*>(hdr), 4, 0);
+            send(s, body.data(), static_cast<int>(body.size()), 0);
+
+            uint8_t rhdr[4]{};
+            int got = 0;
+            while (got < 4) {
+                int n = recv(s, reinterpret_cast<char*>(rhdr) + got, 4 - got, 0);
+                if (n <= 0) break;
+                got += n;
+            }
+            uint32_t rlen = (static_cast<uint32_t>(rhdr[0]) << 24) |
+                            (static_cast<uint32_t>(rhdr[1]) << 16) |
+                            (static_cast<uint32_t>(rhdr[2]) << 8) |
+                            static_cast<uint32_t>(rhdr[3]);
+            std::string rbody(rlen, '\0');
+            uint32_t rgot = 0;
+            while (rgot < rlen) {
+                int n = recv(s, rbody.data() + rgot, static_cast<int>(rlen - rgot), 0);
+                if (n <= 0) break;
+                rgot += static_cast<uint32_t>(n);
+            }
+            closesocket(s);
+            JsonValue out;
+            JsonValue::Parse(rbody, out, nullptr);
+            return out;
+        };
+
+        std::string clip1_fn = std::filesystem::path(clip1_path).filename().string();
+        std::string clip2_fn = std::filesystem::path(clip2_path).filename().string();
+
+        // 6a. system.get_status disk space telemetry
+        JsonValue st_resp = call_rpc("system.get_status", JsonValue::MakeObject());
+        REQUIRE(st_resp.Find("ok") && st_resp.Find("ok")->AsBool(false), "system.get_status failed");
+        const JsonValue* sys_node = st_resp.Find("result")->Find("system");
+        REQUIRE(sys_node && sys_node->Find("clips_disk_total_bytes")->AsInt(0) > 0, "Disk telemetry missing");
+
+        // 6b. clips.probe_file on CUED clip -> valid=true, in_use_cued=true, safe_to_overwrite=false
+        JsonValue p1 = JsonValue::MakeObject();
+        p1["file_name"] = clip1_fn;
+        JsonValue r1 = call_rpc("clips.probe_file", p1);
+        REQUIRE(r1.Find("ok")->AsBool(false), "clips.probe_file clip1 failed");
+        const JsonValue* res1 = r1.Find("result");
+        REQUIRE(res1->Find("exists")->AsBool(false) && res1->Find("valid")->AsBool(false), "clip1 should be valid");
+        REQUIRE(res1->Find("in_use_cued")->AsBool(false) && !res1->Find("safe_to_overwrite")->AsBool(true),
+                "CUED clip must report safe_to_overwrite=false");
+
+        // 6c. clips.probe_file path traversal guard -> ok=false
+        JsonValue p_bad = JsonValue::MakeObject();
+        p_bad["file_name"] = "..\\secret.mxf";
+        JsonValue r_bad = call_rpc("clips.probe_file", p_bad);
+        REQUIRE(!r_bad.Find("ok")->AsBool(true), "Path traversal should be rejected");
+
+        // 6d. clips.check_batch on 2 existing + 1 missing
+        JsonValue p_batch = JsonValue::MakeObject();
+        JsonValue names = JsonValue::MakeArray();
+        names.PushBack(clip1_fn);
+        names.PushBack(clip2_fn);
+        names.PushBack("nonexistent_clip_xyz.mxf");
+        p_batch["file_names"] = std::move(names);
+        JsonValue r_batch = call_rpc("clips.check_batch", p_batch);
+        REQUIRE(r_batch.Find("ok")->AsBool(false), "clips.check_batch failed");
+        const JsonValue* bres = r_batch.Find("result");
+        REQUIRE(bres->Find("existing_count")->AsInt(-1) == 2 && bres->Find("missing_count")->AsInt(-1) == 1,
+                "clips.check_batch counts mismatch");
+
+        std::cout << "[PASS] 6. Transfer Safety RPCs (clips.probe_file + CUED lock + traversal guard + clips.check_batch + disk telemetry)\n";
+
+        rpc.Stop();
+        hw->Shutdown();
+        engine.Shutdown();
+    }
+#endif
 
     std::filesystem::remove_all(test_dir);
     Logger::Instance().Shutdown();
