@@ -17,19 +17,23 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
     private readonly OrchestratorClient _orchestrator;
     private readonly EngineRpcClient _engineRpc;
     private readonly FileTransferExecutor _executor;
+    private readonly StartupSelfCheckService _selfCheck;
     private readonly ILogger<HeartbeatAndEngineMonitorWorker> _logger;
+    private DateTime _lastSelfCheckUtc = DateTime.MinValue;
 
     public HeartbeatAndEngineMonitorWorker(
         IOptions<TransferServiceOptions> options,
         OrchestratorClient orchestrator,
         EngineRpcClient engineRpc,
         FileTransferExecutor executor,
+        StartupSelfCheckService selfCheck,
         ILogger<HeartbeatAndEngineMonitorWorker> logger)
     {
         _opt = options.Value;
         _orchestrator = orchestrator;
         _engineRpc = engineRpc;
         _executor = executor;
+        _selfCheck = selfCheck;
         _logger = logger;
     }
 
@@ -38,10 +42,32 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
         int intervalSec = Math.Clamp(_opt.HeartbeatIntervalSeconds, 5, 60);
         _logger.LogInformation("HeartbeatAndEngineMonitorWorker started (interval={Sec}s)", intervalSec);
 
+        // Run comprehensive startup self-check immediately when service boots!
+        try
+        {
+            await _selfCheck.RunAllChecksAsync(stoppingToken);
+            _lastSelfCheckUtc = DateTime.UtcNow;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Initial startup self-check failed: {Msg}", ex.Message);
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                // Re-run self-check every 5 min (or every 60s while any check is failing)
+                var checks = _selfCheck.LastResults;
+                bool anyFailed = checks.Any(c => !c.Ok);
+                int recheckSeconds = anyFailed ? 60 : 300;
+                if ((DateTime.UtcNow - _lastSelfCheckUtc).TotalSeconds >= recheckSeconds)
+                {
+                    checks = await _selfCheck.RunAllChecksAsync(stoppingToken);
+                    anyFailed = checks.Any(c => !c.Ok);
+                    _lastSelfCheckUtc = DateTime.UtcNow;
+                }
+
                 // 1. Report 202 Transfer Service heartbeat
                 using var proc = Process.GetCurrentProcess();
                 double ramMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
@@ -49,11 +75,18 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
                 var selfTelemetry = new Dictionary<string, object?>
                 {
                     ["machine_name"] = Environment.MachineName,
+                    ["service_account"] = $"{Environment.UserDomainName}\\{Environment.UserName}",
                     ["process_ram_mb"] = ramMb,
                     ["active_transfers"] = _executor.ActiveTransfers,
                     ["max_concurrent"] = _opt.MaxConcurrentTransfers,
                     ["max_bandwidth_mbps"] = _opt.MaxBandwidthMBps,
-                    ["service_version"] = "1.0.0"
+                    ["service_version"] = "1.1.0",
+                    ["startup_checks"] = checks.Select(c => new
+                    {
+                        name = c.Name,
+                        ok = c.Ok,
+                        detail = c.Detail
+                    }).ToList()
                 };
 
                 await _orchestrator.SendHeartbeatAsync(
@@ -64,7 +97,7 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
                     _opt.ChannelCode,
                     _opt.LocalIp,
                     0,
-                    "ONLINE",
+                    anyFailed ? "DEGRADED" : "ONLINE",
                     selfTelemetry,
                     stoppingToken);
 

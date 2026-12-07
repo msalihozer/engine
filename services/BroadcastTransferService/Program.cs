@@ -19,6 +19,7 @@ builder.Services.AddSingleton<OrchestratorClient>();
 builder.Services.AddSingleton<EngineRpcClient>();
 builder.Services.AddSingleton<SourcePathResolver>();
 builder.Services.AddSingleton<FileTransferExecutor>();
+builder.Services.AddSingleton<StartupSelfCheckService>();
 
 builder.Services.AddHostedService<HeartbeatAndEngineMonitorWorker>();
 builder.Services.AddHostedService<TransferQueueWorker>();
