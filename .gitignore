@@ -18,6 +18,9 @@ third_party/
 # .NET / WPF build artifacts
 ui/**/bin/
 ui/**/obj/
+services/**/bin/
+services/**/obj/
+dist/*.zip
 *.user
 *.suo
 

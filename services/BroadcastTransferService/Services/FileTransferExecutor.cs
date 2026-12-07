@@ -1,0 +1,383 @@
+using System.Diagnostics;
+using BroadcastTransferService.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace BroadcastTransferService.Services;
+
+/// <summary>
+/// Crash-safe, ON-AIR-aware atomic media copier & verifier:
+///   1. Pre-flight check on target Engine (ON-AIR/CUED lock + D: >= 50 GB free space)
+///   2. 3-tier source resolution (MAM HighRes -> Archive 192.168.3.254 -> Backup)
+///   3. Skip-if-identical check (size + sample SHA-256 + engine probe)
+///   4. Atomic .transfer.part copy with bandwidth throttle + 4s lease heartbeats
+///   5. Sample SHA-256 verification -> atomic rename -> 206 FFmpeg clips.probe_file
+///   6. Automatic cleanup of orphan .transfer.part on any error or shutdown
+/// </summary>
+public sealed class FileTransferExecutor
+{
+    private readonly TransferServiceOptions _opt;
+    private readonly OrchestratorClient _orchestrator;
+    private readonly EngineRpcClient _engineRpc;
+    private readonly SourcePathResolver _resolver;
+    private readonly FileAuditLogger _auditLog;
+    private readonly ILogger<FileTransferExecutor> _logger;
+
+    private int _activeTransfers;
+    public int ActiveTransfers => Volatile.Read(ref _activeTransfers);
+
+    public FileTransferExecutor(
+        IOptions<TransferServiceOptions> options,
+        OrchestratorClient orchestrator,
+        EngineRpcClient engineRpc,
+        SourcePathResolver resolver,
+        FileAuditLogger auditLog,
+        ILogger<FileTransferExecutor> logger)
+    {
+        _opt = options.Value;
+        _orchestrator = orchestrator;
+        _engineRpc = engineRpc;
+        _resolver = resolver;
+        _auditLog = auditLog;
+        _logger = logger;
+    }
+
+    public async Task ExecuteJobAsync(TransferJobDto job, CancellationToken ct)
+    {
+        Interlocked.Increment(ref _activeTransfers);
+        string? activePartPath = null;
+
+        try
+        {
+            _logger.LogInformation(
+                "Job #{JobId} started: {File} -> {Target} ({TargetIp}:{Port}) [prio={Prio}, attempt={Att}/{Max}]",
+                job.Id, job.TargetFileName, job.TargetDeviceId, job.TargetIp, job.TargetControlPort,
+                job.PriorityAirTime, job.AttemptCount, job.MaxAttempts);
+            _auditLog.Info("Transfer",
+                $"START job=#{job.Id} file={job.TargetFileName} target={job.TargetDeviceId} prio={job.PriorityAirTime} attempt={job.AttemptCount}/{job.MaxAttempts}");
+
+            // 1. Resolve destination directory & path
+            var (destOk, destDir, destPath, destErr) = ResolveDestinationPath(job);
+            if (!destOk)
+            {
+                await FailWithLogAsync(job, $"Destination share unreachable: {destErr}", ct: ct);
+                return;
+            }
+
+            // 2. Pre-flight check on Target Engine (ON-AIR lock + disk space + existing clip state)
+            EngineProbeResult? preProbe = null;
+            if (!string.IsNullOrWhiteSpace(job.TargetIp) && job.TargetControlPort > 0)
+            {
+                preProbe = await _engineRpc.ProbeFileAsync(
+                    job.TargetIp, job.TargetControlPort, job.TargetFileName, probe: true, rescanLibrary: false, ct);
+
+                if (preProbe.RpcReachable && preProbe.MethodSupported)
+                {
+                    if (!preProbe.SafeToOverwrite || preProbe.InUseOnAir || preProbe.InUseCued)
+                    {
+                        string msg = $"Target file '{job.TargetFileName}' is currently {(preProbe.InUseOnAir ? "ON-AIR" : "CUED")} on {job.TargetDeviceId} — deferred 60s.";
+                        _logger.LogWarning("Job #{JobId}: {Msg}", job.Id, msg);
+                        _auditLog.Warn("OnAirGuard", $"DEFER job=#{job.Id} {msg}");
+                        await _orchestrator.FailJobAsync(job.Id, msg, deferredOnAir: true, retryAfterSeconds: 60, ct: ct);
+                        return;
+                    }
+
+                    if (preProbe.ClipsDiskTotalBytes > 0 && preProbe.ClipsDiskFreeGb < _opt.MinTargetFreeSpaceGb)
+                    {
+                        string msg = $"CRITICAL: Target {job.TargetDeviceId} disk free space is {preProbe.ClipsDiskFreeGb:F1} GB (< {_opt.MinTargetFreeSpaceGb:F0} GB safety threshold).";
+                        _logger.LogError("Job #{JobId}: {Msg}", job.Id, msg);
+                        _auditLog.Error("DiskGuard", msg);
+                        await _orchestrator.PostAuditAsync("CRITICAL", "ENGINE", "DISK_SPACE_LOW", msg, job.TargetDeviceId, job.Id, ct: ct);
+                        await _orchestrator.FailJobAsync(job.Id, msg, retryAfterSeconds: 120, ct: ct);
+                        return;
+                    }
+                }
+                else if (preProbe.RpcReachable && !preProbe.MethodSupported)
+                {
+                    // Legacy engine (v1.4.0 before Step 2 upgrade): still guard ON-AIR via playlist.get!
+                    bool active = await _engineRpc.IsFileInActivePlaylistOnLegacyEngineAsync(
+                        job.TargetIp, job.TargetControlPort, job.TargetFileName, ct);
+                    if (active)
+                    {
+                        string msg = $"Target file '{job.TargetFileName}' is ON-AIR/CUED on legacy engine {job.TargetDeviceId} — deferred 60s.";
+                        _auditLog.Warn("OnAirGuard", $"DEFER job=#{job.Id} {msg}");
+                        await _orchestrator.FailJobAsync(job.Id, msg, deferredOnAir: true, retryAfterSeconds: 60, ct: ct);
+                        return;
+                    }
+                }
+            }
+
+            // 3. 3-Tier Source Resolution (MAM HighRes -> Archive 192.168.3.254 -> Backup)
+            var src = await _resolver.ResolveAsync(job, ct);
+            if (!src.Found)
+            {
+                string checkedList = src.CheckedCandidates.Count > 0
+                    ? string.Join(" | ", src.CheckedCandidates)
+                    : "(no candidate paths returned from MAM or manifest)";
+                string msg = $"Source file not found in any tier for '{job.LplFileId}' (mamFileId={job.MamFileId}). Checked: {checkedList}";
+                await FailWithLogAsync(job, msg, ct: ct);
+                return;
+            }
+
+            _logger.LogInformation(
+                "Job #{JobId}: Resolved source via {Tier}: {Path} ({SizeMb:F1} MB)",
+                job.Id, src.TierUsed, src.ResolvedPath, src.FileSizeBytes / (1024.0 * 1024.0));
+
+            // 4. Compute source sample SHA-256 & check if destination already has exact valid copy!
+            var (srcHash, srcLen) = await SampleHasher.ComputeAsync(src.ResolvedPath, ct);
+
+            if (File.Exists(destPath))
+            {
+                try
+                {
+                    var destInfo = new FileInfo(destPath);
+                    if (destInfo.Length == srcLen)
+                    {
+                        var (destHash, _) = await SampleHasher.ComputeAsync(destPath, ct);
+                        bool engineValid = preProbe == null || !preProbe.RpcReachable || !preProbe.MethodSupported || preProbe.Valid;
+                        if (string.Equals(srcHash, destHash, StringComparison.OrdinalIgnoreCase) && engineValid)
+                        {
+                            // Trigger rescan so 206 playlist flips READY immediately
+                            bool probeOk = false;
+                            if (preProbe is { RpcReachable: true, MethodSupported: true })
+                            {
+                                var verify = await _engineRpc.ProbeFileAsync(
+                                    job.TargetIp, job.TargetControlPort, job.TargetFileName, probe: true, rescanLibrary: true, ct);
+                                probeOk = verify.Valid;
+                            }
+                            await _orchestrator.CompleteJobAsync(
+                                job.Id, "ALREADY_EXISTS", src.ResolvedPath, destPath, srcLen,
+                                srcHash, destHash, probeOk, $"Verified existing identical clip ({src.TierUsed})", ct);
+                            _auditLog.Info("Transfer", $"ALREADY_EXISTS job=#{job.Id} file={job.TargetFileName} bytes={srcLen} probeOk={probeOk}");
+                            return;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Job #{JobId}: Existing destination check failed; will re-copy.", job.Id);
+                }
+            }
+
+            // 5. Atomic .transfer.part copy with bandwidth throttling + lease heartbeat every 4s
+            string partPath = destPath + ".transfer.part";
+            activePartPath = partPath;
+            TryDeleteFile(partPath);
+
+            await _orchestrator.ReportProgressAsync(
+                job.Id, "COPYING", src.ResolvedPath, destPath, 0, srcLen, 0.0, ct);
+
+            int chunkBytes = Math.Clamp(_opt.CopyChunkBytes, 256 * 1024, 16 * 1024 * 1024);
+            byte[] buffer = new byte[chunkBytes];
+            long bytesCopied = 0;
+            var swTotal = Stopwatch.StartNew();
+            var swReport = Stopwatch.StartNew();
+            long bytesSinceReport = 0;
+
+            // Bandwidth throttle target (bytes/sec; 0 = unlimited)
+            double maxBytesPerSec = _opt.MaxBandwidthMBps > 0 ? _opt.MaxBandwidthMBps * 1024.0 * 1024.0 : 0.0;
+
+            await using (var srcStream = new FileStream(
+                src.ResolvedPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                bufferSize: chunkBytes, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (var dstStream = new FileStream(
+                partPath, FileMode.Create, FileAccess.Write, FileShare.None,
+                bufferSize: chunkBytes, FileOptions.Asynchronous))
+            {
+                int read;
+                while ((read = await srcStream.ReadAsync(buffer.AsMemory(0, chunkBytes), ct)) > 0)
+                {
+                    await dstStream.WriteAsync(buffer.AsMemory(0, read), ct);
+                    bytesCopied += read;
+                    bytesSinceReport += read;
+
+                    // Gentle token-bucket bandwidth cap to protect 206 disk I/O during live playout
+                    if (maxBytesPerSec > 0)
+                    {
+                        double expectedSec = bytesCopied / maxBytesPerSec;
+                        double actualSec = swTotal.Elapsed.TotalSeconds;
+                        if (expectedSec > actualSec + 0.015)
+                        {
+                            int sleepMs = (int)Math.Min(1500, (expectedSec - actualSec) * 1000.0);
+                            if (sleepMs > 0) await Task.Delay(sleepMs, ct);
+                        }
+                    }
+
+                    // Renew 30s lease & broadcast live progress every 4 seconds
+                    if (swReport.ElapsedMilliseconds >= 4000)
+                    {
+                        double speedMbps = (bytesSinceReport / (1024.0 * 1024.0)) / Math.Max(0.1, swReport.Elapsed.TotalSeconds);
+                        bool ok = await _orchestrator.ReportProgressAsync(
+                            job.Id, "COPYING", src.ResolvedPath, destPath, bytesCopied, srcLen, speedMbps, ct);
+                        if (!ok)
+                        {
+                            throw new InvalidOperationException("Orchestrator rejected progress update (lease lost or job cancelled).");
+                        }
+                        swReport.Restart();
+                        bytesSinceReport = 0;
+                    }
+                }
+                await dstStream.FlushAsync(ct);
+            }
+
+            // 6. Verify .transfer.part exact size & sample SHA-256
+            await _orchestrator.ReportProgressAsync(
+                job.Id, "VERIFYING", src.ResolvedPath, destPath, bytesCopied, srcLen, 0.0, ct);
+
+            var (partHash, partLen) = await SampleHasher.ComputeAsync(partPath, ct);
+            if (partLen != srcLen || !string.Equals(srcHash, partHash, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDeleteFile(partPath);
+                activePartPath = null;
+                await FailWithLogAsync(
+                    job,
+                    $"Integrity verification failed! srcLen={srcLen} partLen={partLen} srcHash={srcHash[..12]} partHash={partHash[..12]}",
+                    ct: ct);
+                return;
+            }
+
+            // Re-verify ON-AIR lock immediately before replacing an existing file
+            if (File.Exists(destPath) && !string.IsNullOrWhiteSpace(job.TargetIp) && job.TargetControlPort > 0)
+            {
+                var recheck = await _engineRpc.ProbeFileAsync(
+                    job.TargetIp, job.TargetControlPort, job.TargetFileName, probe: false, rescanLibrary: false, ct);
+                if (recheck.RpcReachable && recheck.MethodSupported && (!recheck.SafeToOverwrite || recheck.InUseOnAir || recheck.InUseCued))
+                {
+                    TryDeleteFile(partPath);
+                    activePartPath = null;
+                    string msg = $"Target '{job.TargetFileName}' went ON-AIR/CUED during copy — deferred 60s without overwriting.";
+                    _auditLog.Warn("OnAirGuard", $"DEFER job=#{job.Id} {msg}");
+                    await _orchestrator.FailJobAsync(job.Id, msg, deferredOnAir: true, retryAfterSeconds: 60, ct: ct);
+                    return;
+                }
+            }
+
+            // 7. Atomic rename (.transfer.part -> final .mxf)
+            File.Move(partPath, destPath, overwrite: true);
+            activePartPath = null;
+
+            // 8. Target Engine FFmpeg probe + playlist auto-refresh
+            bool engineProbeOk = false;
+            string note = $"Copied via {src.TierUsed} in {swTotal.Elapsed.TotalSeconds:F1}s";
+
+            if (!string.IsNullOrWhiteSpace(job.TargetIp) && job.TargetControlPort > 0)
+            {
+                var postProbe = await _engineRpc.ProbeFileAsync(
+                    job.TargetIp, job.TargetControlPort, job.TargetFileName, probe: true, rescanLibrary: true, ct);
+
+                if (postProbe.RpcReachable && postProbe.MethodSupported)
+                {
+                    if (!postProbe.Valid)
+                    {
+                        string msg = $"206 FFmpeg probe REJECTED copied file '{job.TargetFileName}': {postProbe.Error}";
+                        TryDeleteFile(destPath);
+                        await FailWithLogAsync(job, msg, ct: ct);
+                        return;
+                    }
+                    engineProbeOk = true;
+                    note += $" | 206 FFmpeg probe OK ({postProbe.DurationFrames} frames, compliant={postProbe.BroadcastCompliant})";
+                }
+                else if (postProbe.RpcReachable && !postProbe.MethodSupported)
+                {
+                    note += " | Engine v1.4 (clips.probe_file not yet installed); verified by size+SHA256";
+                }
+                else
+                {
+                    note += $" | Engine RPC unreachable for post-probe ({postProbe.Error}); verified by size+SHA256";
+                }
+            }
+
+            await _orchestrator.CompleteJobAsync(
+                job.Id, "COMPLETED", src.ResolvedPath, destPath, srcLen,
+                srcHash, partHash, engineProbeOk, note, ct);
+
+            double avgMbps = (srcLen / (1024.0 * 1024.0)) / Math.Max(0.1, swTotal.Elapsed.TotalSeconds);
+            _logger.LogInformation(
+                "Job #{JobId} COMPLETED: {File} ({SizeMb:F1} MB @ {Speed:F1} MB/s, probeOk={Probe})",
+                job.Id, job.TargetFileName, srcLen / (1024.0 * 1024.0), avgMbps, engineProbeOk);
+            _auditLog.Info("Transfer",
+                $"DONE job=#{job.Id} file={job.TargetFileName} size={srcLen} avg={avgMbps:F1}MB/s tier={src.TierUsed} probeOk={engineProbeOk}");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            if (activePartPath != null) TryDeleteFile(activePartPath);
+            _auditLog.Warn("Transfer", $"CANCELLED_ON_SHUTDOWN job=#{job.Id} file={job.TargetFileName} (cleaned .transfer.part)");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (activePartPath != null) TryDeleteFile(activePartPath);
+            await FailWithLogAsync(job, $"Transfer exception: {ex.Message}", ct: CancellationToken.None);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeTransfers);
+        }
+    }
+
+    private (bool Ok, string DestDir, string DestPath, string Error) ResolveDestinationPath(TransferJobDto job)
+    {
+        var candidates = new List<string>();
+
+        if (_opt.TargetShareOverrides.TryGetValue(job.TargetDeviceId, out string? ov) && !string.IsNullOrWhiteSpace(ov))
+            candidates.Add(ov.Trim().TrimEnd('\\'));
+
+        if (!string.IsNullOrWhiteSpace(job.TargetClipsUnc))
+            candidates.Add(job.TargetClipsUnc.Trim().TrimEnd('\\'));
+
+        if (!string.IsNullOrWhiteSpace(job.DestPath))
+        {
+            string? dir = Path.GetDirectoryName(job.DestPath);
+            if (!string.IsNullOrWhiteSpace(dir)) candidates.Add(dir.TrimEnd('\\'));
+        }
+
+        // Automatic fallback between \\<ip>\Clips and \\<ip>\ClipsSemTV if share name differs
+        if (!string.IsNullOrWhiteSpace(job.TargetIp))
+        {
+            candidates.Add($@"\\{job.TargetIp}\Clips");
+            candidates.Add($@"\\{job.TargetIp}\ClipsSemTV");
+        }
+
+        var uniqueDirs = candidates
+            .Where(d => !string.IsNullOrWhiteSpace(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (string dir in uniqueDirs)
+        {
+            try
+            {
+                if (Directory.Exists(dir))
+                {
+                    return (true, dir, Path.Combine(dir, job.TargetFileName), "");
+                }
+            }
+            catch { }
+        }
+
+        return (false, "", "", $"None of the target clip directories are reachable: {string.Join(", ", uniqueDirs)}");
+    }
+
+    private async Task FailWithLogAsync(TransferJobDto job, string message, CancellationToken ct)
+    {
+        _logger.LogError("Job #{JobId} FAILED: {Msg}", job.Id, message);
+        _auditLog.Error("Transfer", $"FAIL job=#{job.Id} file={job.TargetFileName} err={message}");
+        try
+        {
+            await _orchestrator.FailJobAsync(job.Id, message, ct: ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not report failure of job #{JobId} to Orchestrator", job.Id);
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch { }
+    }
+}

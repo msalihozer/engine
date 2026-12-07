@@ -1,0 +1,197 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using BroadcastTransferService.Models;
+using Microsoft.Extensions.Options;
+
+namespace BroadcastTransferService.Services;
+
+public sealed class OrchestratorClient : IDisposable
+{
+    private readonly HttpClient _http;
+    private readonly TransferServiceOptions _opt;
+
+    public OrchestratorClient(IOptions<TransferServiceOptions> options)
+    {
+        _opt = options.Value;
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ConnectTimeout = TimeSpan.FromSeconds(5)
+        };
+        _http = new HttpClient(handler)
+        {
+            BaseAddress = new Uri(_opt.OrchestratorUrl.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(15)
+        };
+        _http.DefaultRequestHeaders.Add("X-API-Key", _opt.TransferApiKey);
+        _http.DefaultRequestHeaders.Add("X-Actor-User", "svc-transfer");
+        _http.DefaultRequestHeaders.Add("X-Actor-Device", _opt.NodeId);
+        _http.DefaultRequestHeaders.Add("X-Service-Node", _opt.NodeId);
+    }
+
+    public void Dispose() => _http.Dispose();
+
+    public async Task<bool> SendHeartbeatAsync(
+        string deviceId,
+        string displayName,
+        string deviceType,
+        string role,
+        string channelCode,
+        string? ipAddress,
+        int? controlPort,
+        string status,
+        Dictionary<string, object?> telemetry,
+        CancellationToken ct)
+    {
+        var payload = new
+        {
+            device_id = deviceId,
+            display_name = displayName,
+            device_type = deviceType,
+            role,
+            channel_code = channelCode,
+            ip_address = ipAddress,
+            control_port = controlPort,
+            status,
+            telemetry
+        };
+        using var resp = await _http.PostAsJsonAsync("api/v1/devices/heartbeat", payload, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<List<DeviceDto>> GetEngineDevicesAsync(CancellationToken ct)
+    {
+        using var resp = await _http.GetAsync("api/v1/devices?device_type=ENGINE&active_only=true", ct);
+        resp.EnsureSuccessStatusCode();
+        var data = await resp.Content.ReadFromJsonAsync<DevicesResponse>(cancellationToken: ct);
+        return data?.Devices ?? new List<DeviceDto>();
+    }
+
+    public async Task<List<TransferJobDto>> ClaimJobsAsync(int maxJobs, CancellationToken ct)
+    {
+        var payload = new
+        {
+            worker_node = _opt.NodeId,
+            max_jobs = maxJobs,
+            lease_seconds = _opt.LeaseSeconds
+        };
+        using var resp = await _http.PostAsJsonAsync("api/v1/transfers/claim", payload, ct);
+        resp.EnsureSuccessStatusCode();
+        var data = await resp.Content.ReadFromJsonAsync<ClaimJobsResponse>(cancellationToken: ct);
+        return data?.Jobs ?? new List<TransferJobDto>();
+    }
+
+    public async Task<bool> ReportProgressAsync(
+        long jobId,
+        string status,
+        string? resolvedSourcePath,
+        string? destPath,
+        long bytesCopied,
+        long totalBytes,
+        double speedMbps,
+        CancellationToken ct)
+    {
+        var payload = new
+        {
+            worker_node = _opt.NodeId,
+            status,
+            resolved_source_path = resolvedSourcePath,
+            dest_path = destPath,
+            bytes_copied = bytesCopied,
+            total_bytes = totalBytes,
+            speed_mbps = Math.Round(speedMbps, 2),
+            lease_seconds = _opt.LeaseSeconds
+        };
+        using var resp = await _http.PostAsJsonAsync($"api/v1/transfers/{jobId}/progress", payload, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task CompleteJobAsync(
+        long jobId,
+        string status,
+        string resolvedSourcePath,
+        string destPath,
+        long totalBytes,
+        string sourceHash,
+        string destHash,
+        bool engineProbeOk,
+        string note,
+        CancellationToken ct)
+    {
+        var payload = new
+        {
+            worker_node = _opt.NodeId,
+            status,
+            resolved_source_path = resolvedSourcePath,
+            dest_path = destPath,
+            total_bytes = totalBytes,
+            source_sample_sha256 = sourceHash,
+            dest_sample_sha256 = destHash,
+            engine_probe_ok = engineProbeOk,
+            note
+        };
+        using var resp = await _http.PostAsJsonAsync($"api/v1/transfers/{jobId}/complete", payload, ct);
+        resp.EnsureSuccessStatusCode();
+    }
+
+    public async Task FailJobAsync(
+        long jobId,
+        string errorMessage,
+        bool deferredOnAir = false,
+        bool permanent = false,
+        int? retryAfterSeconds = null,
+        CancellationToken ct = default)
+    {
+        var payload = new
+        {
+            worker_node = _opt.NodeId,
+            error_message = errorMessage,
+            deferred_on_air = deferredOnAir,
+            permanent,
+            retry_after_seconds = retryAfterSeconds
+        };
+        using var resp = await _http.PostAsJsonAsync($"api/v1/transfers/{jobId}/fail", payload, ct);
+        resp.EnsureSuccessStatusCode();
+    }
+
+    public async Task<JsonDocument?> SyncPlaylistAsync(object payload, CancellationToken ct)
+    {
+        using var resp = await _http.PostAsJsonAsync("api/v1/playlists/sync", payload, ct);
+        resp.EnsureSuccessStatusCode();
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+    }
+
+    public async Task EnqueueTransfersAsync(object payload, CancellationToken ct)
+    {
+        using var resp = await _http.PostAsJsonAsync("api/v1/transfers/enqueue", payload, ct);
+        resp.EnsureSuccessStatusCode();
+    }
+
+    public async Task PostAuditAsync(
+        string severity,
+        string category,
+        string action,
+        string message,
+        string targetDevice = "",
+        long? refJobId = null,
+        Dictionary<string, object?>? details = null,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var payload = new
+            {
+                severity,
+                category,
+                action,
+                target_device = targetDevice,
+                ref_job_id = refJobId,
+                message,
+                details = details ?? new Dictionary<string, object?>()
+            };
+            using var resp = await _http.PostAsJsonAsync("api/v1/audit", payload, ct);
+        }
+        catch { }
+    }
+}

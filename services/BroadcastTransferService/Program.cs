@@ -1,0 +1,28 @@
+using BroadcastTransferService.Models;
+using BroadcastTransferService.Services;
+using BroadcastTransferService.Workers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+var builder = Host.CreateApplicationBuilder(args);
+
+builder.Services.AddWindowsService(options =>
+{
+    options.ServiceName = "BroadcastTransferService";
+});
+
+builder.Services.Configure<TransferServiceOptions>(
+    builder.Configuration.GetSection(TransferServiceOptions.SectionName));
+
+builder.Services.AddSingleton<FileAuditLogger>();
+builder.Services.AddSingleton<OrchestratorClient>();
+builder.Services.AddSingleton<EngineRpcClient>();
+builder.Services.AddSingleton<SourcePathResolver>();
+builder.Services.AddSingleton<FileTransferExecutor>();
+
+builder.Services.AddHostedService<HeartbeatAndEngineMonitorWorker>();
+builder.Services.AddHostedService<TransferQueueWorker>();
+builder.Services.AddHostedService<ManifestWatcherWorker>();
+
+var host = builder.Build();
+host.Run();

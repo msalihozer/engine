@@ -1,0 +1,49 @@
+namespace BroadcastTransferService.Models;
+
+public sealed class TransferServiceOptions
+{
+    public const string SectionName = "TransferService";
+
+    public string NodeId { get; set; } = "transfer-202";
+    public string DisplayName { get; set; } = "Broadcast Transfer Service (202)";
+    public string ChannelCode { get; set; } = "Semerkand_HD";
+    public string LocalIp { get; set; } = "192.168.3.202";
+    public string OrchestratorUrl { get; set; } = "http://192.168.100.82:8090";
+    public string TransferApiKey { get; set; } = "";
+    public string LogDirectory { get; set; } = @"C:\ProgramData\BroadcastTransferService\logs";
+
+    public int MaxConcurrentTransfers { get; set; } = 2;
+    public double MaxBandwidthMBps { get; set; } = 60.0;
+    public double MinTargetFreeSpaceGb { get; set; } = 50.0;
+    public int CopyChunkBytes { get; set; } = 4 * 1024 * 1024;
+    public int LeaseSeconds { get; set; } = 30;
+    public int PollIntervalMs { get; set; } = 2000;
+    public int HeartbeatIntervalSeconds { get; set; } = 10;
+
+    public MamSqlOptions MamSql { get; set; } = new();
+    public Dictionary<string, string> HostRewrites { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["10.34.203.254"] = "192.168.3.254"
+    };
+    public Dictionary<string, string> TargetShareOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public ManifestWatchOptions ManifestWatch { get; set; } = new();
+}
+
+public sealed class MamSqlOptions
+{
+    public string Server { get; set; } = "192.168.3.254";
+    public string Database { get; set; } = "LIBEROMAMSK";
+    public string User { get; set; } = "semerkand";
+    public string Password { get; set; } = "Passw0rd*";
+    public int HighResStorageId { get; set; } = 1;
+    public int[] FallbackBackupStorageIds { get; set; } = [5, 6];
+}
+
+public sealed class ManifestWatchOptions
+{
+    public bool Enabled { get; set; } = true;
+    public string RootUnc { get; set; } = @"\\172.30.6.70\tv_it\Yayin_Listeleri";
+    public string[] Channels { get; set; } = ["Semerkand_HD"];
+    public int PollIntervalSeconds { get; set; } = 60;
+    public bool AutoEnqueueMissing { get; set; } = false;
+}

@@ -1,0 +1,127 @@
+using System.Diagnostics;
+using BroadcastTransferService.Models;
+using BroadcastTransferService.Services;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace BroadcastTransferService.Workers;
+
+/// <summary>
+/// Sends 202 service heartbeats AND polls registered ENGINE nodes (206 Master, future 207 Backup)
+/// so the Web Portal & Orchestrator DB have 24/7 live status even when no MCR Controller UI is open.
+/// </summary>
+public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
+{
+    private readonly TransferServiceOptions _opt;
+    private readonly OrchestratorClient _orchestrator;
+    private readonly EngineRpcClient _engineRpc;
+    private readonly FileTransferExecutor _executor;
+    private readonly ILogger<HeartbeatAndEngineMonitorWorker> _logger;
+
+    public HeartbeatAndEngineMonitorWorker(
+        IOptions<TransferServiceOptions> options,
+        OrchestratorClient orchestrator,
+        EngineRpcClient engineRpc,
+        FileTransferExecutor executor,
+        ILogger<HeartbeatAndEngineMonitorWorker> logger)
+    {
+        _opt = options.Value;
+        _orchestrator = orchestrator;
+        _engineRpc = engineRpc;
+        _executor = executor;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        int intervalSec = Math.Clamp(_opt.HeartbeatIntervalSeconds, 5, 60);
+        _logger.LogInformation("HeartbeatAndEngineMonitorWorker started (interval={Sec}s)", intervalSec);
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                // 1. Report 202 Transfer Service heartbeat
+                using var proc = Process.GetCurrentProcess();
+                double ramMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
+
+                var selfTelemetry = new Dictionary<string, object?>
+                {
+                    ["machine_name"] = Environment.MachineName,
+                    ["process_ram_mb"] = ramMb,
+                    ["active_transfers"] = _executor.ActiveTransfers,
+                    ["max_concurrent"] = _opt.MaxConcurrentTransfers,
+                    ["max_bandwidth_mbps"] = _opt.MaxBandwidthMBps,
+                    ["service_version"] = "1.0.0"
+                };
+
+                await _orchestrator.SendHeartbeatAsync(
+                    _opt.NodeId,
+                    _opt.DisplayName,
+                    "TRANSFER_SERVICE",
+                    "WORKER",
+                    _opt.ChannelCode,
+                    _opt.LocalIp,
+                    0,
+                    "ONLINE",
+                    selfTelemetry,
+                    stoppingToken);
+
+                // 2. Poll all active ENGINE nodes (206 Master, future 207 Backup) & relay live telemetry
+                var engines = await _orchestrator.GetEngineDevicesAsync(stoppingToken);
+                foreach (var eng in engines)
+                {
+                    if (string.IsNullOrWhiteSpace(eng.IpAddress) || eng.ControlPort <= 0) continue;
+
+                    var snap = await _engineRpc.GetStatusAsync(eng.IpAddress, eng.ControlPort, stoppingToken);
+                    if (!snap.Reachable) continue; // Orchestrator watchdog will mark OFFLINE after 25s
+
+                    bool lowDisk = snap.ClipsDiskTotalBytes > 0 && snap.ClipsDiskFreeGb < _opt.MinTargetFreeSpaceGb;
+                    string engStatus = lowDisk ? "DEGRADED" : "ONLINE";
+
+                    var engTelemetry = new Dictionary<string, object?>
+                    {
+                        ["transport_state"] = snap.TransportState,
+                        ["active_item_title"] = snap.ActiveItemTitle,
+                        ["clip_remaining_tc"] = snap.ClipRemainingTc,
+                        ["program_tc"] = snap.ProgramTc,
+                        ["output_dropped_frames"] = snap.OutputDroppedFrames,
+                        ["underrun_frames"] = snap.UnderrunFrames,
+                        ["genlock_locked"] = snap.GenlockLocked,
+                        ["process_ram_mb"] = Math.Round(snap.ProcessRamMb, 1),
+                        ["process_cpu_percent"] = Math.Round(snap.ProcessCpuPercent, 1),
+                        ["clips_directory"] = snap.ClipsDirectory,
+                        ["clips_disk_free_gb"] = Math.Round(snap.ClipsDiskFreeGb, 2),
+                        ["clips_disk_total_gb"] = snap.ClipsDiskTotalBytes > 0
+                            ? Math.Round(snap.ClipsDiskTotalBytes / (1024.0 * 1024.0 * 1024.0), 1)
+                            : 0.0,
+                        ["monitored_by"] = _opt.NodeId
+                    };
+
+                    await _orchestrator.SendHeartbeatAsync(
+                        eng.DeviceId,
+                        eng.DisplayName,
+                        "ENGINE",
+                        eng.Role,
+                        eng.ChannelCode,
+                        eng.IpAddress,
+                        eng.ControlPort,
+                        engStatus,
+                        engTelemetry,
+                        stoppingToken);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Heartbeat/monitor tick failed: {Msg}", ex.Message);
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(intervalSec), stoppingToken);
+        }
+    }
+}
