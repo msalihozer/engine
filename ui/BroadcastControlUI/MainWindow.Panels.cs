@@ -38,6 +38,7 @@ public partial class MainWindow
     private Window? _fullscreenPlayerWin;
     private bool _isClipPlayerFullscreen;
     private CancellationTokenSource? _propsLookupCts;
+    private CancellationTokenSource? _playerLoadCts;
     private string _lastPropResolvedPreviewPath = "";
     private string _lastPropResolvedSourceLabel = "";
     private string _lastPropItemId = "";
@@ -84,6 +85,7 @@ public partial class MainWindow
         _bannerSearchDebounceTimer?.Stop();
         try { _searchCts?.Cancel(); } catch { }
         try { _bannerSearchCts?.Cancel(); } catch { }
+        try { _playerLoadCts?.Cancel(); } catch { }
         if (_fullscreenPlayerWin != null)
         {
             try { _fullscreenPlayerWin.Close(); } catch { }
@@ -420,11 +422,21 @@ public partial class MainWindow
     {
         if (it.Type == "LIVE")
         {
+            _playerLoadCts?.Cancel();
             await OpenToolWindowAsync("CLIPPLAYER", autoLoadSelection: false);
             ClipPlayerCtrl.LoadClip(it.NameText, "", it.Id, 0, -1, 0, false);
             ClipPlayerCtrl.SetFeedback("CANLI SDI girişi dosya oynatıcıda ön izlenemez.", isError: true);
             return;
         }
+
+        // If this exact item is already loaded in the player and user didn't explicitly request autoPlay,
+        // keep current playback / trim position untouched!
+        if (!autoPlay && ClipPlayerCtrl.CurrentPlaylistItemId == it.Id && ClipPlayerCtrl.HasLoadedMedia)
+            return;
+
+        _playerLoadCts?.Cancel();
+        _playerLoadCts = new CancellationTokenSource();
+        var ct = _playerLoadCts.Token;
 
         await OpenToolWindowAsync("CLIPPLAYER", autoLoadSelection: false);
 
@@ -439,10 +451,15 @@ public partial class MainWindow
         string fn = Path.GetFileName(it.FilePath);
         var syncRow = FindManifestMetadataForItem(it);
 
-        var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(
-            fn, it.NameText, syncRow?.MamFileId, syncRow?.SmbHighResPath,
-            manifestRow: syncRow);
-        ClipPlayerCtrl.LoadClip(it.NameText, path, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay, label);
+        try
+        {
+            var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(
+                fn, it.NameText, syncRow?.MamFileId, syncRow?.SmbHighResPath,
+                manifestRow: syncRow, ct: ct);
+            if (ct.IsCancellationRequested) return;
+            ClipPlayerCtrl.LoadClip(it.NameText, path, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay, label);
+        }
+        catch (OperationCanceledException) { }
     }
 
     private async Task LoadExternalClipIntoPlayerAsync(string title, string playablePath, string playlistItemId, long inF, long outF, long durF, bool autoPlay, string? sourceLabel = null)
@@ -535,6 +552,12 @@ public partial class MainWindow
                 .FirstOrDefault(a => a.FileName.Equals(fn, StringComparison.OrdinalIgnoreCase));
             if (archHit != null)
                 AddCandidate(archHit.FullPath, "📂 Yayın Arşivi (172.30.6.70)");
+        }
+
+        // 4. LowRes proxy fallback from manifest/csv if HighRes is not directly reachable
+        if (!string.IsNullOrWhiteSpace(manifestRow?.LowResServerPath))
+        {
+            AddCandidate(manifestRow.LowResServerPath, "🎞 TV MAM Proxy (LowRes 172.30.6.70)");
         }
 
         // Verify candidates off UI thread, ensuring SMB share credentials are authenticated

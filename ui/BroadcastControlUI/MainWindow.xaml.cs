@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private bool _cgHtmlOn;
     private bool _cgUpdatingUi;
     private bool _mamLoadedOnce;
+    private bool _suppressPlaylistSelectionChanged;
 
     private int _tickCounter;
     private long _lastClipCurrentFrames;
@@ -157,7 +158,7 @@ public partial class MainWindow : Window
         "SEARCH"     => (WinSearch, HostSearch, BodySearch, RailSearchBtn, "🔍 Medya Arama (MAM • Yayın Arşivi • Disk)", 560, 680),
         "CLOCK"      => (WinClock, HostClock, BodyClock, RailClockBtn, "🕐 Canlı Saat", 440, 540),
         "IMSAKIYE"   => (WinImsakiye, HostImsakiye, BodyImsakiye, RailImsakiyeBtn, "🕌 İmsakiye / HTML Overlay (CEF)", 460, 520),
-        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Klip Oynatıcı & Trim (In / Out)", 720, 620),
+        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Klip Oynatıcı & Trim (In / Out)", 820, 680),
         "PROPERTIES" => (WinProperties, HostProperties, BodyProperties, RailPropsBtn, "📋 Klip Özellikleri", 450, 420),
         "SETTINGS"   => (WinSettings, HostSettings, BodySettings, RailSettingsBtn, "🔓 Yönetici Ayarları", 560, 700),
         _            => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "Panel", 420, 380)
@@ -218,7 +219,8 @@ public partial class MainWindow : Window
             MinHeight = 220,
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            WindowStyle = WindowStyle.ToolWindow,
+            WindowStyle = key == "CLIPPLAYER" ? WindowStyle.SingleBorderWindow : WindowStyle.ToolWindow,
+            ResizeMode = ResizeMode.CanResize,
             Background = (Brush)res["BgCard"],
             Foreground = (Brush)res["TextPrimary"],
             Content = wrapper
@@ -234,7 +236,6 @@ public partial class MainWindow : Window
             {
                 ClipPlayerCtrl.IsPoppedOut = false;
                 ClipPlayerCtrl.StopPlayback();
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ClipPlayerCtrl.RebindVideoSurface());
             }
             RefreshRailHighlights();
         };
@@ -245,7 +246,6 @@ public partial class MainWindow : Window
         if (key == "CLIPPLAYER")
         {
             ClipPlayerCtrl.IsPoppedOut = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ClipPlayerCtrl.RebindVideoSurface());
         }
     }
 
@@ -687,15 +687,23 @@ public partial class MainWindow : Window
         var items = JsonSerializer.Deserialize<List<PlaylistItemDto>>(itemsEl.GetRawText()) ?? new();
 
         string? selectedId = (PlaylistGrid.SelectedItem as PlaylistItemDto)?.Id;
-        _playlist.Clear();
-        foreach (var it in items) _playlist.Add(it);
-
-        RecalculateRundownTilesAndStartTimes();
-
-        if (selectedId != null)
+        _suppressPlaylistSelectionChanged = true;
+        try
         {
-            var match = _playlist.FirstOrDefault(x => x.Id == selectedId);
-            if (match != null) PlaylistGrid.SelectedItem = match;
+            _playlist.Clear();
+            foreach (var it in items) _playlist.Add(it);
+
+            RecalculateRundownTilesAndStartTimes();
+
+            if (selectedId != null)
+            {
+                var match = _playlist.FirstOrDefault(x => x.Id == selectedId);
+                if (match != null) PlaylistGrid.SelectedItem = match;
+            }
+        }
+        finally
+        {
+            _suppressPlaylistSelectionChanged = false;
         }
     }
 
@@ -846,6 +854,7 @@ public partial class MainWindow : Window
 
     private void PlaylistGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_suppressPlaylistSelectionChanged) return;
         if (PlaylistGrid.SelectedItem is PlaylistItemDto it)
         {
             if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
