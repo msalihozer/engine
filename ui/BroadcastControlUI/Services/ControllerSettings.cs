@@ -9,6 +9,7 @@ public sealed class ControllerSettings
 {
     public string ChannelName { get; set; } = "Semerkand-TV";
     public string Language { get; set; } = "TR"; // "TR" (Türkçe) | "EN" (English)
+    public string Theme { get; set; } = "DARK";  // "DARK" (Koyu) | "LIGHT" (Açık)
     public string EngineHost { get; set; } = "192.168.3.206";
     public int EnginePort { get; set; } = 9550;
     public int SdiOutputChannel { get; set; } = 1; // Kanal 1 = SDI 1 only (SDI 2 free for Channel 2)

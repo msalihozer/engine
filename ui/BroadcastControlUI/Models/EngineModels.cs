@@ -493,27 +493,23 @@ public sealed class PlaylistItemDto
     [JsonIgnore]
     public string LogoDisplay => string.IsNullOrWhiteSpace(LogoFile) ? "" : System.IO.Path.GetFileNameWithoutExtension(LogoFile);
 
+    public static bool IsLightTheme { get; set; }
+
     [JsonIgnore]
     public string RowBgBrush
     {
         get
         {
-            // 1. Yayında Olan (ON-AIR) -> Canlı Parlak Yayın Yeşili
+            // Sadece Yayında Olan (ON-AIR) ve Kafaya Alınan / Sıradaki (CUED) + Hata / Bulunmayan vurgulanır!
             if (State == "ON_AIR") return "#15803D";
-            // 2. Kafaya Alınan / Sıradaki (CUED) -> Parlak Altın Kehribar
-            if (State == "CUED") return "#854D0E";
-            // 3. Hata Olan (ERROR) -> Belirgin Kırmızı
+            if (State == "CUED") return "#9A630A";
             if (State == "ERROR") return "#991B1B";
-            // 4. Listede Olup Diskte Bulunmayan (MISSING) -> Belirgin Bordo / Kızıl Mor
-            if (FileMissing) return "#701A4B";
-            // 5. Uyarılı (WARNING) -> Belirgin Koyu Turuncu
-            if (HasWarning) return "#6B420F";
-            // 6. Yayını Tamamlanan (DONE) -> Koyu Arduvaz Gri
-            if (State == "DONE") return "#1B212C";
-            // 7. Canlı Yayın Satırı (LIVE) -> Yayın Mavisi
-            if (Type == "LIVE") return "#1E3A5F";
-            // 8. Hazır Olan (READY) -> Belirgin Zümrüt Yeşili (çift/tek satır tonlu)
-            return (RowNumber % 2 == 0) ? "#163D2B" : "#123424";
+            if (FileMissing) return "#7F1D48";
+
+            // Diğer tüm normal satırlar (HAZIR, BİTTİ, CANLI) sade nötr tema arka planını kullanır
+            if (IsLightTheme)
+                return (RowNumber % 2 == 0) ? "#F4F7FB" : "#FFFFFF";
+            return (RowNumber % 2 == 0) ? "#191F2C" : "#141923";
         }
     }
 
@@ -526,10 +522,8 @@ public sealed class PlaylistItemDto
             if (State == "CUED") return "#FEFCE8";
             if (State == "ERROR") return "#FEE2E2";
             if (FileMissing) return "#FCE7F3";
-            if (HasWarning) return "#FEF3C7";
-            if (State == "DONE") return "#94A3B8";
-            if (Type == "LIVE") return "#E0F2FE";
-            return "#ECFDF5";
+            if (State == "DONE") return IsLightTheme ? "#94A3B8" : "#64748B";
+            return IsLightTheme ? "#0F172A" : "#E2E8F0";
         }
     }
 }

@@ -3,19 +3,30 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+        <!-- Dynamic Theme Brushes (switched live between DARK and LIGHT modes) -->
         <SolidColorBrush x:Key="BgDeep" Color="#0F1218"/>
+        <SolidColorBrush x:Key="BgTopBar" Color="#131722"/>
+        <SolidColorBrush x:Key="BgToolbar" Color="#141923"/>
+        <SolidColorBrush x:Key="BgCapsule" Color="#1B2230"/>
+        <SolidColorBrush x:Key="BgGrid" Color="#121620"/>
+        <SolidColorBrush x:Key="BgHeader" Color="#1E2636"/>
+        <SolidColorBrush x:Key="GridLineBrush" Color="#2B374D"/>
         <SolidColorBrush x:Key="BgPanel" Color="#171C26"/>
-        <SolidColorBrush x:Key="BgTile" Color="#080A0E"/>
+        <SolidColorBrush x:Key="BgTile" Color="#07090D"/>
         <SolidColorBrush x:Key="BgRail" Color="#131720"/>
         <SolidColorBrush x:Key="BgDrawer" Color="#161B24"/>
         <SolidColorBrush x:Key="BorderSubtle" Color="#283142"/>
         <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
         <SolidColorBrush x:Key="TextMuted" Color="#94A3B8"/>
+        <SolidColorBrush x:Key="BtnBg" Color="#222938"/>
+        <SolidColorBrush x:Key="BtnBorder" Color="#364156"/>
+        <SolidColorBrush x:Key="BtnHoverBg" Color="#303B50"/>
+        <SolidColorBrush x:Key="InputBg" Color="#0B0E14"/>
 
         <Style TargetType="Button" x:Key="McrButton">
-            <Setter Property="Background" Value="#222938"/>
-            <Setter Property="Foreground" Value="#F1F5F9"/>
-            <Setter Property="BorderBrush" Value="#364156"/>
+            <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -32,7 +43,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#303B50"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBg}"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#54688A"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -52,9 +63,9 @@
             <Setter Property="Width" Value="44"/>
             <Setter Property="Height" Value="36"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
-            <Setter Property="Background" Value="#252D3D"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#3E4B63"/>
+            <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontSize" Value="17"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -70,11 +81,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#354259"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#60A5FA"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBg}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3B82F6"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1B2230"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -88,7 +99,7 @@
             <Setter Property="Height" Value="50"/>
             <Setter Property="Margin" Value="0,0,0,2"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0,0,3,0"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -103,8 +114,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1E2534"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -117,7 +128,7 @@
             <Setter Property="Width" Value="24"/>
             <Setter Property="Height" Value="22"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -130,8 +141,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#334155"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -140,10 +151,10 @@
         </Style>
 
         <Style TargetType="TextBox" x:Key="DarkInput">
-            <Setter Property="Background" Value="#0B0E14"/>
-            <Setter Property="Foreground" Value="#F1F5F9"/>
-            <Setter Property="CaretBrush" Value="White"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="6,4"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>

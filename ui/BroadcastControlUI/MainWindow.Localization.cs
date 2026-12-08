@@ -9,6 +9,74 @@ public partial class MainWindow
 {
     private readonly List<PlaylistItemDto> _clipboardItems = new();
     private bool IsEnglish => string.Equals(_settings.Language, "EN", StringComparison.OrdinalIgnoreCase);
+    private bool IsLightTheme => string.Equals(_settings.Theme, "LIGHT", StringComparison.OrdinalIgnoreCase);
+
+    // =========================================================================
+    // DARK / LIGHT THEME SWITCHER
+    // =========================================================================
+
+    private void ThemeSwitchBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string theme) return;
+        _settings.Theme = theme;
+        _settings.Save();
+        ApplyTheme();
+    }
+
+    private void ApplyTheme()
+    {
+        bool light = IsLightTheme;
+        PlaylistItemDto.IsLightTheme = light;
+
+        var res = Application.Current.Resources;
+        if (light)
+        {
+            res["BgDeep"]        = new SolidColorBrush(Color.FromRgb(236, 241, 248));
+            res["BgTopBar"]      = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgToolbar"]     = new SolidColorBrush(Color.FromRgb(232, 238, 247));
+            res["BgCapsule"]     = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgGrid"]        = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgHeader"]      = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+            res["GridLineBrush"] = new SolidColorBrush(Color.FromRgb(203, 213, 225));
+            res["BgPanel"]       = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgRail"]        = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+            res["BgDrawer"]      = new SolidColorBrush(Color.FromRgb(241, 245, 249));
+            res["BorderSubtle"]  = new SolidColorBrush(Color.FromRgb(203, 213, 225));
+            res["TextPrimary"]   = new SolidColorBrush(Color.FromRgb(15, 23, 42));
+            res["TextMuted"]     = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+            res["BtnBg"]         = new SolidColorBrush(Color.FromRgb(241, 245, 249));
+            res["BtnBorder"]     = new SolidColorBrush(Color.FromRgb(186, 198, 214));
+            res["BtnHoverBg"]    = new SolidColorBrush(Color.FromRgb(219, 228, 240));
+            res["InputBg"]       = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+        }
+        else
+        {
+            res["BgDeep"]        = new SolidColorBrush(Color.FromRgb(15, 18, 24));
+            res["BgTopBar"]      = new SolidColorBrush(Color.FromRgb(19, 23, 34));
+            res["BgToolbar"]     = new SolidColorBrush(Color.FromRgb(20, 25, 35));
+            res["BgCapsule"]     = new SolidColorBrush(Color.FromRgb(27, 34, 48));
+            res["BgGrid"]        = new SolidColorBrush(Color.FromRgb(18, 22, 32));
+            res["BgHeader"]      = new SolidColorBrush(Color.FromRgb(30, 38, 54));
+            res["GridLineBrush"] = new SolidColorBrush(Color.FromRgb(43, 55, 77));
+            res["BgPanel"]       = new SolidColorBrush(Color.FromRgb(23, 28, 38));
+            res["BgRail"]        = new SolidColorBrush(Color.FromRgb(19, 23, 32));
+            res["BgDrawer"]      = new SolidColorBrush(Color.FromRgb(22, 27, 36));
+            res["BorderSubtle"]  = new SolidColorBrush(Color.FromRgb(40, 49, 66));
+            res["TextPrimary"]   = new SolidColorBrush(Color.FromRgb(241, 245, 249));
+            res["TextMuted"]     = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            res["BtnBg"]         = new SolidColorBrush(Color.FromRgb(34, 41, 56));
+            res["BtnBorder"]     = new SolidColorBrush(Color.FromRgb(54, 65, 86));
+            res["BtnHoverBg"]    = new SolidColorBrush(Color.FromRgb(48, 59, 80));
+            res["InputBg"]       = new SolidColorBrush(Color.FromRgb(11, 14, 20));
+        }
+
+        ThemeDarkBtn.Background = light ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(21, 101, 192));
+        ThemeDarkBtn.Foreground = light ? (Brush)res["TextPrimary"] : Brushes.White;
+        ThemeLightBtn.Background = light ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : Brushes.Transparent;
+        ThemeLightBtn.Foreground = light ? Brushes.White : (Brush)res["TextPrimary"];
+
+        PlaylistGrid.Items.Refresh();
+    }
 
     // =========================================================================
     // BILINGUAL UI SWITCHER (TR / EN)
@@ -112,10 +180,9 @@ public partial class MainWindow
         // Bottom Row Color Legend
         LegOnAir.Text = en ? "On-Air" : "Yayında";
         LegCued.Text = en ? "Cued" : "Sıradaki";
-        LegReady.Text = en ? "Ready" : "Hazır";
         LegError.Text = en ? "Error" : "Hata";
         LegMissing.Text = en ? "Missing" : "Bulunmayan";
-        LegDone.Text = en ? "Done" : "Bitti";
+        ApplyTheme();
 
         // Update screen-fit responsive right dock width on smaller displays
         if (ActualWidth > 0 && ActualWidth < 1250 && _lastDockWidth > 380)
