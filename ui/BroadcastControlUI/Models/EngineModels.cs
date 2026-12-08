@@ -563,22 +563,22 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (State == "ON_AIR") return "#00E676";
-            if (State == "CUED") return "#FACC15";
+            if (State == "ON_AIR") return "#5EEAD4";
+            if (State == "CUED") return "#FEF08A";
             if (State == "ERROR") return "#FF3B30";
             if (FileMissing) return "#F43F5E";
             if (HasWarning) return "#FACC15";
             if (State == "DONE") return "#64748B";
-            if (IsLiveRow) return "#0284C7";
-            return "#22C55E";
+            if (IsLiveRow) return "#1B4375";
+            return "#007A87";
         }
     }
 
     [JsonIgnore]
-    public string P1BoxBorder => State == "ON_AIR" ? "#00E676" : (State == "CUED" ? "#FACC15" : (IsLiveRow ? "#0EA5E9" : "Transparent"));
+    public string P1BoxBorder => State == "ON_AIR" ? "#5EEAD4" : (State == "CUED" ? "#FDE68A" : (IsLiveRow ? "#3B82F6" : "Transparent"));
 
     [JsonIgnore]
-    public string P1BoxBg => State == "ON_AIR" ? "#0D3D1F" : (State == "CUED" ? "#453B08" : (IsLiveRow ? (IsLightTheme ? "#E0F2FE" : "#0B2938") : "Transparent"));
+    public string P1BoxBg => State == "ON_AIR" ? "#004D56" : (State == "CUED" ? "#664A12" : (IsLiveRow ? (IsLightTheme ? "#C7D8EE" : "#15294A") : "Transparent"));
 
     [JsonIgnore]
     public string SeeText
@@ -609,16 +609,20 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            // Yayında Olan (ON-AIR), Sıradaki (CUED), Hata/Bulunmayan ve Canlı (LIVE) satırları belirgin vurgulanır!
-            if (State == "ON_AIR") return "#15803D";
-            if (State == "CUED") return "#9A630A";
+            // Semerkand TV Kurumsal Renkleri:
+            // - Yayında (ON-AIR): Semerkand Turkuazı (#007A87)
+            // - Kafaya Alınan / Sıradaki (CUED): Semerkand Kurumsal Altın (#A87C28)
+            // - Canlı (LIVE): Kurumsal Lacivert Tonu
+            // - Hata / Bulunmayan: Kırmızı / Bordo
+            if (State == "ON_AIR") return "#007A87";
+            if (State == "CUED") return "#A87C28";
             if (State == "ERROR") return "#991B1B";
             if (FileMissing) return "#7F1D48";
-            if (IsLiveRow) return IsLightTheme ? "#CFFAFE" : "#0F3B47";
+            if (IsLiveRow) return IsLightTheme ? "#CCD9EB" : "#1B2D4A";
 
-            // Diğer normal satırlar (HAZIR, BİTTİ) sade nötr tema arka planını kullanır
+            // Normal satırlar (HAZIR, BİTTİ): Açık Antrasit (Light) / Koyu Antrasit (Dark)
             if (IsLightTheme)
-                return (RowNumber % 2 == 0) ? "#F4F7FB" : "#FFFFFF";
+                return (RowNumber % 2 == 0) ? "#DCE1E8" : "#E6EAEF";
             return (RowNumber % 2 == 0) ? "#191F2C" : "#141923";
         }
     }
@@ -629,12 +633,12 @@ public sealed class PlaylistItemDto
         get
         {
             if (State == "ON_AIR") return "#FFFFFF";
-            if (State == "CUED") return "#FEFCE8";
+            if (State == "CUED") return "#FFFDF5";
             if (State == "ERROR") return "#FEE2E2";
             if (FileMissing) return "#FCE7F3";
-            if (IsLiveRow) return IsLightTheme ? "#0C4A6E" : "#E0F2FE";
-            if (State == "DONE") return IsLightTheme ? "#94A3B8" : "#64748B";
-            return IsLightTheme ? "#0F172A" : "#E2E8F0";
+            if (IsLiveRow) return IsLightTheme ? "#122B4A" : "#DBEAFE";
+            if (State == "DONE") return IsLightTheme ? "#64748B" : "#64748B";
+            return IsLightTheme ? "#18202B" : "#E2E8F0";
         }
     }
 
@@ -647,8 +651,8 @@ public sealed class PlaylistItemDto
         get
         {
             if (IsHighlightedRow) return "#FEF08A";
-            if (IsLiveRow) return IsLightTheme ? "#B91C1C" : "#FDE047";
-            return IsLightTheme ? "#B45309" : "#FCD34D";
+            if (IsLiveRow) return IsLightTheme ? "#9A3412" : "#FDE047";
+            return IsLightTheme ? "#8C6214" : "#FCD34D";
         }
     }
 
@@ -658,7 +662,7 @@ public sealed class PlaylistItemDto
         get
         {
             if (IsHighlightedRow) return "#E0F2FE";
-            return IsLightTheme ? "#0369A1" : "#38BDF8";
+            return IsLightTheme ? "#006470" : "#38BDF8";
         }
     }
 }

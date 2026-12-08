@@ -107,13 +107,13 @@ public sealed class DailySyncRow : INotifyPropertyChanged
     public Brush RowBgBrush => IsLightTheme
         ? Status switch
         {
-            "HAZIR"        => new SolidColorBrush(Color.FromRgb(240, 253, 244)),
-            "AKTARILIYOR"  => new SolidColorBrush(Color.FromRgb(239, 246, 255)),
-            "DOĞRULANIYOR" => new SolidColorBrush(Color.FromRgb(236, 254, 255)),
-            "KUYRUKTA"     => new SolidColorBrush(Color.FromRgb(254, 252, 232)),
-            "EKSİK"        => new SolidColorBrush(Color.FromRgb(254, 242, 242)),
-            "HATA"         => new SolidColorBrush(Color.FromRgb(254, 226, 226)),
-            _              => Brushes.White
+            "HAZIR"        => new SolidColorBrush(Color.FromRgb(215, 232, 228)),
+            "AKTARILIYOR"  => new SolidColorBrush(Color.FromRgb(212, 226, 240)),
+            "DOĞRULANIYOR" => new SolidColorBrush(Color.FromRgb(209, 233, 238)),
+            "KUYRUKTA"     => new SolidColorBrush(Color.FromRgb(236, 229, 206)),
+            "EKSİK"        => new SolidColorBrush(Color.FromRgb(239, 217, 219)),
+            "HATA"         => new SolidColorBrush(Color.FromRgb(238, 205, 208)),
+            _              => new SolidColorBrush(Color.FromRgb(230, 234, 239))
         }
         : Status switch
         {

@@ -256,7 +256,7 @@
                                     <Button x:Name="BtnCopy" Content="📋 Kopyala" Style="{StaticResource McrButton}" Padding="9,6" Margin="0,0,4,0" Click="CopySelectedBtn_Click"/>
                                     <Button x:Name="BtnPaste" Content="📌 Yapıştır" Style="{StaticResource McrButton}" Padding="9,6" Margin="0,0,6,0" Click="PasteBelowBtn_Click"/>
                                     <Button x:Name="BtnInsertLive" Content="📡 Canlı Ekle" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#38BDF8" Padding="9,6" Margin="0,0,4,0" Click="InsertLiveBelowBtn_Click"/>
-                                    <Button x:Name="BtnGoToOnAir" Content="🎯 Yayına Git" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#22C55E" Padding="9,6" Click="GoToOnAirBtn_Click"/>
+                                    <Button x:Name="BtnGoToOnAir" Content="🎯 Yayına Git" Style="{StaticResource McrButton}" Background="#007A87" Foreground="White" BorderBrush="#26B5C4" Padding="9,6" Click="GoToOnAirBtn_Click"/>
                                 </StackPanel>
                             </Border>
                         </WrapPanel>
@@ -321,8 +321,8 @@
                             <Setter Property="Foreground" Value="{Binding RowFgBrush}"/>
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#2563EB"/>
-                                    <Setter Property="BorderBrush" Value="#60A5FA"/>
+                                    <Setter Property="Background" Value="#1B4375"/>
+                                    <Setter Property="BorderBrush" Value="#5EEAD4"/>
                                     <Setter Property="BorderThickness" Value="0,1.5,0,1.5"/>
                                 </Trigger>
                             </Style.Triggers>
@@ -337,7 +337,7 @@
                             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#2563EB"/>
+                                    <Setter Property="Background" Value="#1B4375"/>
                                     <Setter Property="Foreground" Value="#FFFFFF"/>
                                 </Trigger>
                             </Style.Triggers>
@@ -1930,11 +1930,11 @@
                 <TextBlock x:Name="BottomStatusRight" DockPanel.Dock="Right" Text="DROP: 0 | AUD: 0 | CPU: 0.0% | RAM: 0 MB"
                            FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextHeaderAccent}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Border Background="#15803D" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <Border Background="#007A87" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
                     <TextBlock x:Name="LegOnAir" Text="Yayında" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Border Background="#9A630A" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <Border Background="#A87C28" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
                     <TextBlock x:Name="LegCued" Text="Sıradaki" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Border Background="#0E7490" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <Border Background="#1B4375" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
                     <TextBlock x:Name="LegLive" Text="Canlı (LIVE)" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <Border Background="#991B1B" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
                     <TextBlock x:Name="LegError" Text="Hata" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>

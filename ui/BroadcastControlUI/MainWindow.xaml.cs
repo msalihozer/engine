@@ -353,16 +353,16 @@ public partial class MainWindow : Window
         var keys = new[] { "DAILYSYNC", "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
         bool light = IsLightTheme;
         var activeBg = light
-            ? new SolidColorBrush(Color.FromRgb(219, 234, 254))
+            ? new SolidColorBrush(Color.FromRgb(184, 198, 214))
             : new SolidColorBrush(Color.FromRgb(34, 41, 56));
         var activeBorder = light
-            ? new SolidColorBrush(Color.FromRgb(29, 78, 216))
-            : new SolidColorBrush(Color.FromRgb(33, 150, 243));
+            ? new SolidColorBrush(Color.FromRgb(0, 122, 135))
+            : new SolidColorBrush(Color.FromRgb(0, 153, 168));
         var activeFg = light
-            ? new SolidColorBrush(Color.FromRgb(15, 23, 42))
+            ? new SolidColorBrush(Color.FromRgb(20, 32, 46))
             : Brushes.White;
         var mutedFg = light
-            ? new SolidColorBrush(Color.FromRgb(71, 85, 105))
+            ? new SolidColorBrush(Color.FromRgb(64, 78, 96))
             : new SolidColorBrush(Color.FromRgb(176, 183, 195));
 
         foreach (var k in keys)
@@ -522,12 +522,12 @@ public partial class MainWindow : Window
         }
         else if (st.TransportState == "PLAYING")
         {
-            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(0, 122, 135)); // Semerkand Turkuazı
             TopTallyText.Text = "ON AIR";
         }
         else if (st.TransportState == "PAUSED")
         {
-            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(249, 168, 37));
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(168, 124, 40)); // Semerkand Altını
             TopTallyText.Text = "HOLD / PAUSED";
         }
         else
