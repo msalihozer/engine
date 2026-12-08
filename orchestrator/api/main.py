@@ -1671,13 +1671,13 @@ async def update_transfer_progress(
             UPDATE transfer_jobs
             SET status = $2,
                 worker_node = $3,
-                resolved_source_path = COALESCE(NULLIF($4, ''), resolved_source_path),
-                dest_path = COALESCE(NULLIF($5, ''), dest_path),
-                bytes_copied = $6,
-                total_bytes = CASE WHEN $7 > 0 THEN $7 ELSE total_bytes END,
+                resolved_source_path = COALESCE(NULLIF($4::text, ''), resolved_source_path),
+                dest_path = COALESCE(NULLIF($5::text, ''), dest_path),
+                bytes_copied = $6::bigint,
+                total_bytes = CASE WHEN $7::bigint > 0 THEN $7::bigint ELSE total_bytes END,
                 progress_pct = $8,
                 speed_mbps = $9,
-                lease_expires_at = NOW() + ($10 || ' seconds')::interval,
+                lease_expires_at = NOW() + ($10::text || ' seconds')::interval,
                 updated_at = NOW()
             WHERE id = $1
               AND status IN ('CLAIMED', 'COPYING', 'VERIFYING')
@@ -1718,10 +1718,10 @@ async def complete_transfer(
                 UPDATE transfer_jobs
                 SET status = $2,
                     worker_node = $3,
-                    resolved_source_path = CASE WHEN $4 <> '' THEN $4 ELSE resolved_source_path END,
-                    dest_path = CASE WHEN $5 <> '' THEN $5 ELSE dest_path END,
-                    total_bytes = CASE WHEN $6 > 0 THEN $6 ELSE total_bytes END,
-                    bytes_copied = CASE WHEN $6 > 0 THEN $6 ELSE total_bytes END,
+                    resolved_source_path = CASE WHEN $4::text <> '' THEN $4::text ELSE resolved_source_path END,
+                    dest_path = CASE WHEN $5::text <> '' THEN $5::text ELSE dest_path END,
+                    total_bytes = CASE WHEN $6::bigint > 0 THEN $6::bigint ELSE total_bytes END,
+                    bytes_copied = CASE WHEN $6::bigint > 0 THEN $6::bigint ELSE total_bytes END,
                     progress_pct = 100.0,
                     speed_mbps = 0.0,
                     source_sample_sha256 = $7,
