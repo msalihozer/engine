@@ -280,7 +280,7 @@ public partial class MainWindow
     {
         if (_searchSource == "MAM" && MamSearchGrid.SelectedItem is MamMediaItemDto m)
         {
-            await OpenToolWindowAsync("CLIPPLAYER");
+            await OpenToolWindowAsync("CLIPPLAYER", autoLoadSelection: false);
             ClipPlayerCtrl.ShowLoadingState(m.Name, "172.30.6.70 Yayın Arşivi / TV MAM yolu aranıyor...");
             var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(m.FileName, m.Name, m.FileId, m.HighResPath);
             ClipPlayerCtrl.LoadClip(m.Name, path, "", 0, -1, m.DurationFrames, autoPlay: true, sourceLabel: label);
@@ -291,7 +291,7 @@ public partial class MainWindow
         }
         else if (_searchSource == "LOCAL" && LocalClipsGrid.SelectedItem is ClipMetadataDto c)
         {
-            await OpenToolWindowAsync("CLIPPLAYER");
+            await OpenToolWindowAsync("CLIPPLAYER", autoLoadSelection: false);
             ClipPlayerCtrl.ShowLoadingState(Path.GetFileNameWithoutExtension(c.FileName), "172.30.6.70 Yayın Arşivi / TV MAM yolu aranıyor (206'ya yüklenmeden)...");
             var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(c.FileName, Path.GetFileNameWithoutExtension(c.FileName), null, null);
             ClipPlayerCtrl.LoadClip(Path.GetFileNameWithoutExtension(c.FileName), path, "", 0, -1, c.DurationFrames, autoPlay: true, sourceLabel: label);
@@ -420,13 +420,13 @@ public partial class MainWindow
     {
         if (it.Type == "LIVE")
         {
-            await OpenToolWindowAsync("CLIPPLAYER");
+            await OpenToolWindowAsync("CLIPPLAYER", autoLoadSelection: false);
             ClipPlayerCtrl.LoadClip(it.NameText, "", it.Id, 0, -1, 0, false);
             ClipPlayerCtrl.SetFeedback("CANLI SDI girişi dosya oynatıcıda ön izlenemez.", isError: true);
             return;
         }
 
-        await OpenToolWindowAsync("CLIPPLAYER");
+        await OpenToolWindowAsync("CLIPPLAYER", autoLoadSelection: false);
 
         // Reuse cached preview path if Properties already resolved this exact item
         if (_lastPropItemId == it.Id && !string.IsNullOrEmpty(_lastPropResolvedPreviewPath) && File.Exists(_lastPropResolvedPreviewPath))
@@ -446,7 +446,7 @@ public partial class MainWindow
 
     private async Task LoadExternalClipIntoPlayerAsync(string title, string playablePath, string playlistItemId, long inF, long outF, long durF, bool autoPlay, string? sourceLabel = null)
     {
-        await OpenToolWindowAsync("CLIPPLAYER");
+        await OpenToolWindowAsync("CLIPPLAYER", autoLoadSelection: false);
         ClipPlayerCtrl.LoadClip(title, playablePath, playlistItemId, inF, outF, durF, autoPlay, sourceLabel);
     }
 

@@ -248,7 +248,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task OpenToolWindowAsync(string key)
+    private async Task OpenToolWindowAsync(string key, bool autoLoadSelection = true)
     {
         // Admin password authentication required for Settings!
         if (key == "SETTINGS" && !_settingsUnlocked)
@@ -295,7 +295,7 @@ public partial class MainWindow : Window
         {
             PopulateSelectedItemProperties();
         }
-        else if (key == "CLIPPLAYER")
+        else if (key == "CLIPPLAYER" && autoLoadSelection)
         {
             if (PlaylistGrid.SelectedItem is PlaylistItemDto sel)
             {
