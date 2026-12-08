@@ -79,12 +79,12 @@ public partial class MainWindow : Window
         MamSearchGrid.ItemsSource = _mamResults;
         SearchCategoryCombo.ItemsSource = _mamCategories;
         LocalClipsGrid.ItemsSource = _filteredLocalClips;
-        CgLogoFileCombo.ItemsSource = _logoFiles;
-        CgBannerListBox.ItemsSource = _bannerFiles;
+        CgLogoListBox.ItemsSource = _logoFiles;
         CgClockFontCombo.ItemsSource = _systemFonts;
         CgSubtitleFontCombo.ItemsSource = _systemFonts;
         LogsGrid.ItemsSource = _visibleLogs;
 
+        InitializeExtendedPanels();
         ApplySettingsToUi();
         InitializeDailySyncFeature();
         _ctrlLog.Info("Controller", $"MCR Playout Controller başlatıldı ({_settings.ChannelName}).");
@@ -112,6 +112,7 @@ public partial class MainWindow : Window
         {
             _clockTimer.Stop();
             _telemetryTimer.Stop();
+            ShutdownExtendedPanels();
             foreach (var w in _floatingWindows.Values.ToList())
             {
                 try { w.Close(); } catch { }
@@ -129,6 +130,10 @@ public partial class MainWindow : Window
         SetChannelNameBox.Text = _settings.ChannelName;
         SetEngineHostBox.Text = _settings.EngineHost;
         SetEnginePortBox.Text = _settings.EnginePort.ToString();
+        SetBackupEngineHostBox.Text = _settings.BackupEngineHost;
+        SetBackupEnginePortBox.Text = _settings.BackupEnginePort.ToString();
+        SetBackupControllerBox.Text = _settings.BackupControllerUrl;
+        SetBackupServiceBox.Text = _settings.BackupServiceUrl;
         SetMamServerBox.Text = _settings.MamServer;
         SetMamDbBox.Text = _settings.MamDatabase;
         SetMamUserBox.Text = _settings.MamUser;
@@ -144,16 +149,16 @@ public partial class MainWindow : Window
 
     private (Border Card, ContentControl Host, FrameworkElement Body, Button RailBtn, string Title, double FloatW, double FloatH) GetToolWindowParts(string key) => key switch
     {
-        "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi & Transfer", 580, 700),
-        "LOGO"       => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "🖼 Köşe Logo (D:\\Logo)", 420, 360),
-        "BANNER"     => (WinBanner, HostBanner, BodyBanner, RailBannerBtn, "📢 Bant Reklamlar (D:\\Logo\\banners)", 430, 420),
-        "SUBTITLE"   => (WinSubtitle, HostSubtitle, BodySubtitle, RailSubtitleBtn, "💬 Altyazı / Kayan Yazı (KJ)", 440, 430),
-        "SEARCH"     => (WinSearch, HostSearch, BodySearch, RailSearchBtn, "🔍 Medya Arama (Libero MAM & Disk)", 500, 520),
-        "CLOCK"      => (WinClock, HostClock, BodyClock, RailClockBtn, "🕐 Canlı Saat", 410, 350),
-        "IMSAKIYE"   => (WinImsakiye, HostImsakiye, BodyImsakiye, RailImsakiyeBtn, "🕌 İmsakiye / HTML Overlay (CEF)", 430, 260),
-        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Clip Player & Akış Araçları", 430, 360),
-        "PROPERTIES" => (WinProperties, HostProperties, BodyProperties, RailPropsBtn, "📋 Seçili Satır Özellikleri", 430, 460),
-        "SETTINGS"   => (WinSettings, HostSettings, BodySettings, RailSettingsBtn, "🔓 Yönetici Ayarları", 470, 580),
+        "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi & Transfer", 580, 740),
+        "LOGO"       => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "🖼 Köşe Logoları", 440, 480),
+        "BANNER"     => (WinBanner, HostBanner, BodyBanner, RailBannerBtn, "📢 Bant Reklamlar", 480, 660),
+        "SUBTITLE"   => (WinSubtitle, HostSubtitle, BodySubtitle, RailSubtitleBtn, "💬 Altyazı / Kayan Yazı (KJ)", 460, 500),
+        "SEARCH"     => (WinSearch, HostSearch, BodySearch, RailSearchBtn, "🔍 Medya Arama (MAM • Yayın Arşivi • Disk)", 560, 680),
+        "CLOCK"      => (WinClock, HostClock, BodyClock, RailClockBtn, "🕐 Canlı Saat", 440, 540),
+        "IMSAKIYE"   => (WinImsakiye, HostImsakiye, BodyImsakiye, RailImsakiyeBtn, "🕌 İmsakiye / HTML Overlay (CEF)", 460, 520),
+        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Klip Oynatıcı & Trim (In / Out)", 720, 620),
+        "PROPERTIES" => (WinProperties, HostProperties, BodyProperties, RailPropsBtn, "📋 Klip Özellikleri", 450, 420),
+        "SETTINGS"   => (WinSettings, HostSettings, BodySettings, RailSettingsBtn, "🔓 Yönetici Ayarları", 560, 700),
         _            => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "Panel", 420, 380)
     };
 
@@ -224,12 +229,23 @@ public partial class MainWindow : Window
             parts.Host.Content = parts.Body;
             _floatingWindows.Remove(key);
             if (key == "SETTINGS") _settingsUnlocked = false;
+            if (key == "CLIPPLAYER")
+            {
+                ClipPlayerCtrl.IsPoppedOut = false;
+                ClipPlayerCtrl.StopPlayback();
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ClipPlayerCtrl.RebindVideoSurface());
+            }
             RefreshRailHighlights();
         };
 
         _floatingWindows[key] = win;
         RefreshRailHighlights();
         win.Show();
+        if (key == "CLIPPLAYER")
+        {
+            ClipPlayerCtrl.IsPoppedOut = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ClipPlayerCtrl.RebindVideoSurface());
+        }
     }
 
     private async Task OpenToolWindowAsync(string key)
@@ -264,14 +280,28 @@ public partial class MainWindow : Window
             if (!_mamLoadedOnce)
             {
                 await InitMamBackgroundAsync();
-                await ExecuteSearchAsync();
             }
             if (_searchSource == "LOCAL" && _allLocalClips.Count == 0 && _rpc.IsConnected)
                 await RefreshLocalClipsAsync(false);
+            else if (_searchSource == "ARCHIVE" && _archiveSearch.CachedCount == 0)
+                await RunArchiveSearchAsync(false);
+            else if (_searchSource == "MAM" && string.IsNullOrWhiteSpace(SearchQueryBox.Text))
+            {
+                _mamResults.Clear();
+                SearchStatusText.Text = "Aramak için klip adı, dosya adı veya ID yazın...";
+            }
         }
         else if (key == "PROPERTIES")
         {
             PopulateSelectedItemProperties();
+        }
+        else if (key == "CLIPPLAYER")
+        {
+            if (PlaylistGrid.SelectedItem is PlaylistItemDto sel)
+            {
+                string playable = await ResolveServerClipToUncAsync(sel.FilePath);
+                ClipPlayerCtrl.LoadClip(sel.NameText, sel.Type == "LIVE" ? "" : playable, sel.Id, sel.InFrame, sel.OutFrame, sel.DurationFrames, autoPlay: false);
+            }
         }
         else if (key == "DAILYSYNC")
         {
@@ -291,6 +321,7 @@ public partial class MainWindow : Window
         parts.Card.Visibility = Visibility.Collapsed;
         _openDockedWindows.Remove(key);
         if (key == "SETTINGS") _settingsUnlocked = false;
+        if (key == "CLIPPLAYER") ClipPlayerCtrl.StopPlayback();
         UpdateRightDockVisibility();
         RefreshRailHighlights();
     }
@@ -546,19 +577,22 @@ public partial class MainWindow : Window
             : new SolidColorBrush(Color.FromRgb(74, 28, 28));
 
         if (st.Graphics != null) UpdateCgTallyButtons(st.Graphics);
+        UpdateProgramMonitorTelemetry(st);
 
-        // Bottom Telemetry & Settings Health Summary
+        // Bottom Telemetry & Settings Live KPI Cards
         var up = TimeSpan.FromSeconds(Math.Max(0, st.System.UptimeSeconds));
         BottomStatusRight.Text =
             $"HW: {st.Hardware.DeviceName} | BUF: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | " +
             $"DROP: {st.Hardware.OutputDroppedFrames} (DMA:{st.Hardware.OutputBadXfers}) | AUD: {st.AudioShortfallFrames} | " +
             $"CPU: {st.System.ProcessCpuPercent:F1}% | RAM: {st.System.ProcessRamMb:F0} MB | UP: {up:hh\\:mm\\:ss}";
 
+        KpiFramesText.Text = $"{st.TotalProgramFrames:N0} (Geçiş: {st.GaplessSwitches})";
+        KpiDropsText.Text = $"{st.Hardware.OutputDroppedFrames} / {st.Hardware.OutputBadXfers} / {st.UnderrunFrames}";
+        KpiAudioDecodeText.Text = $"{st.AudioShortfallFrames} • {st.AvgDecodeMs:F1} ms";
+        KpiSysText.Text = $"{st.System.ProcessCpuPercent:F1}% • {st.System.ProcessRamMb:F0} MB • {st.FramePoolInUse}/{st.FramePoolCapacity}";
+
         HealthSummaryText.Text =
-            $"Kare: {st.TotalProgramFrames:N0} | HW Drop: {st.Hardware.OutputDroppedFrames} (BadXfer:{st.Hardware.OutputBadXfers}) | Underrun: {st.UnderrunFrames}\n" +
-            $"Ses Kaybı: {st.AudioShortfallFrames} | Gapless: {st.GaplessSwitches} | Decode: {st.AvgDecodeMs:F1}ms\n" +
-            $"CPU: {st.System.ProcessCpuPercent:F1}% | RAM: {st.System.ProcessRamMb:F0} MB | Pool: {st.FramePoolInUse}/{st.FramePoolCapacity} (Ovf:{st.FramePoolOverflows})\n" +
-            $"Ref: {refSrc} ({refFmt}, Kopma:{st.Hardware.GenlockUnlockEvents}) | CG: {st.Graphics?.CompositeMs:F2}ms";
+            $"Ref: {refSrc} ({refFmt}, Kopma:{st.Hardware.GenlockUnlockEvents}) | CG: {st.Graphics?.CompositeMs:F2}ms | Pool Ovf: {st.FramePoolOverflows} | UP: {up:dd\\.hh\\:mm\\:ss}";
 
         RecalculateRundownTilesAndStartTimes();
     }
@@ -810,15 +844,16 @@ public partial class MainWindow : Window
     // RUNDOWN ACTIONS, FILE CHECK, IMPORT/EXPORT, PROPERTIES, KEYBOARD SHORTCUTS
     // =========================================================================
 
-    private void PlaylistGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void PlaylistGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (PlaylistGrid.SelectedItem is PlaylistItemDto it)
         {
-            ClipPlrTitleText.Text = $"{it.RowNumber}. {it.Title}";
-            ClipPlrMetaText.Text = $"Süre: {it.DurationDotTc} | Durum: {it.State}" +
-                                   (it.FileMissing ? " | EKSİK DOSYA!" : "") +
-                                   (!string.IsNullOrEmpty(it.LogoDisplay) ? $" | Logo: {it.LogoDisplay}" : "");
             if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
+            if (IsToolWindowOpen("CLIPPLAYER"))
+            {
+                string playable = it.Type == "LIVE" ? "" : await ResolveServerClipToUncAsync(it.FilePath);
+                ClipPlayerCtrl.LoadClip(it.NameText, playable, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay: false);
+            }
         }
     }
 
@@ -839,68 +874,67 @@ public partial class MainWindow : Window
     {
         if (PlaylistGrid.SelectedItem is not PlaylistItemDto it)
         {
-            PropTitleBox.Text = "";
+            PropFileIdText.Text = "--";
+            PropNameText.Text = "Listeden bir satır seçin";
             PropFilePathBox.Text = "";
-            PropStatusText.Text = "Listeden bir satır seçin.";
+            PropDurationTrimText.Text = "--";
+            PropStatusText.Text = "Detayları görmek için yayın akışından bir satır seçin.";
+            PropStatusText.Foreground = ThemeInfoBrush;
+            PropPreviewOpenBtn.IsEnabled = false;
             return;
         }
 
-        PropTitleBox.Text = it.Title;
-        PropFilePathBox.Text = it.FilePath;
-        PropCategoryBox.Text = it.Category;
-        PropInFrameBox.Text = it.InFrame.ToString();
-        PropOutFrameBox.Text = it.OutFrame.ToString();
-        PropLoopCheck.IsChecked = it.Loop;
+        PropFileIdText.Text = it.FileIdText;
+        PropNameText.Text = it.NameText;
+        PropFilePathBox.Text = string.IsNullOrWhiteSpace(it.FilePath) ? "(Canlı SDI Girişi)" : it.FilePath;
+        PropPreviewOpenBtn.IsEnabled = it.Type != "LIVE";
 
-        PropLogoCombo.Items.Clear();
-        PropLogoCombo.Items.Add("");
-        PropLogoCombo.Items.Add("OFF");
-        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD.mov");
-        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD_Canli.mov");
-        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD_Reklam.png");
-        PropLogoCombo.Items.Add("Semerkand_Tv_Logo_Corner_HD_Tekrar.mov");
-        foreach (var lf in _logoFiles)
+        string trimSummary = it.HasTrim
+            ? $"  |  Trim: {(string.IsNullOrEmpty(it.TrimInText) ? "00:00:00.00" : it.TrimInText)} → {(string.IsNullOrEmpty(it.TrimOutText) ? "SON" : it.TrimOutText)}"
+            : "  |  Trim Yok";
+        PropDurationTrimText.Text = $"{it.DurationDotTc}{trimSummary}";
+
+        // Check if daily manifest has transfer/sync detail for this clip
+        var syncRow = _dailyAllRows.FirstOrDefault(r =>
+            string.Equals(Path.GetFileName(r.TargetFileName), Path.GetFileName(it.FilePath), StringComparison.OrdinalIgnoreCase));
+
+        if (it.Type == "LIVE")
         {
-            if (!PropLogoCombo.Items.Contains(lf.FileName)) PropLogoCombo.Items.Add(lf.FileName);
+            PropStatusText.Text = $"● CANLI SDI YAYINI | Durum: {it.SeeText}";
+            PropStatusText.Foreground = ThemeInfoBrush;
         }
-        PropLogoCombo.Text = it.LogoFile;
-
-        if (it.FileMissing)
+        else if (it.FileMissing)
         {
-            PropStatusText.Text = $"✖ DOSYA EKSİK!\n{it.ErrorMessage}";
+            string extra = syncRow != null ? $"\nTransfer Durumu: {syncRow.Status} ({syncRow.ProgressText})" : "";
+            PropStatusText.Text = $"✖ SUNUCUDA (D:\\Clips) BULUNAMADI!\n{it.ErrorMessage}{extra}";
             PropStatusText.Foreground = ThemeErrBrush;
+        }
+        else if (it.State == "ON_AIR")
+        {
+            PropStatusText.Text = $"▶ ŞU AN YAYINDA (ON-AIR) • Sunucu D:\\Clips içinde doğrulandı";
+            PropStatusText.Foreground = ThemeOkBrush;
+        }
+        else if (it.State == "CUED")
+        {
+            PropStatusText.Text = $"▼ SIRADAKİ KLİP (CUED — Kafaya Alındı) • D:\\Clips içinde hazır";
+            PropStatusText.Foreground = ThemeWarnBrush;
+        }
+        else if (it.State == "DONE")
+        {
+            PropStatusText.Text = $"✓ YAYINLANDI (BİTTİ) • D:\\Clips içinde mevcut";
+            PropStatusText.Foreground = ThemeInfoBrush;
         }
         else if (it.HasWarning)
         {
-            PropStatusText.Text = $"⚠ UYARI:\n{it.EffectiveWarningText}";
+            PropStatusText.Text = $"⚠ D:\\Clips içinde mevcut (Uyarılı): {it.EffectiveWarningText}";
             PropStatusText.Foreground = ThemeWarnBrush;
         }
         else
         {
-            PropStatusText.Text = $"✓ HAZIR (1080i50) | Süre: {it.DurationDotTc} | Durum: {it.State}";
+            string syncInfo = syncRow != null ? $" • Son İşlem: {syncRow.ProgressText}" : "";
+            PropStatusText.Text = $"✓ SİSTEM ALDI — D:\\Clips içinde hazır (1080i50){syncInfo}";
             PropStatusText.Foreground = ThemeOkBrush;
         }
-    }
-
-    private async void SaveItemPropsBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (PlaylistGrid.SelectedItem is not PlaylistItemDto it || !_rpc.IsConnected) return;
-        long.TryParse(PropInFrameBox.Text.Trim(), out long inF);
-        if (!long.TryParse(PropOutFrameBox.Text.Trim(), out long outF)) outF = -1;
-
-        var r = await _rpc.CallAsync("playlist.update_item", new
-        {
-            item_id = it.Id,
-            title = PropTitleBox.Text.Trim(),
-            logo_file = PropLogoCombo.Text.Trim(),
-            category = PropCategoryBox.Text.Trim(),
-            in_frame = inF,
-            out_frame = outF,
-            loop = PropLoopCheck.IsChecked == true
-        });
-        if (!r.Ok) MessageBox.Show(r.Error, "Güncelleme Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
-        await RefreshPlaylistAsync();
-        PopulateSelectedItemProperties();
     }
 
     private async void AssignRowLogoMenu_Click(object sender, RoutedEventArgs e)
@@ -957,24 +991,6 @@ public partial class MainWindow : Window
         await RefreshPlaylistAsync();
         OnEnginePlaylistCleared();
         _ctrlLog.Info("Operator", "Yayın listesi temizlendi.");
-    }
-
-    private async void AddLiveItemBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_rpc.IsConnected) return;
-        string title = string.IsNullOrWhiteSpace(LiveItemTitleBox.Text) ? "CANLI YAYIN (SDI IN)" : LiveItemTitleBox.Text.Trim();
-        int.TryParse(LiveItemMinutesBox.Text.Trim(), out int mins);
-        long frames = Math.Max(0, mins) * 60L * 25L;
-        const string canliLogo = "Semerkand_Tv_Logo_Corner_HD_Canli.mov";
-
-        var resp = await _rpc.CallAsync("playlist.add_live", new { title, duration_frames = frames, logo_file = canliLogo });
-        if (resp.Ok && resp.Result.TryGetProperty("item_id", out var idEl))
-        {
-            string newId = idEl.GetString() ?? "";
-            if (!string.IsNullOrEmpty(newId))
-                await _rpc.CallAsync("playlist.update_item", new { item_id = newId, logo_file = canliLogo });
-        }
-        await RefreshPlaylistAsync();
     }
 
     private async void VerifyFilesBtn_Click(object sender, RoutedEventArgs e)
@@ -1129,6 +1145,8 @@ public partial class MainWindow : Window
     private void UpdateSearchSourceButtonColors()
     {
         bool isMam = _searchSource == "MAM";
+        bool isArch = _searchSource == "ARCHIVE";
+        bool isLocal = _searchSource == "LOCAL";
         var res = Application.Current.Resources;
         var activeBg = new SolidColorBrush(Color.FromRgb(21, 101, 192));
         var idleBg = (Brush)res["BtnBg"];
@@ -1136,8 +1154,10 @@ public partial class MainWindow : Window
 
         SearchSourceMamBtn.Background = isMam ? activeBg : idleBg;
         SearchSourceMamBtn.Foreground = isMam ? Brushes.White : idleFg;
-        SearchSourceLocalBtn.Background = !isMam ? activeBg : idleBg;
-        SearchSourceLocalBtn.Foreground = !isMam ? Brushes.White : idleFg;
+        SearchSourceArchiveBtn.Background = isArch ? activeBg : idleBg;
+        SearchSourceArchiveBtn.Foreground = isArch ? Brushes.White : idleFg;
+        SearchSourceLocalBtn.Background = isLocal ? activeBg : idleBg;
+        SearchSourceLocalBtn.Foreground = isLocal ? Brushes.White : idleFg;
     }
 
     private async void SearchSourceBtn_Click(object sender, RoutedEventArgs e)
@@ -1145,11 +1165,15 @@ public partial class MainWindow : Window
         if (sender is not Button btn || btn.Tag is not string src) return;
         _searchSource = src;
         bool isMam = src == "MAM";
+        bool isArch = src == "ARCHIVE";
+        bool isLocal = src == "LOCAL";
         UpdateSearchSourceButtonColors();
 
         MamFilterRow.Visibility = isMam ? Visibility.Visible : Visibility.Collapsed;
+        SearchRefreshArchiveBtn.Visibility = isArch ? Visibility.Visible : Visibility.Collapsed;
         MamSearchGrid.Visibility = isMam ? Visibility.Visible : Visibility.Collapsed;
-        LocalClipsGrid.Visibility = !isMam ? Visibility.Visible : Visibility.Collapsed;
+        ArchiveSearchGrid.Visibility = isArch ? Visibility.Visible : Visibility.Collapsed;
+        LocalClipsGrid.Visibility = isLocal ? Visibility.Visible : Visibility.Collapsed;
 
         await ExecuteSearchAsync();
     }
@@ -1158,7 +1182,11 @@ public partial class MainWindow : Window
 
     private async void SearchQueryBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) await ExecuteSearchAsync();
+        if (e.Key == Key.Enter)
+        {
+            _searchDebounceTimer?.Stop();
+            await ExecuteSearchAsync();
+        }
     }
 
     private async void SearchFilterChanged(object sender, RoutedEventArgs e)
@@ -1172,27 +1200,44 @@ public partial class MainWindow : Window
         string q = SearchQueryBox.Text.Trim();
         if (_searchSource == "MAM")
         {
-            SearchStatusText.Text = "MAM sorgulanıyor...";
+            _searchCts?.Cancel();
+            _searchCts = new CancellationTokenSource();
+            var ct = _searchCts.Token;
+
+            if (string.IsNullOrWhiteSpace(q))
+            {
+                _mamResults.Clear();
+                SearchStatusText.Text = "Aramak için klip adı, dosya adı veya ID yazın...";
+                return;
+            }
+
+            SearchStatusText.Text = $"MAM aranıyor: \"{q}\"...";
             try
             {
                 int catId = (SearchCategoryCombo.SelectedItem as MamCategoryDto)?.CategoryId ?? 0;
                 bool onlyServer = SearchOnlyOnServerCheck.IsChecked == true;
-                var list = await _mam.SearchMediaAsync(q, catId, onlyServer, 250);
+                var list = await _mam.SearchMediaAsync(q, catId, onlyServer, requireQuery: true, ct: ct);
+                if (ct.IsCancellationRequested) return;
                 _mamResults.Clear();
                 foreach (var it in list) _mamResults.Add(it);
-                SearchStatusText.Text = $"MAM: {list.Count} sonuç";
+                SearchStatusText.Text = $"Libero MAM: {list.Count:N0} sonuç bulundu";
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 SearchStatusText.Text = "MAM Hatası: " + ex.Message;
             }
+        }
+        else if (_searchSource == "ARCHIVE")
+        {
+            await RunArchiveSearchAsync(forceReindex: false);
         }
         else
         {
             if (_allLocalClips.Count == 0 && _rpc.IsConnected)
                 await RefreshLocalClipsAsync(false);
             ApplyLocalClipFilter();
-            SearchStatusText.Text = $"Disk ({_serverClipsDir}): {_filteredLocalClips.Count} klip";
+            SearchStatusText.Text = $"Sunucu Disk ({_serverClipsDir}): {_filteredLocalClips.Count:N0} klip";
         }
     }
 
@@ -1240,6 +1285,26 @@ public partial class MainWindow : Window
                     category = m.CategoryName,
                     allow_missing = true,
                     expected_duration_frames = m.DurationFrames,
+                    insert_index = insertIdx
+                });
+                if (insertIdx >= 0) insertIdx++;
+            }
+        }
+        else if (_searchSource == "ARCHIVE")
+        {
+            var selected = ArchiveSearchGrid.SelectedItems.OfType<ArchiveMediaItemDto>().ToList();
+            foreach (var a in selected)
+            {
+                string path = Path.Combine(_serverClipsDir, a.FileName);
+                string title = Path.GetFileNameWithoutExtension(a.FileName);
+                string logo = LiberoMamService.SuggestLogoForItem(title, a.RelativeFolder, _settings.AutoAssignLogoByCategory);
+                await _rpc.CallAsync("playlist.add_clip", new
+                {
+                    path,
+                    title,
+                    logo_file = logo,
+                    category = a.RelativeFolder,
+                    allow_missing = true,
                     insert_index = insertIdx
                 });
                 if (insertIdx >= 0) insertIdx++;
@@ -1516,6 +1581,8 @@ public partial class MainWindow : Window
                     CgClockShadowCheck.IsChecked = st.Clock.ShadowEnabled;
 
                     CgHtmlUrlBox.Text = st.Html.Url;
+                    CgHtmlOffsetXBox.Text = st.Html.OffsetX.ToString();
+                    CgHtmlOffsetYBox.Text = st.Html.OffsetY.ToString();
                     CgHtmlOpacityBox.Text = Math.Round(st.Html.Opacity * 100.0).ToString("F0");
                     CgHtmlFadeBox.Text = st.Html.FadeMs.ToString();
 
@@ -1563,7 +1630,7 @@ public partial class MainWindow : Window
         {
             string t = Path.GetFileName(selectFile);
             var m = _logoFiles.FirstOrDefault(x => x.FileName.Equals(t, StringComparison.OrdinalIgnoreCase));
-            if (m != null) CgLogoFileCombo.SelectedItem = m;
+            if (m != null) CgLogoListBox.SelectedItem = m;
         }
     }
 
@@ -1574,13 +1641,14 @@ public partial class MainWindow : Window
         var list = JsonSerializer.Deserialize<List<LogoFileDto>>(filesEl.GetRawText()) ?? new();
         _bannerFiles.Clear();
         foreach (var f in list) _bannerFiles.Add(f);
+        ApplyBannerLocalFilter();
         if (!string.IsNullOrEmpty(selectFile))
         {
             string t = Path.GetFileName(selectFile);
-            var m = _bannerFiles.FirstOrDefault(x => x.FileName.Equals(t, StringComparison.OrdinalIgnoreCase));
+            var m = _filteredBannerFiles.FirstOrDefault(x => x.FileName.Equals(t, StringComparison.OrdinalIgnoreCase));
             if (m != null) CgBannerListBox.SelectedItem = m;
         }
-        else if (_bannerFiles.Count > 0 && CgBannerListBox.SelectedItem == null)
+        else if (_filteredBannerFiles.Count > 0 && CgBannerListBox.SelectedItem == null)
         {
             CgBannerListBox.SelectedIndex = 0;
         }
@@ -1590,7 +1658,7 @@ public partial class MainWindow : Window
     {
         if (!_rpc.IsConnected) return;
         _cgUpdatingUi = true;
-        try { await RefreshLogoFilesInternalAsync(CgLogoDirBox.Text.Trim(), (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName); }
+        try { await RefreshLogoFilesInternalAsync(CgLogoDirBox.Text.Trim(), (CgLogoListBox.SelectedItem as LogoFileDto)?.FileName); }
         finally { _cgUpdatingUi = false; }
     }
 
@@ -1601,29 +1669,23 @@ public partial class MainWindow : Window
         try
         {
             var m = _logoFiles.FirstOrDefault(x => x.FileName.Equals(fn, StringComparison.OrdinalIgnoreCase));
-            if (m != null) CgLogoFileCombo.SelectedItem = m;
+            if (m != null) CgLogoListBox.SelectedItem = m;
         }
         finally { _cgUpdatingUi = false; }
         await SendLogoUpdateAsync(fn, null);
-    }
-
-    private async void CgLogoFileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_cgUpdatingUi || !_rpc.IsConnected || CgLogoFileCombo.SelectedItem is not LogoFileDto item) return;
-        await SendLogoUpdateAsync(item.FileName, null);
     }
 
     private async void QuickLogoBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected) return;
         bool next = !_cgLogoOn;
-        string? file = (CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName;
+        string? file = (CgLogoListBox.SelectedItem as LogoFileDto)?.FileName;
         if (next && string.IsNullOrEmpty(file)) file = "Semerkand_Tv_Logo_Corner_HD.mov";
         await SendLogoUpdateAsync(file, next);
     }
 
     private async void ApplyLogoBtn_Click(object sender, RoutedEventArgs e) =>
-        await SendLogoUpdateAsync((CgLogoFileCombo.SelectedItem as LogoFileDto)?.FileName, null);
+        await SendLogoUpdateAsync((CgLogoListBox.SelectedItem as LogoFileDto)?.FileName, null);
 
     private async Task SendLogoUpdateAsync(string? filePathOverride, bool? enabledOverride)
     {
@@ -1789,11 +1851,15 @@ public partial class MainWindow : Window
 
     private async Task SendHtmlUpdateAsync(bool? enabledOverride, bool forceReload)
     {
+        int.TryParse(CgHtmlOffsetXBox.Text.Trim(), out int ox);
+        int.TryParse(CgHtmlOffsetYBox.Text.Trim(), out int oy);
         if (!double.TryParse(CgHtmlOpacityBox.Text.Trim(), out double op)) op = 100.0;
         if (!int.TryParse(CgHtmlFadeBox.Text.Trim(), out int fade)) fade = 400;
         var p = new Dictionary<string, object>
         {
             ["url"] = CgHtmlUrlBox.Text.Trim(),
+            ["offset_x"] = ox,
+            ["offset_y"] = oy,
             ["opacity"] = Math.Clamp(op / 100.0, 0.0, 1.0),
             ["fade_ms"] = Math.Clamp(fade, 0, 5000),
             ["reload"] = forceReload

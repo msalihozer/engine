@@ -1,0 +1,780 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using BroadcastControlUI.Models;
+using BroadcastControlUI.Services;
+
+namespace BroadcastControlUI;
+
+public partial class MainWindow
+{
+    private readonly ArchiveSearchService _archiveSearch = new();
+    private readonly ObservableCollection<ArchiveMediaItemDto> _archiveResults = new();
+    private readonly ObservableCollection<LogoFileDto> _filteredBannerFiles = new();
+    private readonly ObservableCollection<MamMediaItemDto> _mamBannerResults = new();
+    private readonly ObservableCollection<ScheduledBannerDto> _scheduledBanners = new();
+    private readonly ObservableCollection<ClockPresetDto> _clockPresets = new();
+    private readonly ObservableCollection<ImsakiyePresetDto> _imsakiyePresets = new();
+
+    private DispatcherTimer? _searchDebounceTimer;
+    private CancellationTokenSource? _searchCts;
+    private DispatcherTimer? _bannerSearchDebounceTimer;
+    private CancellationTokenSource? _bannerSearchCts;
+    private string _bannerSourceMode = "LOCAL";
+
+    // On-Demand Zero-Impact Live Program Monitor
+    private bool _programMonitorOpen;
+    private bool _programMonitorBusy;
+    private ulong _lastMonitorSeq;
+    private DispatcherTimer? _programMonitorTimer;
+
+    // External / Fullscreen Clip Player window state
+    private Window? _fullscreenPlayerWin;
+    private bool _isClipPlayerFullscreen;
+
+    private void InitializeExtendedPanels()
+    {
+        ArchiveSearchGrid.ItemsSource = _archiveResults;
+        CgBannerListBox.ItemsSource = _filteredBannerFiles;
+        MamBannerSearchGrid.ItemsSource = _mamBannerResults;
+        ScheduledBannersGrid.ItemsSource = _scheduledBanners;
+        ClockPresetsListBox.ItemsSource = _clockPresets;
+        ImsakiyePresetsListBox.ItemsSource = _imsakiyePresets;
+
+        _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
+        _searchDebounceTimer.Tick += async (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            await ExecuteSearchAsync();
+        };
+
+        _bannerSearchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
+        _bannerSearchDebounceTimer.Tick += async (_, _) =>
+        {
+            _bannerSearchDebounceTimer.Stop();
+            await ExecuteBannerSearchAsync();
+        };
+
+        // Program Monitor runs at ~8 fps ONLY when user clicks "Yayın Ekranını Aç" (0% overhead when closed!)
+        _programMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(125) };
+        _programMonitorTimer.Tick += ProgramMonitorTimer_Tick;
+
+        ClipPlayerCtrl.SaveTrimRequested += ClipPlayerCtrl_SaveTrimRequested;
+        ClipPlayerCtrl.PopOutRequested += () => FloatToolWindowByKey("CLIPPLAYER");
+        ClipPlayerCtrl.FullscreenRequested += ToggleClipPlayerFullscreen;
+
+        RefreshClockPresetsUi();
+        RefreshImsakiyePresetsUi();
+    }
+
+    private void ShutdownExtendedPanels()
+    {
+        StopProgramMonitor();
+        _searchDebounceTimer?.Stop();
+        _bannerSearchDebounceTimer?.Stop();
+        try { _searchCts?.Cancel(); } catch { }
+        try { _bannerSearchCts?.Cancel(); } catch { }
+        if (_fullscreenPlayerWin != null)
+        {
+            try { _fullscreenPlayerWin.Close(); } catch { }
+        }
+        ClipPlayerCtrl.DisposePlayer();
+    }
+
+    // =========================================================================
+    // 1. ON-DEMAND LIVE PROGRAM MONITOR (ZERO IMPACT ON SDI 1)
+    // =========================================================================
+
+    private void ToggleProgramMonitorBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _programMonitorOpen = !_programMonitorOpen;
+        if (_programMonitorOpen)
+        {
+            ProgramMonitorBody.Visibility = Visibility.Visible;
+            HeadphoneBtn.Visibility = Visibility.Visible;
+            ToggleProgramMonitorBtn.Content = IsEnglish ? "⏹ Hide Monitor" : "⏹ Ekranı Kapat";
+            ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(153, 27, 27));
+            MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+            MonitorStatusNote.Text = IsEnglish
+                ? "Active — isolated LAN preview (does not affect SDI 1)"
+                : "Açık — yayından bağımsız düşük gecikmeli ön izleme";
+            _lastMonitorSeq = 0;
+            _programMonitorTimer?.Start();
+        }
+        else
+        {
+            StopProgramMonitor();
+        }
+    }
+
+    private void StopProgramMonitor()
+    {
+        _programMonitorOpen = false;
+        _programMonitorTimer?.Stop();
+        ProgramMonitorBody.Visibility = Visibility.Collapsed;
+        HeadphoneBtn.Visibility = Visibility.Collapsed;
+        if (_headphoneActive)
+        {
+            _headphoneActive = false;
+            _audioMonitor.Stop();
+            HeadphoneBtn.Content = "🎧 Ses: KAPALI";
+            HeadphoneBtn.Background = (Brush)Application.Current.Resources["BtnBg"];
+            HeadphoneBtn.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
+        }
+        ToggleProgramMonitorBtn.Content = IsEnglish ? "▶ Show Broadcast Monitor" : "▶ Yayın Ekranını Aç";
+        ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(21, 101, 192));
+        MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+        MonitorStatusNote.Text = IsEnglish
+            ? "Closed (click to open zero-impact live broadcast preview)"
+            : "Kapalı (Tıklayınca yayını etkilemeyen canlı ön izleme açılır)";
+        LiveProgramMonitorImage.Source = null;
+    }
+
+    private async void ProgramMonitorTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_programMonitorOpen || _programMonitorBusy || !_rpc.IsConnected) return;
+        _programMonitorBusy = true;
+        try
+        {
+            using var cts = new CancellationTokenSource(1500);
+            var resp = await _rpc.CallAsync("preview.get_frame", null, cts.Token);
+            if (!_programMonitorOpen || !resp.Ok) return;
+
+            ulong seq = resp.Result.TryGetProperty("seq", out var sEl) ? sEl.GetUInt64() : 0;
+            if (seq > 0 && seq == _lastMonitorSeq) return;
+
+            if (resp.Result.TryGetProperty("program_jpeg_b64", out var b64El))
+            {
+                string? b64 = b64El.GetString();
+                if (!string.IsNullOrEmpty(b64))
+                {
+                    var bmp = await Task.Run(() => DecodeFrozenJpeg(b64));
+                    if (bmp != null && _programMonitorOpen)
+                    {
+                        LiveProgramMonitorImage.Source = bmp;
+                        _lastMonitorSeq = seq;
+                    }
+                }
+            }
+        }
+        catch { }
+        finally
+        {
+            _programMonitorBusy = false;
+        }
+    }
+
+    private static BitmapImage? DecodeFrozenJpeg(string base64)
+    {
+        try
+        {
+            byte[] bytes = Convert.FromBase64String(base64);
+            using var ms = new MemoryStream(bytes);
+            var bi = new BitmapImage();
+            bi.BeginInit();
+            bi.CacheOption = BitmapCacheOption.OnLoad;
+            bi.StreamSource = ms;
+            bi.EndInit();
+            bi.Freeze();
+            return bi;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void UpdateProgramMonitorTelemetry(EngineStatusDto st)
+    {
+        if (!_programMonitorOpen) return;
+        MonitorActiveClipText.Text = string.IsNullOrEmpty(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
+        MonitorTcText.Text = $"PGM TC: {st.ProgramTc}   |   {st.TransportState}";
+        MonitorOverlayBadge.Text = st.EmergencySlate
+            ? "ACİL SLATE"
+            : (st.LiveOverride || st.ActiveSource == "LIVE_SDI" ? "● CANLI SDI" : $"PGM • SDI {_settings.SdiOutputChannel}");
+
+        if (st.ProgramVuDbfs is { Length: >= 2 })
+        {
+            MonitorVuLeftBar.Value = Math.Clamp(st.ProgramVuDbfs[0], -60.0, 0.0);
+            MonitorVuRightBar.Value = Math.Clamp(st.ProgramVuDbfs[1], -60.0, 0.0);
+        }
+    }
+
+    // =========================================================================
+    // 2. RESIZABLE PANEL GRIDS (LİSTE & ARAMA)
+    // =========================================================================
+
+    private void DailyGridResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        double next = Math.Clamp(DailyGridRowDef.Height.Value + e.VerticalChange, 160, 900);
+        DailyGridRowDef.Height = new GridLength(next);
+    }
+
+    private void SearchGridResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        double next = Math.Clamp(SearchGridRowDef.Height.Value + e.VerticalChange, 220, 900);
+        SearchGridRowDef.Height = new GridLength(next);
+    }
+
+    // =========================================================================
+    // 3. LIVE DEBOUNCED MULTI-SOURCE SEARCH (MAM + YAYIN ARŞİVİ 6.70 + DİSK)
+    // =========================================================================
+
+    private void SearchQueryBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsToolWindowOpen("SEARCH")) return;
+        if (_searchDebounceTimer == null) return;
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Start();
+    }
+
+    private async void RefreshArchiveIndexBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await RunArchiveSearchAsync(forceReindex: true);
+    }
+
+    private async Task RunArchiveSearchAsync(bool forceReindex)
+    {
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+        var ct = _searchCts.Token;
+
+        string root = string.IsNullOrWhiteSpace(_settings.ArchiveShareRoot)
+            ? @"\\172.30.6.70\tv_yayin_arsiv"
+            : _settings.ArchiveShareRoot;
+
+        if (forceReindex || _archiveSearch.CachedCount == 0)
+        {
+            SearchStatusText.Text = $"Yayın arşivi taranıyor ({root})...";
+            var (ok, msg, _) = await _archiveSearch.EnsureIndexedAsync(
+                root, _settings.SmbUsername, _settings.GetSmbPassword(), forceReindex, ct);
+            if (ct.IsCancellationRequested) return;
+            if (!ok)
+            {
+                SearchStatusText.Text = msg;
+                return;
+            }
+        }
+
+        string q = SearchQueryBox.Text.Trim();
+        var matches = _archiveSearch.SearchCached(q);
+        _archiveResults.Clear();
+        foreach (var item in matches) _archiveResults.Add(item);
+
+        SearchStatusText.Text = string.IsNullOrEmpty(q)
+            ? $"Yayın Arşivi (6.70): {matches.Count:N0} dosya hazır"
+            : $"Yayın Arşivi (6.70): {matches.Count:N0} eşleşme";
+    }
+
+    private async void SearchPreviewBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_searchSource == "MAM" && MamSearchGrid.SelectedItem is MamMediaItemDto m)
+        {
+            string? path = await ResolveMamPlayablePathAsync(m);
+            await LoadExternalClipIntoPlayerAsync(m.Name, path ?? "", "", 0, -1, m.DurationFrames, autoPlay: true);
+        }
+        else if (_searchSource == "ARCHIVE" && ArchiveSearchGrid.SelectedItem is ArchiveMediaItemDto a)
+        {
+            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(a.FileName), a.FullPath, "", 0, -1, 0, autoPlay: true);
+        }
+        else if (_searchSource == "LOCAL" && LocalClipsGrid.SelectedItem is ClipMetadataDto c)
+        {
+            string playable = await ResolveServerClipToUncAsync(c.FilePath);
+            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(c.FileName), playable, "", 0, -1, c.DurationFrames, autoPlay: true);
+        }
+        else
+        {
+            SearchStatusText.Text = "Ön izlemek için listeden bir klip seçin.";
+        }
+    }
+
+    private async void ArchiveSearchGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ArchiveSearchGrid.SelectedItem is ArchiveMediaItemDto a)
+        {
+            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(a.FileName), a.FullPath, "", 0, -1, 0, autoPlay: true);
+        }
+    }
+
+    // =========================================================================
+    // 4. LOGO LISTBOX + BANNER SEARCH & MAM BANNER SEARCH
+    // =========================================================================
+
+    private async void CgLogoListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_cgUpdatingUi || !_rpc.IsConnected || CgLogoListBox.SelectedItem is not LogoFileDto item) return;
+        await SendLogoUpdateAsync(item.FileName, null);
+    }
+
+    private async void CgLogoListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!_rpc.IsConnected || CgLogoListBox.SelectedItem is not LogoFileDto item) return;
+        await SendLogoUpdateAsync(item.FileName, true);
+    }
+
+    private async void BannerSourceTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string mode) return;
+        _bannerSourceMode = mode;
+        UpdateBannerTabColors();
+
+        bool isLocal = mode == "LOCAL";
+        CgBannerListBox.Visibility = isLocal ? Visibility.Visible : Visibility.Collapsed;
+        MamBannerSearchGrid.Visibility = isLocal ? Visibility.Collapsed : Visibility.Visible;
+
+        await ExecuteBannerSearchAsync();
+    }
+
+    private void UpdateBannerTabColors()
+    {
+        bool isLocal = _bannerSourceMode == "LOCAL";
+        var res = Application.Current.Resources;
+        var activeBg = new SolidColorBrush(Color.FromRgb(106, 27, 154));
+        var idleBg = (Brush)res["BtnBg"];
+        var idleFg = (Brush)res["TextPrimary"];
+
+        BannerTabLocalBtn.Background = isLocal ? activeBg : idleBg;
+        BannerTabLocalBtn.Foreground = isLocal ? Brushes.White : idleFg;
+        BannerTabMamBtn.Background = !isLocal ? activeBg : idleBg;
+        BannerTabMamBtn.Foreground = !isLocal ? Brushes.White : idleFg;
+    }
+
+    private void BannerSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_bannerSourceMode == "LOCAL")
+        {
+            ApplyBannerLocalFilter();
+            return;
+        }
+        if (_bannerSearchDebounceTimer == null) return;
+        _bannerSearchDebounceTimer.Stop();
+        _bannerSearchDebounceTimer.Start();
+    }
+
+    private void ApplyBannerLocalFilter()
+    {
+        string q = ArchiveSearchService.NormalizeTurkish(BannerSearchBox.Text.Trim());
+        var prevSelected = CgBannerListBox.SelectedItem as LogoFileDto;
+        _filteredBannerFiles.Clear();
+        foreach (var b in _bannerFiles)
+        {
+            if (string.IsNullOrEmpty(q) || ArchiveSearchService.NormalizeTurkish(b.FileName).Contains(q, StringComparison.Ordinal))
+                _filteredBannerFiles.Add(b);
+        }
+        if (prevSelected != null && _filteredBannerFiles.Contains(prevSelected))
+            CgBannerListBox.SelectedItem = prevSelected;
+        else if (_filteredBannerFiles.Count > 0 && CgBannerListBox.SelectedItem == null)
+            CgBannerListBox.SelectedIndex = 0;
+    }
+
+    private async Task ExecuteBannerSearchAsync()
+    {
+        if (_bannerSourceMode == "LOCAL")
+        {
+            ApplyBannerLocalFilter();
+            return;
+        }
+
+        _bannerSearchCts?.Cancel();
+        _bannerSearchCts = new CancellationTokenSource();
+        var ct = _bannerSearchCts.Token;
+
+        string q = BannerSearchBox.Text.Trim();
+        _mamBannerResults.Clear();
+        if (string.IsNullOrWhiteSpace(q)) return;
+
+        try
+        {
+            var list = await _mam.SearchMediaAsync(q, 0, false, requireQuery: true, ct: ct);
+            if (ct.IsCancellationRequested) return;
+            foreach (var item in list) _mamBannerResults.Add(item);
+        }
+        catch { }
+    }
+
+    // =========================================================================
+    // 5. BROADCAST CLIP PLAYER & FRAME-ACCURATE TRIM (IN / OUT) + FULLSCREEN
+    // =========================================================================
+
+    private async void OpenPlayerFromPropsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto it) return;
+        await LoadPlaylistItemIntoPlayerAsync(it, autoPlay: false);
+    }
+
+    private async Task LoadPlaylistItemIntoPlayerAsync(PlaylistItemDto it, bool autoPlay)
+    {
+        if (it.Type == "LIVE")
+        {
+            await OpenToolWindowAsync("CLIPPLAYER");
+            ClipPlayerCtrl.LoadClip(it.NameText, "", it.Id, 0, -1, 0, false);
+            ClipPlayerCtrl.SetFeedback("CANLI SDI girişi dosya oynatıcıda ön izlenemez.", isError: true);
+            return;
+        }
+
+        string playable = await ResolveServerClipToUncAsync(it.FilePath);
+        await LoadExternalClipIntoPlayerAsync(it.NameText, playable, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay);
+    }
+
+    private async Task LoadExternalClipIntoPlayerAsync(string title, string playablePath, string playlistItemId, long inF, long outF, long durF, bool autoPlay)
+    {
+        await OpenToolWindowAsync("CLIPPLAYER");
+        ClipPlayerCtrl.LoadClip(title, playablePath, playlistItemId, inF, outF, durF, autoPlay);
+    }
+
+    private async Task<string> ResolveServerClipToUncAsync(string engineFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(engineFilePath)) return "";
+        if (File.Exists(engineFilePath)) return engineFilePath;
+
+        string fn = Path.GetFileName(engineFilePath);
+        string clipsUnc = string.IsNullOrWhiteSpace(_settings.PlayoutClipsShareRoot)
+            ? $@"\\{_settings.EngineHost}\ClipsSemTV"
+            : _settings.PlayoutClipsShareRoot.TrimEnd('\\');
+
+        string uncCandidate = Path.Combine(clipsUnc, fn);
+        if (File.Exists(uncCandidate)) return uncCandidate;
+
+        // Try authenticating SMB share in background if needed
+        await Task.Run(() => NetworkShareHelper.EnsureShareConnected(clipsUnc, _settings.SmbUsername, _settings.GetSmbPassword()));
+        if (File.Exists(uncCandidate)) return uncCandidate;
+
+        return uncCandidate;
+    }
+
+    private async Task<string?> ResolveMamPlayablePathAsync(MamMediaItemDto m)
+    {
+        // 1. Prefer playout server ClipsSemTV share if clip is already on playout server
+        if (m.OnPlayoutServer)
+        {
+            string clipsUnc = string.IsNullOrWhiteSpace(_settings.PlayoutClipsShareRoot)
+                ? $@"\\{_settings.EngineHost}\ClipsSemTV"
+                : _settings.PlayoutClipsShareRoot.TrimEnd('\\');
+            string p = Path.Combine(clipsUnc, m.FileName);
+            if (File.Exists(p)) return p;
+        }
+
+        // 2. Try PlayoutUncPath or HighResPath rewritten from 10.34.203.254 -> 172.30.6.70
+        foreach (string raw in new[] { m.PlayoutUncPath, m.HighResPath })
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string p = DailyManifestLoader.RewriteArchiveIp(raw);
+            if (File.Exists(p)) return p;
+            if (p.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                string? root = ExtractShareRoot(p);
+                if (!string.IsNullOrEmpty(root))
+                    await Task.Run(() => NetworkShareHelper.EnsureShareConnected(root, _settings.SmbUsername, _settings.GetSmbPassword()));
+                if (File.Exists(p)) return p;
+            }
+        }
+
+        return DailyManifestLoader.RewriteArchiveIp(!string.IsNullOrWhiteSpace(m.HighResPath) ? m.HighResPath : m.PlayoutUncPath);
+    }
+
+    private static string? ExtractShareRoot(string uncPath)
+    {
+        if (!uncPath.StartsWith(@"\\", StringComparison.Ordinal)) return null;
+        var parts = uncPath.Substring(2).Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 ? $@"\\{parts[0]}\{parts[1]}" : null;
+    }
+
+    private async void ClipPlayerCtrl_SaveTrimRequested(string itemId, long inFrame, long outFrame)
+    {
+        if (!_rpc.IsConnected || string.IsNullOrEmpty(itemId))
+        {
+            ClipPlayerCtrl.SetFeedback("Yayın motoruna bağlı değil.", isError: true);
+            return;
+        }
+
+        var resp = await _rpc.CallAsync("playlist.update_item", new
+        {
+            item_id = itemId,
+            in_frame = inFrame,
+            out_frame = outFrame
+        });
+
+        if (resp.Ok)
+        {
+            await RefreshPlaylistAsync();
+            if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
+            string outStr = outFrame > 0 ? Controls.ClipPlayerPanel.FramesToDotTc(outFrame) : "SON";
+            ClipPlayerCtrl.SetFeedback($"✓ Trim kaydedildi ve motora gönderildi (In: {Controls.ClipPlayerPanel.FramesToDotTc(inFrame)} | Out: {outStr})");
+            _ctrlLog.Info("Operator", $"Trim güncellendi (Item {itemId}): In={inFrame}, Out={outFrame}");
+        }
+        else
+        {
+            ClipPlayerCtrl.SetFeedback($"Hata: {resp.Error}", isError: true);
+        }
+    }
+
+    private void FloatToolWindowByKey(string key)
+    {
+        var fakeBtn = new Button { Tag = key };
+        FloatToolWindowBtn_Click(fakeBtn, new RoutedEventArgs());
+        if (key == "CLIPPLAYER")
+        {
+            ClipPlayerCtrl.IsPoppedOut = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ClipPlayerCtrl.RebindVideoSurface());
+        }
+    }
+
+    private void ToggleClipPlayerFullscreen()
+    {
+        if (_isClipPlayerFullscreen && _fullscreenPlayerWin != null)
+        {
+            _fullscreenPlayerWin.Close();
+            return;
+        }
+
+        // Detach from wherever ClipPlayerCtrl currently lives (floating window or right dock)
+        bool wasFloating = _floatingWindows.TryGetValue("CLIPPLAYER", out var prevFloatWin);
+        if (wasFloating && prevFloatWin != null)
+        {
+            if (prevFloatWin.Content is Border b) b.Child = null;
+        }
+        else
+        {
+            HostClipPlayer.Content = null;
+        }
+
+        var res = Application.Current.Resources;
+        var fsWin = new Window
+        {
+            Title = "🎬 Tam Ekran Klip Oynatıcı (ESC ile çık)",
+            WindowStyle = WindowStyle.None,
+            WindowState = WindowState.Maximized,
+            Topmost = true,
+            Background = (Brush)res["BgCard"],
+            Foreground = (Brush)res["TextPrimary"],
+            Content = BodyClipPlayer
+        };
+
+        fsWin.PreviewKeyDown += (_, ke) =>
+        {
+            if (ke.Key == Key.Escape)
+            {
+                fsWin.Close();
+                ke.Handled = true;
+            }
+        };
+
+        fsWin.Closed += (_, _) =>
+        {
+            fsWin.Content = null;
+            _isClipPlayerFullscreen = false;
+            _fullscreenPlayerWin = null;
+
+            if (wasFloating && prevFloatWin != null && _floatingWindows.ContainsKey("CLIPPLAYER"))
+            {
+                if (prevFloatWin.Content is Border b) b.Child = BodyClipPlayer;
+                ClipPlayerCtrl.IsPoppedOut = true;
+            }
+            else
+            {
+                HostClipPlayer.Content = BodyClipPlayer;
+                ClipPlayerCtrl.IsPoppedOut = false;
+            }
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ClipPlayerCtrl.RebindVideoSurface());
+        };
+
+        _fullscreenPlayerWin = fsWin;
+        _isClipPlayerFullscreen = true;
+        ClipPlayerCtrl.IsPoppedOut = true;
+        fsWin.Show();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ClipPlayerCtrl.RebindVideoSurface());
+    }
+
+    // =========================================================================
+    // 6. SUBTITLE LIVE CHARACTER COUNTER
+    // =========================================================================
+
+    private void CgSubtitleTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        int len = CgSubtitleTextBox.Text?.Length ?? 0;
+        CgSubtitleCharCountText.Text = $"{len:N0} karakter • Zincir akış + bitişte yumuşak kapanış";
+    }
+
+    // =========================================================================
+    // 7. CLOCK PRESETS (SAVE / SELECT / DELETE)
+    // =========================================================================
+
+    private void RefreshClockPresetsUi()
+    {
+        _clockPresets.Clear();
+        foreach (var p in _settings.ClockPresets) _clockPresets.Add(p);
+    }
+
+    private void SaveClockPresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string name = ClockPresetNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            name = $"Saat ({CgClockXBox.Text.Trim()},{CgClockYBox.Text.Trim()})";
+
+        int.TryParse(CgClockXBox.Text.Trim(), out int x);
+        int.TryParse(CgClockYBox.Text.Trim(), out int y);
+        if (!int.TryParse(CgClockSizeBox.Text.Trim(), out int sz)) sz = 38;
+        string fmt = (CgClockFormatCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "HH:mm:ss";
+
+        var existing = _settings.ClockPresets.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var preset = existing ?? new ClockPresetDto { Name = name };
+        preset.X = x;
+        preset.Y = y;
+        preset.FontFamily = string.IsNullOrWhiteSpace(CgClockFontCombo.Text) ? "Segoe UI" : CgClockFontCombo.Text.Trim();
+        preset.FontSize = sz;
+        preset.Format = fmt;
+        preset.TextColor = string.IsNullOrWhiteSpace(CgClockColorBox.Text) ? "#FFFFFF" : CgClockColorBox.Text.Trim();
+        preset.Bold = CgClockBoldCheck.IsChecked == true;
+        preset.BoxEnabled = CgClockBoxCheck.IsChecked == true;
+        preset.ShadowEnabled = CgClockShadowCheck.IsChecked == true;
+
+        if (existing == null) _settings.ClockPresets.Add(preset);
+        _settings.Save();
+        ClockPresetNameBox.Text = "";
+        RefreshClockPresetsUi();
+        ClockPresetsListBox.SelectedItem = preset;
+    }
+
+    private void ClockPresetsListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ClockPresetsListBox.SelectedItem is not ClockPresetDto p) return;
+        CgClockXBox.Text = p.X.ToString();
+        CgClockYBox.Text = p.Y.ToString();
+        CgClockFontCombo.Text = p.FontFamily;
+        CgClockSizeBox.Text = p.FontSize.ToString();
+        SelectComboByTag(CgClockFormatCombo, p.Format);
+        CgClockColorBox.Text = p.TextColor;
+        CgClockBoldCheck.IsChecked = p.Bold;
+        CgClockBoxCheck.IsChecked = p.BoxEnabled;
+        CgClockShadowCheck.IsChecked = p.ShadowEnabled;
+    }
+
+    private async void ApplySelectedClockPresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (ClockPresetsListBox.SelectedItem is not ClockPresetDto) return;
+        if (_rpc.IsConnected) await SendClockUpdateAsync(null);
+    }
+
+    private void DeleteClockPresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (ClockPresetsListBox.SelectedItem is not ClockPresetDto p) return;
+        _settings.ClockPresets.Remove(p);
+        _settings.Save();
+        RefreshClockPresetsUi();
+    }
+
+    // =========================================================================
+    // 8. İMSAKİYE POSITION PRESETS & SAVED TEMPLATES
+    // =========================================================================
+
+    private async void HtmlPositionPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string coords) return;
+        var parts = coords.Split(',');
+        if (parts.Length == 2)
+        {
+            CgHtmlOffsetXBox.Text = parts[0];
+            CgHtmlOffsetYBox.Text = parts[1];
+            if (_rpc.IsConnected) await SendHtmlUpdateAsync(null, false);
+        }
+    }
+
+    private void RefreshImsakiyePresetsUi()
+    {
+        _imsakiyePresets.Clear();
+        foreach (var p in _settings.ImsakiyePresets) _imsakiyePresets.Add(p);
+    }
+
+    private void SaveImsakiyePresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string name = ImsakiyePresetNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            name = $"İmsakiye ({CgHtmlOffsetXBox.Text.Trim()},{CgHtmlOffsetYBox.Text.Trim()})";
+
+        int.TryParse(CgHtmlOffsetXBox.Text.Trim(), out int ox);
+        int.TryParse(CgHtmlOffsetYBox.Text.Trim(), out int oy);
+        if (!int.TryParse(CgHtmlOpacityBox.Text.Trim(), out int op)) op = 100;
+        if (!int.TryParse(CgHtmlFadeBox.Text.Trim(), out int fade)) fade = 400;
+
+        var existing = _settings.ImsakiyePresets.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var preset = existing ?? new ImsakiyePresetDto { Name = name };
+        preset.Url = CgHtmlUrlBox.Text.Trim();
+        preset.OffsetX = ox;
+        preset.OffsetY = oy;
+        preset.Opacity = Math.Clamp(op, 0, 100);
+        preset.FadeMs = Math.Clamp(fade, 0, 5000);
+
+        if (existing == null) _settings.ImsakiyePresets.Add(preset);
+        _settings.Save();
+        ImsakiyePresetNameBox.Text = "";
+        RefreshImsakiyePresetsUi();
+        ImsakiyePresetsListBox.SelectedItem = preset;
+    }
+
+    private void ImsakiyePresetsListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ImsakiyePresetsListBox.SelectedItem is not ImsakiyePresetDto p) return;
+        CgHtmlUrlBox.Text = p.Url;
+        CgHtmlOffsetXBox.Text = p.OffsetX.ToString();
+        CgHtmlOffsetYBox.Text = p.OffsetY.ToString();
+        CgHtmlOpacityBox.Text = p.Opacity.ToString();
+        CgHtmlFadeBox.Text = p.FadeMs.ToString();
+    }
+
+    private async void ApplySelectedImsakiyePresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (ImsakiyePresetsListBox.SelectedItem is not ImsakiyePresetDto) return;
+        if (_rpc.IsConnected) await SendHtmlUpdateAsync(null, true);
+    }
+
+    private void DeleteImsakiyePresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (ImsakiyePresetsListBox.SelectedItem is not ImsakiyePresetDto p) return;
+        _settings.ImsakiyePresets.Remove(p);
+        _settings.Save();
+        RefreshImsakiyePresetsUi();
+    }
+
+    // =========================================================================
+    // 9. BACKUP / FAILOVER SYSTEM SETTINGS
+    // =========================================================================
+
+    private void SaveBackupSettingsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.BackupEngineHost = SetBackupEngineHostBox.Text.Trim();
+        if (int.TryParse(SetBackupEnginePortBox.Text.Trim(), out int bp)) _settings.BackupEnginePort = bp;
+        _settings.BackupControllerUrl = SetBackupControllerBox.Text.Trim();
+        _settings.BackupServiceUrl = SetBackupServiceBox.Text.Trim();
+        _settings.Save();
+        SetBackupStatusText.Text = $"✓ Yedek sistem adresleri kaydedildi ({_settings.BackupEngineHost}:{_settings.BackupEnginePort}).";
+        SetBackupStatusText.Foreground = ThemeOkBrush;
+    }
+
+    private async void ConnectBackupEngineBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SaveBackupSettingsBtn_Click(sender, e);
+        if (string.IsNullOrWhiteSpace(_settings.BackupEngineHost))
+        {
+            SetBackupStatusText.Text = "⚠ Önce yedek yayın motoru IP adresini girin.";
+            SetBackupStatusText.Foreground = ThemeWarnBrush;
+            return;
+        }
+
+        if (MessageBox.Show(
+                $"Controller bağlantısını YEDEK yayın motoruna ({_settings.BackupEngineHost}:{_settings.BackupEnginePort}) geçirmek istediğinize emin misiniz?",
+                "Yedek Yayına Geçiş Onayı", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        _settings.EngineHost = _settings.BackupEngineHost;
+        _settings.EnginePort = _settings.BackupEnginePort;
+        _settings.Save();
+        ApplySettingsToUi();
+        await TryConnectAsync();
+    }
+}

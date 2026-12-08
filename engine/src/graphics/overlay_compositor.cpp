@@ -153,25 +153,33 @@ void AddRoundedRectPath(Gdiplus::GraphicsPath& path, float x, float y, float w, 
 void BlendPremultBgraRectOntoUyvy(uint8_t* uyvy_dst, int dst_w, int dst_h, size_t dst_stride,
                                   const uint8_t* bgra_src, int src_w, int src_h,
                                   int bbox_x, int bbox_y, int bbox_w, int bbox_h,
+                                  int offset_x, int offset_y,
                                   uint32_t opacity_256) {
     if (!uyvy_dst || !bgra_src || bbox_w <= 0 || bbox_h <= 0 || opacity_256 == 0) return;
 
-    int x0 = std::max(0, bbox_x) & ~1;
-    int y0 = std::max(0, bbox_y);
-    int x1 = std::min(std::min(dst_w, src_w), bbox_x + bbox_w);
-    x1 = (x1 + 1) & ~1;
-    if (x1 > std::min(dst_w, src_w)) x1 = std::min(dst_w, src_w) & ~1;
-    int y1 = std::min(std::min(dst_h, src_h), bbox_y + bbox_h);
-    if (x0 >= x1 || y0 >= y1) return;
+    int ox = offset_x & ~1;
+    int sx0 = std::max(0, bbox_x) & ~1;
+    int sy0 = std::max(0, bbox_y);
+    int sx1 = std::min(src_w, bbox_x + bbox_w);
+    sx1 = (sx1 + 1) & ~1;
+    if (sx1 > src_w) sx1 = src_w & ~1;
+    int sy1 = std::min(src_h, bbox_y + bbox_h);
+
+    // Clip against destination after applying offset
+    if (sx0 + ox < 0) sx0 = (-ox + 1) & ~1;
+    if (sx1 + ox > dst_w) sx1 = (dst_w - ox) & ~1;
+    if (sy0 + offset_y < 0) sy0 = -offset_y;
+    if (sy1 + offset_y > dst_h) sy1 = dst_h - offset_y;
+    if (sx0 >= sx1 || sy0 >= sy1) return;
 
     const auto& inv_a = UnpremultLut();
     const size_t src_stride = static_cast<size_t>(src_w) * 4u;
 
-    for (int y = y0; y < y1; ++y) {
-        const uint8_t* srow = bgra_src + static_cast<size_t>(y) * src_stride + static_cast<size_t>(x0) * 4u;
-        uint8_t* drow = uyvy_dst + static_cast<size_t>(y) * dst_stride + static_cast<size_t>(x0) * 2u;
+    for (int y = sy0; y < sy1; ++y) {
+        const uint8_t* srow = bgra_src + static_cast<size_t>(y) * src_stride + static_cast<size_t>(sx0) * 4u;
+        uint8_t* drow = uyvy_dst + static_cast<size_t>(y + offset_y) * dst_stride + static_cast<size_t>(sx0 + ox) * 2u;
 
-        for (int x = x0; x < x1; x += 2, srow += 8, drow += 4) {
+        for (int x = sx0; x < sx1; x += 2, srow += 8, drow += 4) {
             uint64_t two_px = 0;
             std::memcpy(&two_px, srow, 8);
             if ((two_px & 0xFF000000FF000000ULL) == 0ULL) continue;
@@ -473,7 +481,8 @@ void OverlayCompositor::Shutdown() {
     }
     {
         std::lock_guard<std::mutex> lock(subtitle_mutex_);
-        subtitle_text_sprite_.reset();
+        subtitle_text_strip_.reset();
+        subtitle_draining_ = false;
     }
     {
         std::lock_guard<std::mutex> lock(clock_mutex_);
@@ -529,9 +538,15 @@ void OverlayCompositor::CompositeInPlace(MediaFrame& frame) {
         else if (cur > goal) cur = std::max(goal, cur - step);
     };
 
+    bool subtitle_draining_now = false;
+    {
+        std::lock_guard<std::mutex> lock(subtitle_mutex_);
+        subtitle_draining_now = subtitle_draining_;
+    }
+
     step_fade(html_current_opacity_, cfg.html.enabled, cfg.html.opacity, cfg.html.fade_ms);
     step_fade(banner_current_opacity_, cfg.banner.enabled, cfg.banner.opacity, cfg.banner.fade_ms);
-    step_fade(subtitle_current_opacity_, cfg.subtitle.enabled && !cfg.subtitle.text.empty(),
+    step_fade(subtitle_current_opacity_, (cfg.subtitle.enabled || subtitle_draining_now) && !cfg.subtitle.text.empty(),
               cfg.subtitle.opacity, cfg.subtitle.fade_ms);
     step_fade(logo_current_opacity_, cfg.logo.enabled, cfg.logo.opacity, cfg.logo.fade_ms);
     step_fade(clock_current_opacity_, cfg.clock.enabled, cfg.clock.opacity, cfg.clock.fade_ms);
@@ -542,7 +557,7 @@ void OverlayCompositor::CompositeInPlace(MediaFrame& frame) {
                          (logo_current_opacity_ > 0.002f) ||
                          (clock_current_opacity_ > 0.002f);
     any_active_.store(still_visible || cfg.html.enabled || cfg.banner.enabled ||
-                      cfg.subtitle.enabled || cfg.logo.enabled || cfg.clock.enabled,
+                      cfg.subtitle.enabled || subtitle_draining_now || cfg.logo.enabled || cfg.clock.enabled,
                       std::memory_order_release);
 
     if (!still_visible) {
@@ -571,6 +586,7 @@ void OverlayCompositor::CompositeInPlace(MediaFrame& frame) {
                     static_cast<int>(html_shm_->width),
                     static_cast<int>(html_shm_->height),
                     meta.bbox_x, meta.bbox_y, meta.bbox_w, meta.bbox_h,
+                    cfg.html.offset_x, cfg.html.offset_y,
                     op256);
             }
         }
@@ -1815,27 +1831,55 @@ bool OverlayCompositor::SetSubtitleConfig(const SubtitleOverlayConfig& cfg, std:
 
     bool text_changed = false;
     bool turned_on = false;
+    bool turned_off = false;
+    bool was_scroll = false;
     {
         std::lock_guard<std::mutex> lock(cfg_mutex_);
         text_changed = (config_.subtitle.text != clean.text) ||
                        (config_.subtitle.scroll_enabled != clean.scroll_enabled);
         turned_on = (!config_.subtitle.enabled && clean.enabled);
+        turned_off = (config_.subtitle.enabled && !clean.enabled);
+        was_scroll = config_.subtitle.scroll_enabled;
         config_.subtitle = clean;
     }
 
     {
         std::lock_guard<std::mutex> lock(subtitle_mutex_);
         subtitle_cfg_revision_++;
-        if (text_changed || turned_on) {
+        if (turned_on) {
+            subtitle_draining_ = false;
+            subtitle_drain_copies_ = 0;
+            subtitle_scroll_x_ = static_cast<double>(format_.width);
+        } else if (turned_off && was_scroll && clean.scroll_enabled && !clean.text.empty() && subtitle_text_width_ > 0) {
+            if (subtitle_draining_) {
+                // Second click while already draining -> stop immediately
+                subtitle_draining_ = false;
+                subtitle_drain_copies_ = 0;
+            } else {
+                // Graceful drain-out: let already visible copies finish scrolling off the left edge
+                const int gap = std::max(56, clean.font_size * 2);
+                const int stride_w = std::max(1, subtitle_text_width_ + gap);
+                int visible_copies = 1;
+                while (subtitle_scroll_x_ + static_cast<double>(visible_copies) * stride_w < static_cast<double>(format_.width)) {
+                    visible_copies++;
+                }
+                subtitle_draining_ = true;
+                subtitle_drain_copies_ = std::max(1, visible_copies);
+            }
+        } else if (!clean.enabled) {
+            subtitle_draining_ = false;
+            subtitle_drain_copies_ = 0;
+        } else if (text_changed) {
             subtitle_scroll_x_ = static_cast<double>(format_.width);
         }
     }
 
-    if (clean.enabled && !clean.text.empty()) {
+    if ((clean.enabled || subtitle_draining_) && !clean.text.empty()) {
         any_active_.store(true, std::memory_order_release);
     }
 
-    BC_LOG_INFO("Graphics", std::string("Subtitle ") + (clean.enabled ? "ON-AIR" : "OFF") +
+    BC_LOG_INFO("Graphics", std::string("Subtitle ") +
+                            (clean.enabled ? "ON-AIR" : (subtitle_draining_ ? "DRAINING" : "OFF")) +
                             (clean.scroll_enabled ? " [TICKER]" : " [STATIC]") +
                             " h=" + std::to_string(clean.bar_height) + "px y=" + std::to_string(clean.y) +
                             " font=" + clean.font_family + " " + std::to_string(clean.font_size) + "px");
@@ -1854,32 +1898,32 @@ void OverlayCompositor::UpdateSubtitleSpriteIfNeeded() {
     {
         std::lock_guard<std::mutex> lock(subtitle_mutex_);
         rev = subtitle_cfg_revision_;
-        if (rev == subtitle_rendered_revision_ && subtitle_text_sprite_) {
+        if (rev == subtitle_rendered_revision_ && subtitle_text_strip_) {
             return;
         }
     }
 
-    UyvaSprite sp = RenderSubtitleTextSprite(cfg);
-    int tw = sp.w;
-    int th = sp.h;
-    auto ptr = std::make_shared<UyvaSprite>(std::move(sp));
+    SubtitleStrip strip = RenderSubtitleTextStrip(cfg);
+    int tw = strip.total_width;
+    int th = strip.height;
+    auto ptr = std::make_shared<SubtitleStrip>(std::move(strip));
     {
         std::lock_guard<std::mutex> lock(subtitle_mutex_);
-        subtitle_text_sprite_ = std::move(ptr);
+        subtitle_text_strip_ = std::move(ptr);
         subtitle_text_width_ = tw;
         subtitle_text_height_ = th;
         subtitle_rendered_revision_ = rev;
     }
 }
 
-UyvaSprite OverlayCompositor::RenderSubtitleTextSprite(const SubtitleOverlayConfig& cfg) const {
-    UyvaSprite out;
+OverlayCompositor::SubtitleStrip OverlayCompositor::RenderSubtitleTextStrip(const SubtitleOverlayConfig& cfg) const {
+    SubtitleStrip result;
 #ifdef _WIN32
-    if (!gdiplus_initialized_ || cfg.text.empty()) return out;
+    if (!gdiplus_initialized_ || cfg.text.empty()) return result;
 
-    // Normalize line breaks to broadcast separator "   •   "
+    // Normalize line breaks to single clean broadcast spacing (no artificial length cap!)
     std::string single_line;
-    single_line.reserve(cfg.text.size() + 16);
+    single_line.reserve(cfg.text.size() + 32);
     for (size_t i = 0; i < cfg.text.size(); ++i) {
         char c = cfg.text[i];
         if (c == '\r') continue;
@@ -1889,6 +1933,7 @@ UyvaSprite OverlayCompositor::RenderSubtitleTextSprite(const SubtitleOverlayConf
 
     std::wstring wfont = Utf8ToWide(cfg.font_family);
     std::wstring wtext = Utf8ToWide(single_line);
+    if (wtext.empty()) return result;
 
     Gdiplus::FontFamily family(wfont.c_str());
     const Gdiplus::FontFamily* use_family = family.IsAvailable()
@@ -1904,36 +1949,66 @@ UyvaSprite OverlayCompositor::RenderSubtitleTextSprite(const SubtitleOverlayConf
     Gdiplus::StringFormat sf(Gdiplus::StringFormat::GenericTypographic());
     sf.SetFormatFlags(Gdiplus::StringFormatFlagsMeasureTrailingSpaces | Gdiplus::StringFormatFlagsNoWrap);
 
-    Gdiplus::RectF bounds;
-    mg.MeasureString(wtext.c_str(), -1, &font, Gdiplus::PointF(0.0f, 0.0f), &sf, &bounds);
-
-    int bmp_w = std::clamp(static_cast<int>(std::ceil(bounds.Width + 32.0f)), 32, 16384);
-    int bmp_h = std::clamp(static_cast<int>(std::ceil(bounds.Height + 16.0f)), 24, 360);
-    bmp_w = (bmp_w + 1) & ~1;
-
-    Gdiplus::Bitmap bmp(bmp_w, bmp_h, PixelFormat32bppPARGB);
-    Gdiplus::Graphics g(&bmp);
-    g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
-    g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-    g.Clear(Gdiplus::Color(0, 0, 0, 0));
-
     uint8_t tr = 15, tg = 23, tb = 42;
     ParseHexColor(cfg.text_color, tr, tg, tb);
     Gdiplus::SolidBrush text_brush(Gdiplus::Color(255, tr, tg, tb));
-    g.DrawString(wtext.c_str(), -1, &font, Gdiplus::PointF(8.0f, 6.0f), &sf, &text_brush);
 
-    Gdiplus::Rect lock_rect(0, 0, bmp_w, bmp_h);
-    Gdiplus::BitmapData bdata{};
-    if (bmp.LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bdata) == Gdiplus::Ok) {
-        out = BuildSpriteFromPixels(reinterpret_cast<const uint8_t*>(bdata.Scan0),
-                                    bmp_w, bmp_h, bdata.Stride, true, true);
-        bmp.UnlockBits(&bdata);
-        // Normalize sprite origin to (0, 0) so caller places it freely
-        out.x = 0;
-        out.y = 0;
+    // Split unlimited-length text into <= 3600px GDI+ chunks so arbitrarily long tickers never truncate!
+    constexpr int kMaxChunkPx = 3600;
+    size_t pos = 0;
+    int cursor_x = 0;
+    int max_h = 0;
+
+    while (pos < wtext.size()) {
+        size_t take = std::min<size_t>(wtext.size() - pos, 180);
+        // Shrink chunk if wider than kMaxChunkPx
+        while (take > 1) {
+            Gdiplus::RectF b{};
+            mg.MeasureString(wtext.c_str() + pos, static_cast<INT>(take), &font, Gdiplus::PointF(0.0f, 0.0f), &sf, &b);
+            if (b.Width + 16.0f <= static_cast<float>(kMaxChunkPx)) break;
+            take = std::max<size_t>(1, take / 2);
+        }
+        // Prefer breaking at a space boundary if not at the end
+        if (pos + take < wtext.size()) {
+            size_t sp_idx = wtext.rfind(L' ', pos + take);
+            if (sp_idx != std::wstring::npos && sp_idx > pos) {
+                take = (sp_idx - pos) + 1;
+            }
+        }
+
+        Gdiplus::RectF bounds{};
+        mg.MeasureString(wtext.c_str() + pos, static_cast<INT>(take), &font, Gdiplus::PointF(0.0f, 0.0f), &sf, &bounds);
+
+        int exact_w = std::max(2, static_cast<int>(std::ceil(bounds.Width)));
+        int bmp_w = std::clamp(((exact_w + 16 + 1) & ~1), 32, 4096);
+        int bmp_h = std::clamp(static_cast<int>(std::ceil(bounds.Height + 14.0f)), 24, 360);
+
+        Gdiplus::Bitmap bmp(bmp_w, bmp_h, PixelFormat32bppPARGB);
+        Gdiplus::Graphics g(&bmp);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+        g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        g.Clear(Gdiplus::Color(0, 0, 0, 0));
+        g.DrawString(wtext.c_str() + pos, static_cast<INT>(take), &font, Gdiplus::PointF(0.0f, 5.0f), &sf, &text_brush);
+
+        Gdiplus::Rect lock_rect(0, 0, bmp_w, bmp_h);
+        Gdiplus::BitmapData bdata{};
+        if (bmp.LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bdata) == Gdiplus::Ok) {
+            UyvaSprite chunk = BuildSpriteFromPixels(reinterpret_cast<const uint8_t*>(bdata.Scan0),
+                                                     bmp_w, bmp_h, bdata.Stride, true, true);
+            bmp.UnlockBits(&bdata);
+            chunk.x += cursor_x;
+            result.chunks.push_back(std::move(chunk));
+        }
+
+        cursor_x += exact_w;
+        max_h = std::max(max_h, bmp_h);
+        pos += take;
     }
+
+    result.total_width = cursor_x;
+    result.height = max_h;
 #endif
-    return out;
+    return result;
 }
 
 void OverlayCompositor::CompositeSubtitleLayer(uint8_t* dst, int dst_w, int dst_h, size_t dst_stride,
@@ -1980,30 +2055,64 @@ void OverlayCompositor::CompositeSubtitleLayer(uint8_t* dst, int dst_w, int dst_
 
     // 2. Render & composite crisp GDI+ text strip vertically centered inside the bar
     UpdateSubtitleSpriteIfNeeded();
-    std::shared_ptr<UyvaSprite> sp;
+    std::shared_ptr<SubtitleStrip> strip;
     int tw = 0, th = 0;
+    bool draining = false;
+    int drain_copies = 0;
     {
         std::lock_guard<std::mutex> lock(subtitle_mutex_);
-        sp = subtitle_text_sprite_;
+        strip = subtitle_text_strip_;
         tw = subtitle_text_width_;
         th = subtitle_text_height_;
+        draining = subtitle_draining_;
+        drain_copies = subtitle_drain_copies_;
     }
-    if (!sp || sp->pairs.empty() || tw <= 0 || th <= 0) return;
+    if (!strip || strip->chunks.empty() || tw <= 0 || th <= 0) return;
 
     int text_y = y0 + (cfg.bar_height - th) / 2;
-    int text_x = 0;
     if (cfg.scroll_enabled) {
         const double fps = static_cast<double>(format_.fps_num) / static_cast<double>(std::max(1, format_.fps_den));
-        subtitle_scroll_x_ -= static_cast<double>(cfg.scroll_speed) / fps;
-        if (subtitle_scroll_x_ < -static_cast<double>(tw + 40)) {
-            subtitle_scroll_x_ = static_cast<double>(dst_w);
-        }
-        text_x = static_cast<int>(std::lround(subtitle_scroll_x_));
-    } else {
-        text_x = (dst_w - tw) / 2;
-    }
+        const int gap = std::max(56, cfg.font_size * 2); // Clean light breathing room so copies chain seamlessly
+        const int stride_w = std::max(1, tw + gap);
 
-    BlendSpriteOntoUyvy(dst, dst_w, dst_h, dst_stride, *sp, text_x, text_y, opacity_256);
+        double cur_x = 0.0;
+        {
+            std::lock_guard<std::mutex> lock(subtitle_mutex_);
+            subtitle_scroll_x_ -= static_cast<double>(cfg.scroll_speed) / fps;
+            if (!subtitle_draining_) {
+                while (subtitle_scroll_x_ <= -static_cast<double>(stride_w)) {
+                    subtitle_scroll_x_ += static_cast<double>(stride_w);
+                }
+            } else {
+                double last_tail = subtitle_scroll_x_ + static_cast<double>(std::max(0, subtitle_drain_copies_ - 1)) * stride_w + tw;
+                if (last_tail <= 0.0) {
+                    subtitle_draining_ = false;
+                    subtitle_drain_copies_ = 0;
+                }
+            }
+            cur_x = subtitle_scroll_x_;
+            draining = subtitle_draining_;
+            drain_copies = subtitle_drain_copies_;
+        }
+
+        // Draw continuous chain copies across the screen (or only remaining copies during graceful drain-out)
+        int max_k = draining ? std::max(0, drain_copies) : 64;
+        for (int k = 0; k < max_k; ++k) {
+            int copy_x = static_cast<int>(std::lround(cur_x)) + k * stride_w;
+            if (copy_x >= dst_w) break;
+            if (copy_x + tw <= 0) continue;
+            for (const auto& chunk : strip->chunks) {
+                int cx = copy_x + chunk.x;
+                if (cx >= dst_w || cx + chunk.w <= 0) continue;
+                BlendSpriteOntoUyvy(dst, dst_w, dst_h, dst_stride, chunk, copy_x, text_y, opacity_256);
+            }
+        }
+    } else {
+        int base_x = (dst_w - tw) / 2;
+        for (const auto& chunk : strip->chunks) {
+            BlendSpriteOntoUyvy(dst, dst_w, dst_h, dst_stride, chunk, base_x, text_y, opacity_256);
+        }
+    }
 }
 
 } // namespace broadcast

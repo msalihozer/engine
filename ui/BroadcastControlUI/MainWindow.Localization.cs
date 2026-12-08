@@ -145,7 +145,9 @@ public partial class MainWindow
         PlaylistGrid.Items.Refresh();
         DailySyncGrid.Items.Refresh();
         MamSearchGrid.Items.Refresh();
+        ArchiveSearchGrid.Items.Refresh();
         LocalClipsGrid.Items.Refresh();
+        MamBannerSearchGrid.Items.Refresh();
         LogsGrid.Items.Refresh();
     }
 
@@ -202,6 +204,7 @@ public partial class MainWindow
 
         ReapplyHealthBadgeThemes();
         UpdateSearchSourceButtonColors();
+        UpdateBannerTabColors();
         UpdateLogoPresetHighlights(_lastLogoFileForTheme);
     }
 
@@ -237,6 +240,17 @@ public partial class MainWindow
         LblTileNextMissing.Text = en ? "Next Missing" : "Sonraki Eksik";
         LblTileNextWarning.Text = en ? "Next Warning" : "Sonraki Uyarı";
         LblTileCurrentTime.Text = en ? "Current Time" : "Güncel Saat";
+
+        LblBroadcastMonitorTitle.Text = en ? "📺 Broadcast Monitor" : "📺 Yayın Ekranı";
+        ToggleProgramMonitorBtn.Content = _programMonitorOpen
+            ? (en ? "⏹ Hide Monitor" : "⏹ Ekranı Kapat")
+            : (en ? "▶ Show Broadcast Monitor" : "▶ Yayın Ekranını Aç");
+        if (!_programMonitorOpen)
+        {
+            MonitorStatusNote.Text = en
+                ? "Closed (click to open zero-impact live broadcast preview)"
+                : "Kapalı (Tıklayınca yayını etkilemeyen canlı ön izleme açılır)";
+        }
 
         // Toolbar Buttons & Tooltips
         BtnTransportCue.ToolTip = en ? "CUE — Queue selected item as next to air" : "CUE — Seçili satırı sıradaki (kafaya al) olarak hazırla";

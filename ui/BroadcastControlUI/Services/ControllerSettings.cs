@@ -5,6 +5,34 @@ using System.Text.Json;
 
 namespace BroadcastControlUI.Services;
 
+public sealed class ClockPresetDto
+{
+    public string Name { get; set; } = "";
+    public int X { get; set; } = 1665;
+    public int Y { get; set; } = 250;
+    public string FontFamily { get; set; } = "Segoe UI";
+    public int FontSize { get; set; } = 38;
+    public string Format { get; set; } = "HH:mm:ss";
+    public string TextColor { get; set; } = "#FFFFFF";
+    public bool Bold { get; set; } = true;
+    public bool BoxEnabled { get; set; } = false;
+    public bool ShadowEnabled { get; set; } = true;
+
+    public string Summary => $"{Name}  ({X},{Y} • {Format} • {FontSize}px)";
+}
+
+public sealed class ImsakiyePresetDto
+{
+    public string Name { get; set; } = "";
+    public string Url { get; set; } = "";
+    public int OffsetX { get; set; } = 0;
+    public int OffsetY { get; set; } = 0;
+    public int Opacity { get; set; } = 100;
+    public int FadeMs { get; set; } = 400;
+
+    public string Summary => $"{Name}  (X:{OffsetX}, Y:{OffsetY})";
+}
+
 public sealed class ControllerSettings
 {
     public string ChannelName { get; set; } = "Semerkand-TV";
@@ -13,6 +41,12 @@ public sealed class ControllerSettings
     public string EngineHost { get; set; } = "192.168.3.206";
     public int EnginePort { get; set; } = 9550;
     public int SdiOutputChannel { get; set; } = 1; // Kanal 1 = SDI 1 only (SDI 2 free for Channel 2)
+
+    // Yedek Sistem (Backup / Failover) Adresleri
+    public string BackupEngineHost { get; set; } = "192.168.3.207";
+    public int BackupEnginePort { get; set; } = 9550;
+    public string BackupControllerUrl { get; set; } = "";
+    public string BackupServiceUrl { get; set; } = "";
 
     // Libero MAM SQL Server (192.168.3.254 / LIBEROMAMSK)
     public string MamServer { get; set; } = "192.168.3.254";
@@ -28,13 +62,17 @@ public sealed class ControllerSettings
     public string ControllerDeviceId { get; set; } = $"mcr-ctrl-{Environment.MachineName.ToLowerInvariant()}";
     public string PlaylistChannelCode { get; set; } = "Semerkand_HD";
     public string PlaylistShareRoot { get; set; } = @"\\172.30.6.70\tv_it\Yayin_Listeleri";
+    public string ArchiveShareRoot { get; set; } = @"\\172.30.6.70\tv_yayin_arsiv";
+    public string PlayoutClipsShareRoot { get; set; } = @"\\192.168.3.206\ClipsSemTV";
 
-    // Optional Windows SMB credentials for accessing playlist shares from non-domain PCs
+    // Optional Windows SMB credentials for accessing playlist/archive shares from non-domain PCs
     // Password is encrypted locally via Windows DPAPI (CurrentUser) and NEVER stored in plaintext.
     public string SmbUsername { get; set; } = @"merkez\tv.admin";
     public string SmbPasswordDpapi { get; set; } = "";
     public bool AutoCheckOnStartup { get; set; } = true;
     public List<string> HiddenPlaylistColumns { get; set; } = new();
+    public List<ClockPresetDto> ClockPresets { get; set; } = new();
+    public List<ImsakiyePresetDto> ImsakiyePresets { get; set; } = new();
 
     public static string SettingsFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

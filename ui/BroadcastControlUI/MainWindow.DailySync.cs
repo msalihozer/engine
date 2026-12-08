@@ -71,6 +71,8 @@ public partial class MainWindow
         SetPlaylistChannelBox.Text = _settings.PlaylistChannelCode;
         SetCtrlDeviceIdBox.Text = _settings.ControllerDeviceId;
         SetPlaylistShareBox.Text = _settings.PlaylistShareRoot;
+        SetArchiveShareBox.Text = _settings.ArchiveShareRoot;
+        SetClipsShareBox.Text = _settings.PlayoutClipsShareRoot;
         SetSmbUserBox.Text = _settings.SmbUsername;
         SetSmbPassBox.Text = _settings.GetSmbPassword();
     }
@@ -119,7 +121,7 @@ public partial class MainWindow
 
         // 1. Playout Engine check
         bool engOk = _rpc.IsConnected;
-        string engTxt = engOk ? "Yayın Motoru: Bağlı" : "Yayın Motoru: Kapalı";
+        string engTxt = engOk ? "Motor: ✓" : "Motor: ✖";
         if (engOk)
         {
             var verifyResp = await _rpc.CallAsync("playlist.verify_files");
@@ -128,7 +130,7 @@ public partial class MainWindow
                 int miss = mcEl.GetInt32();
                 if (miss > 0)
                 {
-                    engTxt = $"Yayın Motoru: {miss} Eksik";
+                    engTxt = $"Motor: {miss} Eksik";
                     details.Add($"Yayın akışında {miss} eksik dosya bulunuyor.");
                     anyIssue = true;
                 }
@@ -206,24 +208,25 @@ public partial class MainWindow
                 }
             }
         }
-        SetHealthBadge(BadgeCheckOrch, TxtCheckOrch, orchOk ? "Merkez API: Bağlı" : "Merkez API: Hata", orchOk, false);
-        SetHealthBadge(BadgeCheck202, TxtCheck202, xferBadgeText, xferOk, xferDegraded);
+        SetHealthBadge(BadgeCheckOrch, TxtCheckOrch, orchOk ? "Merkez: ✓" : "Merkez: ✖", orchOk, false);
+        SetHealthBadge(BadgeCheck202, TxtCheck202, xferOk ? "Transfer: ✓" : (xferDegraded ? "Transfer: ⚠" : "Transfer: ✖"), xferOk, xferDegraded);
 
         // 3. Libero MAM SQL check
         var (mamOk, mamMsg, _) = await _mam.TestConnectionAsync();
-        SetHealthBadge(BadgeCheckMam, TxtCheckMam, mamOk ? "MAM Arşiv: Bağlı" : "MAM Arşiv: Hata", mamOk, false);
+        SetHealthBadge(BadgeCheckMam, TxtCheckMam, mamOk ? "MAM: ✓" : "MAM: ✖", mamOk, false);
         if (!mamOk) { details.Add(mamMsg); anyIssue = true; }
 
         // 4. Playlist SMB share check
         var (smbOk, smbMsg) = await Task.Run(() =>
             NetworkShareHelper.EnsureShareConnected(
                 _settings.PlaylistShareRoot, _settings.SmbUsername, _settings.GetSmbPassword()));
-        SetHealthBadge(BadgeCheckSmb, TxtCheckSmb, smbOk ? "Yayın Listeleri: Bağlı" : "Yayın Listeleri: Hata", smbOk, false);
+        SetHealthBadge(BadgeCheckSmb, TxtCheckSmb, smbOk ? "Liste: ✓" : "Liste: ✖", smbOk, false);
         if (!smbOk) { details.Add(smbMsg); anyIssue = true; }
 
         DailyHealthDetailsText.Text = details.Count == 0
-            ? $"✓ Tüm bağlantılar sağlıklı ({DateTime.Now:HH:mm:ss})."
-            : string.Join(Environment.NewLine, details.Take(6));
+            ? ""
+            : string.Join(Environment.NewLine, details.Take(4));
+        DailyHealthDetailsText.Visibility = details.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _lastHealthAnyIssue = anyIssue;
         DailyHealthDetailsText.Foreground = anyIssue ? ThemeWarnBrush : ThemeOkBrush;
 
@@ -303,6 +306,8 @@ public partial class MainWindow
         _settings.ControllerDeviceId = string.IsNullOrWhiteSpace(SetCtrlDeviceIdBox.Text)
             ? $"mcr-ctrl-{Environment.MachineName.ToLowerInvariant()}" : SetCtrlDeviceIdBox.Text.Trim();
         _settings.PlaylistShareRoot = SetPlaylistShareBox.Text.Trim();
+        _settings.ArchiveShareRoot = SetArchiveShareBox.Text.Trim();
+        _settings.PlayoutClipsShareRoot = SetClipsShareBox.Text.Trim();
         _settings.SmbUsername = SetSmbUserBox.Text.Trim();
         _settings.SetSmbPassword(SetSmbPassBox.Text);
         _settings.Save();

@@ -121,6 +121,8 @@ public sealed class GraphicsHtmlStateDto
 {
     [JsonPropertyName("enabled")] public bool Enabled { get; set; }
     [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("offset_x")] public int OffsetX { get; set; }
+    [JsonPropertyName("offset_y")] public int OffsetY { get; set; }
     [JsonPropertyName("opacity")] public double Opacity { get; set; } = 1.0;
     [JsonPropertyName("fade_ms")] public int FadeMs { get; set; } = 400;
     [JsonPropertyName("renderer_running")] public bool RendererRunning { get; set; }
@@ -317,6 +319,30 @@ public sealed class MamMediaItemDto
         ? (OnPlayoutServer ? "#15803D" : "#B45309")
         : (OnPlayoutServer ? "#4CAF50" : "#FFB74D");
     public string SizeMb => $"{FileSizeBytes / (1024.0 * 1024.0):F0} MB";
+    public string FileIdText => FileId.ToString();
+}
+
+public sealed class ArchiveMediaItemDto
+{
+    public string FileName { get; set; } = "";
+    public string RelativeFolder { get; set; } = "";
+    public string FullPath { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+    public DateTime LastModified { get; set; }
+
+    public string SizeMb => FileSizeBytes >= 1024L * 1024L * 1024L
+        ? $"{FileSizeBytes / (1024.0 * 1024.0 * 1024.0):F2} GB"
+        : $"{FileSizeBytes / (1024.0 * 1024.0):F0} MB";
+
+    public string DisplayDate => LastModified == DateTime.MinValue ? "" : LastModified.ToString("dd.MM.yyyy");
+}
+
+public sealed class ScheduledBannerDto
+{
+    public string ProgramName { get; set; } = "";
+    public string BannerName { get; set; } = "";
+    public string ScheduleTime { get; set; } = "";
+    public string Status { get; set; } = "Bekliyor";
 }
 
 public sealed class PlaylistItemDto

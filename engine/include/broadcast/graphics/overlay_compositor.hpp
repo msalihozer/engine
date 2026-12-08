@@ -45,6 +45,8 @@ struct ClockOverlayConfig {
 struct HtmlOverlayConfig {
     bool enabled = false;
     std::string url; // File path (e.g. D:\Imsakiye\overlay.html) or http(s):// / file:/// URL
+    int offset_x = 0;
+    int offset_y = 0;
     float opacity = 1.0f;
     int fade_ms = 400;
 };
@@ -213,9 +215,14 @@ private:
     void StopBannerStream();
     void BannerDecodeLoop(std::string resolved_path, bool loop, uint64_t gen);
 
-    // Subtitle / KJ / Scrolling ticker renderer (GDI+ cached strip, < 0.2 ms/frame)
+    // Subtitle / KJ / Scrolling ticker renderer (GDI+ multi-chunk cached strip, unlimited length, < 0.2 ms/frame)
     void UpdateSubtitleSpriteIfNeeded();
-    UyvaSprite RenderSubtitleTextSprite(const SubtitleOverlayConfig& cfg) const;
+    struct SubtitleStrip {
+        std::vector<UyvaSprite> chunks;
+        int total_width = 0;
+        int height = 0;
+    };
+    SubtitleStrip RenderSubtitleTextStrip(const SubtitleOverlayConfig& cfg) const;
     void CompositeSubtitleLayer(uint8_t* dst, int dst_w, int dst_h, size_t dst_stride,
                                 const SubtitleOverlayConfig& cfg, uint32_t opacity_256);
 
@@ -267,12 +274,14 @@ private:
 
     // --- Subtitle / KJ / Ticker runtime state ---
     mutable std::mutex subtitle_mutex_;
-    std::shared_ptr<UyvaSprite> subtitle_text_sprite_;
+    std::shared_ptr<SubtitleStrip> subtitle_text_strip_;
     int subtitle_text_width_ = 0;
     int subtitle_text_height_ = 0;
     uint64_t subtitle_cfg_revision_ = 1;
     uint64_t subtitle_rendered_revision_ = 0;
     double subtitle_scroll_x_ = 1920.0;
+    bool subtitle_draining_ = false;
+    int subtitle_drain_copies_ = 0;
     float subtitle_current_opacity_ = 0.0f;
 
     // --- Clock runtime state ---

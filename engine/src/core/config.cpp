@@ -112,6 +112,8 @@ EngineConfig EngineConfig::LoadFromFile(const std::string& path, std::string* er
         if (const auto* ht = gfx->Find("html")) {
             if (auto* v = ht->Find("enabled")) cfg.graphics.html.enabled = v->AsBool(cfg.graphics.html.enabled);
             if (auto* v = ht->Find("url")) cfg.graphics.html.url = v->AsString(cfg.graphics.html.url);
+            if (auto* v = ht->Find("offset_x")) cfg.graphics.html.offset_x = static_cast<int>(v->AsInt(cfg.graphics.html.offset_x));
+            if (auto* v = ht->Find("offset_y")) cfg.graphics.html.offset_y = static_cast<int>(v->AsInt(cfg.graphics.html.offset_y));
             if (auto* v = ht->Find("opacity")) cfg.graphics.html.opacity = static_cast<float>(v->AsDouble(cfg.graphics.html.opacity));
             if (auto* v = ht->Find("fade_ms")) cfg.graphics.html.fade_ms = static_cast<int>(v->AsInt(cfg.graphics.html.fade_ms));
         }
@@ -238,6 +240,8 @@ bool EngineConfig::SaveToFile(const std::string& path, std::string* error_out) c
         JsonValue ht = JsonValue::MakeObject();
         ht["enabled"] = graphics.html.enabled;
         ht["url"] = graphics.html.url;
+        ht["offset_x"] = graphics.html.offset_x;
+        ht["offset_y"] = graphics.html.offset_y;
         ht["opacity"] = static_cast<double>(graphics.html.opacity);
         ht["fade_ms"] = graphics.html.fade_ms;
         gfx["html"] = std::move(ht);

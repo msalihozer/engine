@@ -85,17 +85,57 @@ public sealed class LiberoMamService
         return list;
     }
 
-    public async Task<List<MamMediaItemDto>> SearchMediaAsync(string query, int categoryId, bool onlyOnPlayoutServer, int limit = 250)
+    public async Task<List<MamMediaItemDto>> SearchMediaAsync(
+        string query,
+        int categoryId,
+        bool onlyOnPlayoutServer,
+        bool requireQuery = true,
+        CancellationToken ct = default)
     {
         var results = new List<MamMediaItemDto>();
+        string trimmed = (query ?? "").Trim();
+
+        // Kullanıcı talebi: Arama kutusu boşken Libero MAM DB'den gereksiz toplu veri çekme
+        if (requireQuery && string.IsNullOrWhiteSpace(trimmed))
+            return results;
+
         await using var conn = await OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 20;
 
         string filterWhere = "WHERE ISNULL(f.deleted,0)=0 AND ISNULL(f.isDirectory,0)=0";
-        if (!string.IsNullOrWhiteSpace(query))
+        string orderBy = "ORDER BY f.fileId DESC";
+
+        if (!string.IsNullOrWhiteSpace(trimmed))
         {
-            filterWhere += " AND (f.name LIKE @q OR f.fileName LIKE @q OR ISNULL(f.tags,'') LIKE @q)";
-            cmd.Parameters.AddWithValue("@q", "%" + query.Trim() + "%");
+            var tokens = trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                string pName = $"@tok{i}";
+                string tok = tokens[i];
+                if (int.TryParse(tok, out int exactId))
+                {
+                    string pId = $"@id{i}";
+                    filterWhere += $" AND (f.fileId = {pId} OR CAST(f.fileId AS NVARCHAR(24)) LIKE {pName} OR f.name LIKE {pName} OR f.fileName LIKE {pName} OR ISNULL(f.tags,'') LIKE {pName})";
+                    cmd.Parameters.AddWithValue(pId, exactId);
+                }
+                else
+                {
+                    filterWhere += $" AND (f.name LIKE {pName} OR f.fileName LIKE {pName} OR ISNULL(f.tags,'') LIKE {pName})";
+                }
+                cmd.Parameters.AddWithValue(pName, "%" + tok + "%");
+            }
+
+            if (int.TryParse(trimmed, out int directId))
+            {
+                cmd.Parameters.AddWithValue("@exactDirectId", directId);
+                orderBy = "ORDER BY CASE WHEN f.fileId = @exactDirectId THEN 0 ELSE 1 END, f.fileId DESC";
+            }
+            else
+            {
+                cmd.Parameters.AddWithValue("@prefixQ", trimmed + "%");
+                orderBy = "ORDER BY CASE WHEN f.name LIKE @prefixQ OR f.fileName LIKE @prefixQ THEN 0 ELSE 1 END, f.fileId DESC";
+            }
         }
         if (categoryId > 0)
         {
@@ -109,8 +149,9 @@ public sealed class LiberoMamService
 
         cmd.Parameters.AddWithValue("@stId", _settings.MamPlayoutStorageId);
 
+        // Sonuç sayısında kısıtlama yok (tüm eşleşen kayıtlar gelir, UI DataGrid sanal kaydırma ile hızlı gösterir)
         cmd.CommandText = $@"
-SELECT TOP ({Math.Clamp(limit, 20, 1000)})
+SELECT
     f.fileId,
     ISNULL(f.name, '') AS clipName,
     ISNULL(f.fileName, '') AS fileName,
@@ -130,10 +171,10 @@ SELECT TOP ({Math.Clamp(limit, 20, 1000)})
 FROM dbo.Files f
 LEFT JOIN dbo.Categories c ON c.categoryId = f.categoryId
 {filterWhere}
-ORDER BY f.fileId DESC";
+{orderBy}";
 
-        await using var r = await cmd.ExecuteReaderAsync();
-        while (await r.ReadAsync())
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
         {
             int fileId = r.GetInt32(0);
             string clipName = r.GetString(1);

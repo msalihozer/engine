@@ -1039,6 +1039,8 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         JsonValue ht = JsonValue::MakeObject();
         ht["enabled"] = gc.html.enabled;
         ht["url"] = gc.html.url;
+        ht["offset_x"] = gc.html.offset_x;
+        ht["offset_y"] = gc.html.offset_y;
         ht["opacity"] = static_cast<double>(gc.html.opacity);
         ht["fade_ms"] = gc.html.fade_ms;
         ht["renderer_running"] = gs.html_renderer_running;
@@ -1177,6 +1179,8 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         HtmlOverlayConfig hc = comp->GetConfig().html;
         if (auto* v = params.Find("enabled")) hc.enabled = v->AsBool(hc.enabled);
         if (auto* v = params.Find("url")) hc.url = v->AsString(hc.url);
+        if (auto* v = params.Find("offset_x")) hc.offset_x = static_cast<int>(v->AsInt(hc.offset_x));
+        if (auto* v = params.Find("offset_y")) hc.offset_y = static_cast<int>(v->AsInt(hc.offset_y));
         if (auto* v = params.Find("opacity")) hc.opacity = static_cast<float>(v->AsDouble(hc.opacity));
         if (auto* v = params.Find("fade_ms")) hc.fade_ms = static_cast<int>(v->AsInt(hc.fade_ms));
         bool reload = params.Find("reload") ? params.Find("reload")->AsBool(false) : false;
