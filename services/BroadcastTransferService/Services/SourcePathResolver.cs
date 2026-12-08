@@ -20,16 +20,16 @@ public sealed record SourceResolutionResult(
 /// </summary>
 public sealed class SourcePathResolver
 {
-    private readonly TransferServiceOptions _opt;
+    private readonly LiveConfigStore _cfg;
     private readonly SmbShareAuthenticator _smbAuth;
     private readonly ILogger<SourcePathResolver> _logger;
 
     public SourcePathResolver(
-        IOptions<TransferServiceOptions> options,
+        LiveConfigStore cfg,
         SmbShareAuthenticator smbAuth,
         ILogger<SourcePathResolver> logger)
     {
-        _opt = options.Value;
+        _cfg = cfg;
         _smbAuth = smbAuth;
         _logger = logger;
     }
@@ -38,7 +38,7 @@ public sealed class SourcePathResolver
     {
         if (string.IsNullOrWhiteSpace(uncPath)) return "";
         string p = uncPath.Trim().Replace('/', '\\');
-        foreach (var kv in _opt.HostRewrites)
+        foreach (var kv in _cfg.Current.HostRewrites)
         {
             string fromPrefix = @"\\" + kv.Key + @"\";
             string toPrefix = @"\\" + kv.Value + @"\";
@@ -56,8 +56,9 @@ public sealed class SourcePathResolver
         var checkedPaths = new List<string>();
 
         // 1. Tier 1: Libero MAM HighRes (storageId=1 / isMain=1)
+        var opt = _cfg.Current;
         var tier1Candidates = await QueryMamPathsAsync(
-            job.MamFileId, job.LplFileId, new[] { _opt.MamSql.HighResStorageId }, mainOnly: true, ct);
+            job.MamFileId, job.LplFileId, new[] { opt.MamSql.HighResStorageId }, mainOnly: true, ct);
         foreach (string raw in tier1Candidates)
         {
             string p = ApplyHostRewrites(raw);
@@ -65,7 +66,7 @@ public sealed class SourcePathResolver
                 return new SourceResolutionResult(true, p, "TIER1_MAM_HIGHRES", size, checkedPaths);
         }
 
-        // 2. Tier 2: Manifest hint path (e.g. \\10.34.203.254\tv_yayin_arsiv\... -> \\192.168.3.254\tv_yayin_arsiv\...)
+        // 2. Tier 2: Manifest hint path (e.g. \\10.34.203.254\tv_yayin_arsiv\... -> \\172.30.6.70\tv_yayin_arsiv\...)
         if (!string.IsNullOrWhiteSpace(job.SourcePathHint))
         {
             string p = ApplyHostRewrites(job.SourcePathHint);
@@ -74,10 +75,10 @@ public sealed class SourcePathResolver
         }
 
         // 3. Tier 3: Libero MAM backup storages (e.g. storageId 5, 6)
-        if (_opt.MamSql.FallbackBackupStorageIds.Length > 0)
+        if (opt.MamSql.FallbackBackupStorageIds.Length > 0)
         {
             var tier3Candidates = await QueryMamPathsAsync(
-                job.MamFileId, job.LplFileId, _opt.MamSql.FallbackBackupStorageIds, mainOnly: false, ct);
+                job.MamFileId, job.LplFileId, opt.MamSql.FallbackBackupStorageIds, mainOnly: false, ct);
             foreach (string raw in tier3Candidates)
             {
                 string p = ApplyHostRewrites(raw);
@@ -121,17 +122,18 @@ public sealed class SourcePathResolver
         bool mainOnly,
         CancellationToken ct)
     {
+        var mamSql = _cfg.Current.MamSql;
         var results = new List<string>();
-        if (string.IsNullOrWhiteSpace(_opt.MamSql.Server)) return results;
+        if (string.IsNullOrWhiteSpace(mamSql.Server)) return results;
 
         try
         {
             var csb = new SqlConnectionStringBuilder
             {
-                DataSource = _opt.MamSql.Server,
-                InitialCatalog = _opt.MamSql.Database,
-                UserID = _opt.MamSql.User,
-                Password = _opt.MamSql.Password,
+                DataSource = mamSql.Server,
+                InitialCatalog = mamSql.Database,
+                UserID = mamSql.User,
+                Password = mamSql.Password,
                 Encrypt = false,
                 TrustServerCertificate = true,
                 ConnectTimeout = 5

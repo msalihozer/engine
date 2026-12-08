@@ -14,6 +14,7 @@ builder.Services.AddWindowsService(options =>
 builder.Services.Configure<TransferServiceOptions>(
     builder.Configuration.GetSection(TransferServiceOptions.SectionName));
 
+builder.Services.AddSingleton<LiveConfigStore>();
 builder.Services.AddSingleton<FileAuditLogger>();
 builder.Services.AddSingleton<SmbShareAuthenticator>();
 builder.Services.AddSingleton<OrchestratorClient>();
@@ -22,6 +23,7 @@ builder.Services.AddSingleton<SourcePathResolver>();
 builder.Services.AddSingleton<FileTransferExecutor>();
 builder.Services.AddSingleton<StartupSelfCheckService>();
 
+builder.Services.AddHostedService<ConfigWebUiWorker>();
 builder.Services.AddHostedService<HeartbeatAndEngineMonitorWorker>();
 builder.Services.AddHostedService<TransferQueueWorker>();
 builder.Services.AddHostedService<ManifestWatcherWorker>();

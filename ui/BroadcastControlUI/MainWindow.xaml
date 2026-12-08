@@ -1129,8 +1129,8 @@
                                                             <TextBox x:Name="SetSmbUserBox" Text="merkez\tv.admin" Style="{StaticResource DarkInput}"/>
                                                         </StackPanel>
                                                         <StackPanel Margin="4,0,0,0">
-                                                            <TextBlock Text="SMB Şifre (DPAPI şifreli)" FontSize="10" Foreground="#90A4AE"/>
-                                                            <PasswordBox x:Name="SetSmbPassBox" Background="#12151C" Foreground="White" BorderBrush="#3A4252" Padding="5,4"/>
+                                                            <TextBlock Text="SMB Şifre (Açık)" FontSize="10" Foreground="#90A4AE"/>
+                                                            <TextBox x:Name="SetSmbPassBox" Text="" Style="{StaticResource DarkInput}"/>
                                                         </StackPanel>
                                                     </UniformGrid>
                                                     <Button Content="💾 Orchestrator &amp; SMB Kaydet + Kontrol Et" Style="{StaticResource McrButton}" Background="#1565C0" Click="SaveOrchSmbSettingsBtn_Click"/>

@@ -2,21 +2,20 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using BroadcastTransferService.Models;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace BroadcastTransferService.Services;
 
 /// <summary>
-/// Authenticates UNC shares (e.g. \\192.168.3.70\tv_mam, \\192.168.3.254\tv_yayin_arsiv,
+/// Authenticates UNC shares (e.g. \\192.168.3.70\tv_mam, \\172.30.6.70\tv_yayin_arsiv,
 /// \\192.168.3.206\ClipsSemTV, \\172.30.6.70\tv_it) from a workgroup Windows Service
-/// (running as LocalSystem) using configured domain/SMB credentials (e.g. merkez\tv.admin).
+/// (running as LocalSystem) using default or per-host SMB credentials from LiveConfigStore.
 /// </summary>
 public sealed class SmbShareAuthenticator
 {
     private const int RESOURCETYPE_DISK = 1;
     private const int ERROR_SESSION_CREDENTIAL_CONFLICT = 1219;
 
-    private readonly TransferServiceOptions _opt;
+    private readonly LiveConfigStore _cfg;
     private readonly ILogger<SmbShareAuthenticator> _logger;
     private readonly object _sync = new();
 
@@ -37,31 +36,51 @@ public sealed class SmbShareAuthenticator
     private static extern int WNetAddConnection2(
         ref NETRESOURCE netResource, string? password, string? username, int flags);
 
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+    private static extern int WNetCancelConnection2(
+        string lpName, int dwFlags, bool fForce);
+
     public SmbShareAuthenticator(
-        IOptions<TransferServiceOptions> options,
+        LiveConfigStore cfg,
         ILogger<SmbShareAuthenticator> logger)
     {
-        _opt = options.Value;
+        _cfg = cfg;
         _logger = logger;
     }
 
-    public bool HasConfiguredCredentials =>
-        (!string.IsNullOrWhiteSpace(_opt.SmbCredentials.Username) &&
-         !string.IsNullOrWhiteSpace(_opt.SmbCredentials.Password)) ||
-        _opt.SmbCredentials.HostCredentials.Count > 0;
+    public bool HasConfiguredCredentials
+    {
+        get
+        {
+            var creds = _cfg.Current.SmbCredentials;
+            return (!string.IsNullOrWhiteSpace(creds.Username) && !string.IsNullOrWhiteSpace(creds.Password)) ||
+                   creds.HostCredentials.Values.Any(v => !string.IsNullOrWhiteSpace(v.Username));
+        }
+    }
 
     private (string Username, string Password) ResolveCredentialsForHost(string host)
     {
+        var creds = _cfg.Current.SmbCredentials;
         if (!string.IsNullOrWhiteSpace(host) &&
-            _opt.SmbCredentials.HostCredentials.TryGetValue(host, out var pair) &&
+            creds.HostCredentials.TryGetValue(host, out var pair) &&
             !string.IsNullOrWhiteSpace(pair.Username))
         {
             return (pair.Username.Trim(), pair.Password ?? "");
         }
-        return (_opt.SmbCredentials.Username?.Trim() ?? "", _opt.SmbCredentials.Password ?? "");
+        return (creds.Username?.Trim() ?? "", creds.Password ?? "");
     }
 
-    public (bool Ok, string Detail) EnsureConnected(string uncPath)
+    public void DisconnectShare(string uncPath)
+    {
+        string shareRoot = ExtractShareRoot(uncPath);
+        if (string.IsNullOrEmpty(shareRoot)) return;
+        lock (_sync)
+        {
+            try { WNetCancelConnection2(shareRoot, 0, true); } catch { }
+        }
+    }
+
+    public (bool Ok, string Detail) EnsureConnected(string uncPath, bool forceReauth = false)
     {
         if (string.IsNullOrWhiteSpace(uncPath))
             return (false, "Empty UNC path");
@@ -71,19 +90,7 @@ public sealed class SmbShareAuthenticator
         if (string.IsNullOrEmpty(shareRoot))
             return (false, $"Invalid UNC path: {uncPath}");
 
-        // Fast check if already accessible
-        try
-        {
-            if (Directory.Exists(uncPath))
-                return (true, $"Accessible: {uncPath}");
-        }
-        catch { }
-
-        var (user, pass) = ResolveCredentialsForHost(host);
-        if (string.IsNullOrWhiteSpace(user))
-            return (false, $"Not accessible ({uncPath}) and no SMB credentials configured for host {host}");
-
-        lock (_sync)
+        if (!forceReauth)
         {
             try
             {
@@ -91,6 +98,27 @@ public sealed class SmbShareAuthenticator
                     return (true, $"Accessible: {uncPath}");
             }
             catch { }
+        }
+
+        var (user, pass) = ResolveCredentialsForHost(host);
+        if (string.IsNullOrWhiteSpace(user))
+            return (false, $"Not accessible ({uncPath}) and no SMB credentials configured for host {host}");
+
+        lock (_sync)
+        {
+            if (forceReauth)
+            {
+                try { WNetCancelConnection2(shareRoot, 0, true); } catch { }
+            }
+            else
+            {
+                try
+                {
+                    if (Directory.Exists(uncPath))
+                        return (true, $"Accessible: {uncPath}");
+                }
+                catch { }
+            }
 
             var nr = new NETRESOURCE
             {
@@ -99,6 +127,13 @@ public sealed class SmbShareAuthenticator
             };
 
             int rc = WNetAddConnection2(ref nr, pass, user, 0);
+            if (rc == ERROR_SESSION_CREDENTIAL_CONFLICT)
+            {
+                // Drop stale session and retry once with current credentials
+                try { WNetCancelConnection2(shareRoot, 0, true); } catch { }
+                rc = WNetAddConnection2(ref nr, pass, user, 0);
+            }
+
             if (rc == 0 || rc == ERROR_SESSION_CREDENTIAL_CONFLICT)
             {
                 try

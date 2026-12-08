@@ -1,7 +1,6 @@
 using BroadcastTransferService.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace BroadcastTransferService.Services;
 
@@ -12,18 +11,12 @@ public sealed record SelfCheckItem(
     DateTime CheckedAtUtc);
 
 /// <summary>
-/// Runs comprehensive startup & periodic diagnostics on 192.168.3.202:
-///   - Running Windows identity (verifies domain account e.g. merkez\tv.admin vs LocalSystem)
-///   - Orchestrator API (192.168.100.82:8090) & API key auth
-///   - Libero MAM SQL (192.168.3.254 / LIBEROMAMSK)
-///   - SMB Shares (MAM HighRes, Archive 192.168.3.254, Yayin_Listeleri 172.30.6.70, Target 206 Clips)
-///   - Target Playout Engine TCP 9550 RPC & disk free space
-/// Results are logged locally, published to Orchestrator audit_logs, and attached to heartbeats
-/// so Controller and Web Portal can display exact health & remediation hints.
+/// Runs comprehensive startup, periodic, and on-demand diagnostics on 192.168.3.202.
+/// Reads live configuration from LiveConfigStore so Config Web UI edits test immediately!
 /// </summary>
 public sealed class StartupSelfCheckService
 {
-    private readonly TransferServiceOptions _opt;
+    private readonly LiveConfigStore _cfg;
     private readonly OrchestratorClient _orchestrator;
     private readonly EngineRpcClient _engineRpc;
     private readonly SmbShareAuthenticator _smbAuth;
@@ -34,14 +27,14 @@ public sealed class StartupSelfCheckService
     public IReadOnlyList<SelfCheckItem> LastResults => _lastResults;
 
     public StartupSelfCheckService(
-        IOptions<TransferServiceOptions> options,
+        LiveConfigStore cfg,
         OrchestratorClient orchestrator,
         EngineRpcClient engineRpc,
         SmbShareAuthenticator smbAuth,
         FileAuditLogger auditLog,
         ILogger<StartupSelfCheckService> logger)
     {
-        _opt = options.Value;
+        _cfg = cfg;
         _orchestrator = orchestrator;
         _engineRpc = engineRpc;
         _smbAuth = smbAuth;
@@ -49,8 +42,9 @@ public sealed class StartupSelfCheckService
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<SelfCheckItem>> RunAllChecksAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<SelfCheckItem>> RunAllChecksAsync(CancellationToken ct, bool forceReauth = false)
     {
+        var opt = _cfg.Current;
         var results = new List<SelfCheckItem>();
         DateTime now = DateTime.UtcNow;
 
@@ -61,8 +55,8 @@ public sealed class StartupSelfCheckService
         bool identityOk = !isSystem || _smbAuth.HasConfiguredCredentials;
         string identityDetail = isSystem
             ? (_smbAuth.HasConfiguredCredentials
-                ? $"Running as {identity} (Workgroup mode + SMB auth as {_opt.SmbCredentials.Username})"
-                : $"Running as {identity} without SmbCredentials in appsettings.json!")
+                ? $"Running as {identity} (Workgroup + SMB auth: {opt.SmbCredentials.Username})"
+                : $"Running as {identity} — SMB kimlik bilgisi girilmemiş!")
             : $"Running as {identity}";
         results.Add(new SelfCheckItem("service_identity", identityOk, identityDetail, now));
 
@@ -74,11 +68,11 @@ public sealed class StartupSelfCheckService
         {
             engines = await _orchestrator.GetEngineDevicesAsync(ct);
             orchOk = true;
-            orchDetail = $"Connected to {_opt.OrchestratorUrl} ({engines.Count} active engine node)";
+            orchDetail = $"Connected to {opt.OrchestratorUrl} ({engines.Count} active engine node)";
         }
         catch (Exception ex)
         {
-            orchDetail = $"Orchestrator API error ({_opt.OrchestratorUrl}): {ex.Message}";
+            orchDetail = $"Orchestrator API error ({opt.OrchestratorUrl}): {ex.Message}";
         }
         results.Add(new SelfCheckItem("orchestrator_api", orchOk, orchDetail, now));
 
@@ -89,10 +83,10 @@ public sealed class StartupSelfCheckService
         {
             var csb = new SqlConnectionStringBuilder
             {
-                DataSource = _opt.MamSql.Server,
-                InitialCatalog = _opt.MamSql.Database,
-                UserID = _opt.MamSql.User,
-                Password = _opt.MamSql.Password,
+                DataSource = opt.MamSql.Server,
+                InitialCatalog = opt.MamSql.Database,
+                UserID = opt.MamSql.User,
+                Password = opt.MamSql.Password,
                 Encrypt = false,
                 TrustServerCertificate = true,
                 ConnectTimeout = 5
@@ -103,31 +97,30 @@ public sealed class StartupSelfCheckService
             cmd.CommandText = "SELECT COUNT(*) FROM dbo.Files WHERE ISNULL(deleted,0)=0";
             int cnt = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
             mamOk = true;
-            mamDetail = $"Connected to {_opt.MamSql.Server}/{_opt.MamSql.Database} ({cnt:N0} clips)";
+            mamDetail = $"Connected to {opt.MamSql.Server}/{opt.MamSql.Database} ({cnt:N0} clips)";
         }
         catch (Exception ex)
         {
-            mamDetail = $"MAM SQL error ({_opt.MamSql.Server}/{_opt.MamSql.Database}): {ex.Message}";
+            mamDetail = $"MAM SQL error ({opt.MamSql.Server}/{opt.MamSql.Database}): {ex.Message}";
         }
         results.Add(new SelfCheckItem("mam_sql", mamOk, mamDetail, now));
 
-        // 4. SMB Share Checks
-        results.Add(CheckDirectory("smb_mam_highres", @"\\192.168.3.70\tv_mam\HighRes", now));
-        results.Add(CheckDirectory("smb_archive_254", @"\\192.168.3.254\tv_yayin_arsiv", now));
-        results.Add(CheckDirectory("smb_playlists_70", _opt.ManifestWatch.RootUnc, now));
+        // 4. Configurable SMB Share Checks (MAM HighRes, Yayın Arşivi 172.30.6.70, Yayın Listeleri 172.30.6.70)
+        results.Add(CheckDirectory("smb_mam_highres", opt.MamHighResRoot, now, forceReauth));
+        results.Add(CheckDirectory("smb_yayin_arsiv", opt.ArchiveRoot, now, forceReauth));
+        results.Add(CheckDirectory("smb_playlists_70", opt.ManifestWatch.RootUnc, now, forceReauth));
 
         // 5. Target Engine(s) SMB + RPC Check
         if (engines.Count == 0)
         {
-            // Still check default 206 even if Orchestrator was unreachable
-            results.Add(CheckTarget206Share("playout-206-master", "192.168.3.206", "", now));
+            results.Add(CheckTargetShare(opt, "playout-206-master", "192.168.3.206", @"\\192.168.3.206\ClipsSemTV", now, forceReauth));
             results.Add(await CheckEngineRpcAsync("playout-206-master", "192.168.3.206", 9550, now, ct));
         }
         else
         {
             foreach (var eng in engines)
             {
-                results.Add(CheckTarget206Share(eng.DeviceId, eng.IpAddress, eng.TargetClipsUnc, now));
+                results.Add(CheckTargetShare(opt, eng.DeviceId, eng.IpAddress, eng.TargetClipsUnc, now, forceReauth));
                 if (eng.ControlPort > 0)
                     results.Add(await CheckEngineRpcAsync(eng.DeviceId, eng.IpAddress, eng.ControlPort, now, ct));
             }
@@ -135,10 +128,9 @@ public sealed class StartupSelfCheckService
 
         _lastResults = results;
 
-        // Log summary locally & to Orchestrator audit
         int okCount = results.Count(r => r.Ok);
         int failCount = results.Count - okCount;
-        _auditLog.Info("SelfCheck", $"Startup self-check finished: {okCount}/{results.Count} OK, {failCount} FAILED");
+        _auditLog.Info("SelfCheck", $"Self-check finished: {okCount}/{results.Count} OK, {failCount} FAILED");
         foreach (var item in results)
         {
             if (item.Ok)
@@ -159,9 +151,9 @@ public sealed class StartupSelfCheckService
                 severity: failCount > 0 ? "WARN" : "INFO",
                 category: "SYSTEM",
                 action: "TRANSFER_SERVICE_SELF_CHECK",
-                message: $"202 Startup Self-Check: {okCount}/{results.Count} OK" +
+                message: $"202 Self-Check: {okCount}/{results.Count} OK" +
                          (failCount > 0 ? $" ({failCount} sorun tespit edildi)" : " (tüm bağlantılar sağlıklı)"),
-                targetDevice: _opt.NodeId,
+                targetDevice: opt.NodeId,
                 details: new Dictionary<string, object?>
                 {
                     ["checks"] = results.Select(r => new { name = r.Name, ok = r.Ok, detail = r.Detail }).ToList()
@@ -172,18 +164,19 @@ public sealed class StartupSelfCheckService
         return results;
     }
 
-    private SelfCheckItem CheckDirectory(string name, string uncPath, DateTime now)
+    private SelfCheckItem CheckDirectory(string name, string uncPath, DateTime now, bool forceReauth)
     {
         if (string.IsNullOrWhiteSpace(uncPath))
             return new SelfCheckItem(name, false, "Path not configured", now);
-        var (ok, detail) = _smbAuth.EnsureConnected(uncPath);
+        var (ok, detail) = _smbAuth.EnsureConnected(uncPath, forceReauth);
         return new SelfCheckItem(name, ok, detail, now);
     }
 
-    private SelfCheckItem CheckTarget206Share(string deviceId, string ip, string configuredUnc, DateTime now)
+    private SelfCheckItem CheckTargetShare(
+        TransferServiceOptions opt, string deviceId, string ip, string configuredUnc, DateTime now, bool forceReauth)
     {
         var candidates = new List<string>();
-        if (_opt.TargetShareOverrides.TryGetValue(deviceId, out string? ov) && !string.IsNullOrWhiteSpace(ov))
+        if (opt.TargetShareOverrides.TryGetValue(deviceId, out string? ov) && !string.IsNullOrWhiteSpace(ov))
             candidates.Add(ov);
         if (!string.IsNullOrWhiteSpace(configuredUnc))
             candidates.Add(configuredUnc);
@@ -201,12 +194,11 @@ public sealed class StartupSelfCheckService
             {
                 if (dir.StartsWith(@"\\"))
                 {
-                    var (ok, detail) = _smbAuth.EnsureConnected(dir);
+                    var (ok, detail) = _smbAuth.EnsureConnected(dir, forceReauth);
                     if (!ok) { errors.Add(detail); continue; }
                 }
                 if (Directory.Exists(dir))
                 {
-                    // Also verify write permission with a tiny temp probe file
                     string probeFile = Path.Combine(dir, $".bts_writecheck_{Environment.ProcessId}.tmp");
                     try
                     {

@@ -16,7 +16,7 @@ namespace BroadcastTransferService.Workers;
 /// </summary>
 public sealed class ManifestWatcherWorker : BackgroundService
 {
-    private readonly TransferServiceOptions _opt;
+    private readonly LiveConfigStore _cfg;
     private readonly OrchestratorClient _orchestrator;
     private readonly SourcePathResolver _resolver;
     private readonly SmbShareAuthenticator _smbAuth;
@@ -24,16 +24,17 @@ public sealed class ManifestWatcherWorker : BackgroundService
     private readonly ILogger<ManifestWatcherWorker> _logger;
 
     private readonly Dictionary<string, string> _lastHashes = new(StringComparer.OrdinalIgnoreCase);
+    private TransferServiceOptions Opt => _cfg.Current;
 
     public ManifestWatcherWorker(
-        IOptions<TransferServiceOptions> options,
+        LiveConfigStore cfg,
         OrchestratorClient orchestrator,
         SourcePathResolver resolver,
         SmbShareAuthenticator smbAuth,
         FileAuditLogger auditLog,
         ILogger<ManifestWatcherWorker> logger)
     {
-        _opt = options.Value;
+        _cfg = cfg;
         _orchestrator = orchestrator;
         _resolver = resolver;
         _smbAuth = smbAuth;
@@ -43,16 +44,16 @@ public sealed class ManifestWatcherWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!_opt.ManifestWatch.Enabled)
+        if (!Opt.ManifestWatch.Enabled)
         {
             _logger.LogInformation("ManifestWatcherWorker disabled by config.");
             return;
         }
 
-        int pollSec = Math.Clamp(_opt.ManifestWatch.PollIntervalSeconds, 15, 600);
+        int pollSec = Math.Clamp(Opt.ManifestWatch.PollIntervalSeconds, 15, 600);
         _logger.LogInformation(
             "ManifestWatcherWorker started (root={Root}, interval={Sec}s, autoEnqueue={Auto})",
-            _opt.ManifestWatch.RootUnc, pollSec, _opt.ManifestWatch.AutoEnqueueMissing);
+            Opt.ManifestWatch.RootUnc, pollSec, Opt.ManifestWatch.AutoEnqueueMissing);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -61,7 +62,7 @@ public sealed class ManifestWatcherWorker : BackgroundService
                 var dates = new[] { DateTime.Today, DateTime.Today.AddDays(1) };
                 foreach (var dt in dates)
                 {
-                    foreach (var ch in _opt.ManifestWatch.Channels)
+                    foreach (var ch in Opt.ManifestWatch.Channels)
                     {
                         await CheckManifestFolderAsync(dt, ch, stoppingToken);
                     }
@@ -82,8 +83,8 @@ public sealed class ManifestWatcherWorker : BackgroundService
 
     private async Task CheckManifestFolderAsync(DateTime dt, string channelCode, CancellationToken ct)
     {
-        _smbAuth.EnsureConnected(_opt.ManifestWatch.RootUnc);
-        string folder = Path.Combine(_opt.ManifestWatch.RootUnc, dt.ToString("yyyy-MM-dd"), channelCode);
+        _smbAuth.EnsureConnected(Opt.ManifestWatch.RootUnc);
+        string folder = Path.Combine(Opt.ManifestWatch.RootUnc, dt.ToString("yyyy-MM-dd"), channelCode);
         if (!Directory.Exists(folder)) return;
 
         string? manifestPath = Directory.GetFiles(folder, "*_manifest.json")
@@ -230,7 +231,7 @@ public sealed class ManifestWatcherWorker : BackgroundService
             _auditLog.Info("ManifestWatch",
                 $"SYNCED {broadcastDate} {channelCode} file={Path.GetFileName(manifestPath)} rows={itemsPayload.Count} unique={uniqueFilesForEnqueue.Count}");
 
-            if (_opt.ManifestWatch.AutoEnqueueMissing && uniqueFilesForEnqueue.Count > 0)
+            if (Opt.ManifestWatch.AutoEnqueueMissing && uniqueFilesForEnqueue.Count > 0)
             {
                 var files = uniqueFilesForEnqueue.Select(kv => new
                 {

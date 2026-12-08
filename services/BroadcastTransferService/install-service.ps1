@@ -94,8 +94,17 @@ if (-not $existing) {
 sc.exe description $svcName "Semerkand TV 7/24 Automated Playout Clip Transfer & Verification Service" | Out-Null
 sc.exe failure $svcName reset= 86400 actions= restart/5000/restart/15000/restart/30000 | Out-Null
 
+# Create Desktop shortcut for local Config Web UI (http://127.0.0.1:9560/)
+try {
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $urlFile = Join-Path $desktop "Broadcast Transfer Ayarlari.url"
+    Set-Content -Path $urlFile -Value "[InternetShortcut]`r`nURL=http://127.0.0.1:9560/`r`n" -Encoding ASCII
+    Write-Host "  [OK] Masaustu kisayolu olusturuldu: $urlFile" -ForegroundColor Green
+} catch { }
+
 Write-Host ""
 Write-Host "=== KURULUM TAMAMLANDI ===" -ForegroundColor Green
-Write-Host "Servisi baslatip acilis kontrollerini izlemek icin:"
-Write-Host "  Start-Service $svcName"
-Write-Host "  Get-Content `"C:\ProgramData\BroadcastTransferService\logs\transfer_$(Get-Date -Format yyyy-MM-dd).log`" -Wait -Tail 30"
+Write-Host "1) Servisi baslatin:"
+Write-Host "   Start-Service $svcName"
+Write-Host "2) Tarayicidan baglanti & sifre ayar arayuzunu acin (veya masaustundeki kisayola tiklayin):"
+Write-Host "   http://127.0.0.1:9560/"

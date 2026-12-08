@@ -11,6 +11,11 @@ public sealed class TransferServiceOptions
     public string OrchestratorUrl { get; set; } = "http://192.168.100.82:8090";
     public string TransferApiKey { get; set; } = "";
     public string LogDirectory { get; set; } = @"C:\ProgramData\BroadcastTransferService\logs";
+    public int ConfigUiPort { get; set; } = 9560;
+
+    // Configurable media storage roots (checked at startup & editable in Web Config UI)
+    public string MamHighResRoot { get; set; } = @"\\192.168.3.70\tv_mam\HighRes";
+    public string ArchiveRoot { get; set; } = @"\\172.30.6.70\tv_yayin_arsiv";
 
     public int MaxConcurrentTransfers { get; set; } = 2;
     public double MaxBandwidthMBps { get; set; } = 60.0;
@@ -24,9 +29,12 @@ public sealed class TransferServiceOptions
     public SmbCredentialsOptions SmbCredentials { get; set; } = new();
     public Dictionary<string, string> HostRewrites { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["10.34.203.254"] = "192.168.3.254"
+        ["10.34.203.254"] = "172.30.6.70"
     };
-    public Dictionary<string, string> TargetShareOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> TargetShareOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["playout-206-master"] = @"\\192.168.3.206\ClipsSemTV"
+    };
     public ManifestWatchOptions ManifestWatch { get; set; } = new();
 }
 
@@ -51,10 +59,6 @@ public sealed class SmbCredentialsOptions
     public string Username { get; set; } = @"merkez\tv.admin";
     public string Password { get; set; } = "";
 
-    /// <summary>
-    /// Optional per-host override credentials for workgroup servers (e.g. 192.168.3.206, 192.168.3.254)
-    /// that do not accept domain credentials like merkez\tv.admin.
-    /// </summary>
     public Dictionary<string, SmbCredentialPair> HostCredentials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 

@@ -13,23 +13,24 @@ namespace BroadcastTransferService.Workers;
 /// </summary>
 public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
 {
-    private readonly TransferServiceOptions _opt;
+    private readonly LiveConfigStore _cfg;
     private readonly OrchestratorClient _orchestrator;
     private readonly EngineRpcClient _engineRpc;
     private readonly FileTransferExecutor _executor;
     private readonly StartupSelfCheckService _selfCheck;
     private readonly ILogger<HeartbeatAndEngineMonitorWorker> _logger;
     private DateTime _lastSelfCheckUtc = DateTime.MinValue;
+    private TransferServiceOptions Opt => _cfg.Current;
 
     public HeartbeatAndEngineMonitorWorker(
-        IOptions<TransferServiceOptions> options,
+        LiveConfigStore cfg,
         OrchestratorClient orchestrator,
         EngineRpcClient engineRpc,
         FileTransferExecutor executor,
         StartupSelfCheckService selfCheck,
         ILogger<HeartbeatAndEngineMonitorWorker> logger)
     {
-        _opt = options.Value;
+        _cfg = cfg;
         _orchestrator = orchestrator;
         _engineRpc = engineRpc;
         _executor = executor;
@@ -39,7 +40,7 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        int intervalSec = Math.Clamp(_opt.HeartbeatIntervalSeconds, 5, 60);
+        int intervalSec = Math.Clamp(Opt.HeartbeatIntervalSeconds, 5, 60);
         _logger.LogInformation("HeartbeatAndEngineMonitorWorker started (interval={Sec}s)", intervalSec);
 
         // Run comprehensive startup self-check immediately when service boots!
@@ -78,9 +79,9 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
                     ["service_account"] = $"{Environment.UserDomainName}\\{Environment.UserName}",
                     ["process_ram_mb"] = ramMb,
                     ["active_transfers"] = _executor.ActiveTransfers,
-                    ["max_concurrent"] = _opt.MaxConcurrentTransfers,
-                    ["max_bandwidth_mbps"] = _opt.MaxBandwidthMBps,
-                    ["service_version"] = "1.1.0",
+                    ["max_concurrent"] = Opt.MaxConcurrentTransfers,
+                    ["max_bandwidth_mbps"] = Opt.MaxBandwidthMBps,
+                    ["service_version"] = "1.3.0",
                     ["startup_checks"] = checks.Select(c => new
                     {
                         name = c.Name,
@@ -90,12 +91,12 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
                 };
 
                 await _orchestrator.SendHeartbeatAsync(
-                    _opt.NodeId,
-                    _opt.DisplayName,
+                    Opt.NodeId,
+                    Opt.DisplayName,
                     "TRANSFER_SERVICE",
                     "WORKER",
-                    _opt.ChannelCode,
-                    _opt.LocalIp,
+                    Opt.ChannelCode,
+                    Opt.LocalIp,
                     0,
                     anyFailed ? "DEGRADED" : "ONLINE",
                     selfTelemetry,
@@ -110,7 +111,7 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
                     var snap = await _engineRpc.GetStatusAsync(eng.IpAddress, eng.ControlPort, stoppingToken);
                     if (!snap.Reachable) continue; // Orchestrator watchdog will mark OFFLINE after 25s
 
-                    bool lowDisk = snap.ClipsDiskTotalBytes > 0 && snap.ClipsDiskFreeGb < _opt.MinTargetFreeSpaceGb;
+                    bool lowDisk = snap.ClipsDiskTotalBytes > 0 && snap.ClipsDiskFreeGb < Opt.MinTargetFreeSpaceGb;
                     string engStatus = lowDisk ? "DEGRADED" : "ONLINE";
 
                     var engTelemetry = new Dictionary<string, object?>
@@ -129,7 +130,7 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
                         ["clips_disk_total_gb"] = snap.ClipsDiskTotalBytes > 0
                             ? Math.Round(snap.ClipsDiskTotalBytes / (1024.0 * 1024.0 * 1024.0), 1)
                             : 0.0,
-                        ["monitored_by"] = _opt.NodeId
+                        ["monitored_by"] = Opt.NodeId
                     };
 
                     await _orchestrator.SendHeartbeatAsync(

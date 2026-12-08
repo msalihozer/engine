@@ -16,7 +16,7 @@ namespace BroadcastTransferService.Services;
 /// </summary>
 public sealed class FileTransferExecutor
 {
-    private readonly TransferServiceOptions _opt;
+    private readonly LiveConfigStore _cfg;
     private readonly OrchestratorClient _orchestrator;
     private readonly EngineRpcClient _engineRpc;
     private readonly SourcePathResolver _resolver;
@@ -26,9 +26,10 @@ public sealed class FileTransferExecutor
 
     private int _activeTransfers;
     public int ActiveTransfers => Volatile.Read(ref _activeTransfers);
+    private TransferServiceOptions Opt => _cfg.Current;
 
     public FileTransferExecutor(
-        IOptions<TransferServiceOptions> options,
+        LiveConfigStore cfg,
         OrchestratorClient orchestrator,
         EngineRpcClient engineRpc,
         SourcePathResolver resolver,
@@ -36,7 +37,7 @@ public sealed class FileTransferExecutor
         FileAuditLogger auditLog,
         ILogger<FileTransferExecutor> logger)
     {
-        _opt = options.Value;
+        _cfg = cfg;
         _orchestrator = orchestrator;
         _engineRpc = engineRpc;
         _resolver = resolver;
@@ -85,9 +86,9 @@ public sealed class FileTransferExecutor
                         return;
                     }
 
-                    if (preProbe.ClipsDiskTotalBytes > 0 && preProbe.ClipsDiskFreeGb < _opt.MinTargetFreeSpaceGb)
+                    if (preProbe.ClipsDiskTotalBytes > 0 && preProbe.ClipsDiskFreeGb < Opt.MinTargetFreeSpaceGb)
                     {
-                        string msg = $"CRITICAL: Target {job.TargetDeviceId} disk free space is {preProbe.ClipsDiskFreeGb:F1} GB (< {_opt.MinTargetFreeSpaceGb:F0} GB safety threshold).";
+                        string msg = $"CRITICAL: Target {job.TargetDeviceId} disk free space is {preProbe.ClipsDiskFreeGb:F1} GB (< {Opt.MinTargetFreeSpaceGb:F0} GB safety threshold).";
                         _logger.LogError("Job #{JobId}: {Msg}", job.Id, msg);
                         _auditLog.Error("DiskGuard", msg);
                         await _orchestrator.PostAuditAsync("CRITICAL", "ENGINE", "DISK_SPACE_LOW", msg, job.TargetDeviceId, job.Id, ct: ct);
@@ -170,7 +171,7 @@ public sealed class FileTransferExecutor
             await _orchestrator.ReportProgressAsync(
                 job.Id, "COPYING", src.ResolvedPath, destPath, 0, srcLen, 0.0, ct);
 
-            int chunkBytes = Math.Clamp(_opt.CopyChunkBytes, 256 * 1024, 16 * 1024 * 1024);
+            int chunkBytes = Math.Clamp(Opt.CopyChunkBytes, 256 * 1024, 16 * 1024 * 1024);
             byte[] buffer = new byte[chunkBytes];
             long bytesCopied = 0;
             var swTotal = Stopwatch.StartNew();
@@ -178,7 +179,7 @@ public sealed class FileTransferExecutor
             long bytesSinceReport = 0;
 
             // Bandwidth throttle target (bytes/sec; 0 = unlimited)
-            double maxBytesPerSec = _opt.MaxBandwidthMBps > 0 ? _opt.MaxBandwidthMBps * 1024.0 * 1024.0 : 0.0;
+            double maxBytesPerSec = Opt.MaxBandwidthMBps > 0 ? Opt.MaxBandwidthMBps * 1024.0 * 1024.0 : 0.0;
 
             await using (var srcStream = new FileStream(
                 src.ResolvedPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
@@ -322,7 +323,7 @@ public sealed class FileTransferExecutor
     {
         var candidates = new List<string>();
 
-        if (_opt.TargetShareOverrides.TryGetValue(job.TargetDeviceId, out string? ov) && !string.IsNullOrWhiteSpace(ov))
+        if (Opt.TargetShareOverrides.TryGetValue(job.TargetDeviceId, out string? ov) && !string.IsNullOrWhiteSpace(ov))
             candidates.Add(ov.Trim().TrimEnd('\\'));
 
         if (!string.IsNullOrWhiteSpace(job.TargetClipsUnc))

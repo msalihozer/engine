@@ -1,35 +1,64 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using BroadcastTransferService.Models;
-using Microsoft.Extensions.Options;
 
 namespace BroadcastTransferService.Services;
 
 public sealed class OrchestratorClient : IDisposable
 {
-    private readonly HttpClient _http;
-    private readonly TransferServiceOptions _opt;
+    private readonly LiveConfigStore _cfg;
+    private readonly object _httpLock = new();
+    private HttpClient _http;
 
-    public OrchestratorClient(IOptions<TransferServiceOptions> options)
+    public OrchestratorClient(LiveConfigStore cfg)
     {
-        _opt = options.Value;
+        _cfg = cfg;
+        _http = CreateClient(cfg.Current);
+        _cfg.Changed += OnConfigChanged;
+    }
+
+    private void OnConfigChanged(TransferServiceOptions opt)
+    {
+        var fresh = CreateClient(opt);
+        HttpClient old;
+        lock (_httpLock)
+        {
+            old = _http;
+            _http = fresh;
+        }
+        try { old.Dispose(); } catch { }
+    }
+
+    private static HttpClient CreateClient(TransferServiceOptions opt)
+    {
         var handler = new SocketsHttpHandler
         {
             PooledConnectionLifetime = TimeSpan.FromMinutes(2),
             ConnectTimeout = TimeSpan.FromSeconds(5)
         };
-        _http = new HttpClient(handler)
+        string baseUrl = string.IsNullOrWhiteSpace(opt.OrchestratorUrl)
+            ? "http://192.168.100.82:8090"
+            : opt.OrchestratorUrl.Trim().TrimEnd('/');
+        var client = new HttpClient(handler)
         {
-            BaseAddress = new Uri(_opt.OrchestratorUrl.TrimEnd('/') + "/"),
+            BaseAddress = new Uri(baseUrl + "/"),
             Timeout = TimeSpan.FromSeconds(15)
         };
-        _http.DefaultRequestHeaders.Add("X-API-Key", _opt.TransferApiKey);
-        _http.DefaultRequestHeaders.Add("X-Actor-User", "svc-transfer");
-        _http.DefaultRequestHeaders.Add("X-Actor-Device", _opt.NodeId);
-        _http.DefaultRequestHeaders.Add("X-Service-Node", _opt.NodeId);
+        if (!string.IsNullOrWhiteSpace(opt.TransferApiKey))
+            client.DefaultRequestHeaders.Add("X-API-Key", opt.TransferApiKey.Trim());
+        client.DefaultRequestHeaders.Add("X-Actor-User", "svc-transfer");
+        client.DefaultRequestHeaders.Add("X-Actor-Device", opt.NodeId);
+        client.DefaultRequestHeaders.Add("X-Service-Node", opt.NodeId);
+        return client;
     }
 
-    public void Dispose() => _http.Dispose();
+    private HttpClient Client { get { lock (_httpLock) return _http; } }
+
+    public void Dispose()
+    {
+        _cfg.Changed -= OnConfigChanged;
+        lock (_httpLock) _http.Dispose();
+    }
 
     public async Task<bool> SendHeartbeatAsync(
         string deviceId,
@@ -55,13 +84,13 @@ public sealed class OrchestratorClient : IDisposable
             status,
             telemetry
         };
-        using var resp = await _http.PostAsJsonAsync("api/v1/devices/heartbeat", payload, ct);
+        using var resp = await Client.PostAsJsonAsync("api/v1/devices/heartbeat", payload, ct);
         return resp.IsSuccessStatusCode;
     }
 
     public async Task<List<DeviceDto>> GetEngineDevicesAsync(CancellationToken ct)
     {
-        using var resp = await _http.GetAsync("api/v1/devices?device_type=ENGINE&active_only=true", ct);
+        using var resp = await Client.GetAsync("api/v1/devices?device_type=ENGINE&active_only=true", ct);
         resp.EnsureSuccessStatusCode();
         var data = await resp.Content.ReadFromJsonAsync<DevicesResponse>(cancellationToken: ct);
         return data?.Devices ?? new List<DeviceDto>();
@@ -69,13 +98,14 @@ public sealed class OrchestratorClient : IDisposable
 
     public async Task<List<TransferJobDto>> ClaimJobsAsync(int maxJobs, CancellationToken ct)
     {
+        var opt = _cfg.Current;
         var payload = new
         {
-            worker_node = _opt.NodeId,
+            worker_node = opt.NodeId,
             max_jobs = maxJobs,
-            lease_seconds = _opt.LeaseSeconds
+            lease_seconds = opt.LeaseSeconds
         };
-        using var resp = await _http.PostAsJsonAsync("api/v1/transfers/claim", payload, ct);
+        using var resp = await Client.PostAsJsonAsync("api/v1/transfers/claim", payload, ct);
         resp.EnsureSuccessStatusCode();
         var data = await resp.Content.ReadFromJsonAsync<ClaimJobsResponse>(cancellationToken: ct);
         return data?.Jobs ?? new List<TransferJobDto>();
@@ -91,18 +121,19 @@ public sealed class OrchestratorClient : IDisposable
         double speedMbps,
         CancellationToken ct)
     {
+        var opt = _cfg.Current;
         var payload = new
         {
-            worker_node = _opt.NodeId,
+            worker_node = opt.NodeId,
             status,
             resolved_source_path = resolvedSourcePath,
             dest_path = destPath,
             bytes_copied = bytesCopied,
             total_bytes = totalBytes,
             speed_mbps = Math.Round(speedMbps, 2),
-            lease_seconds = _opt.LeaseSeconds
+            lease_seconds = opt.LeaseSeconds
         };
-        using var resp = await _http.PostAsJsonAsync($"api/v1/transfers/{jobId}/progress", payload, ct);
+        using var resp = await Client.PostAsJsonAsync($"api/v1/transfers/{jobId}/progress", payload, ct);
         return resp.IsSuccessStatusCode;
     }
 
@@ -118,9 +149,10 @@ public sealed class OrchestratorClient : IDisposable
         string note,
         CancellationToken ct)
     {
+        var opt = _cfg.Current;
         var payload = new
         {
-            worker_node = _opt.NodeId,
+            worker_node = opt.NodeId,
             status,
             resolved_source_path = resolvedSourcePath,
             dest_path = destPath,
@@ -130,7 +162,7 @@ public sealed class OrchestratorClient : IDisposable
             engine_probe_ok = engineProbeOk,
             note
         };
-        using var resp = await _http.PostAsJsonAsync($"api/v1/transfers/{jobId}/complete", payload, ct);
+        using var resp = await Client.PostAsJsonAsync($"api/v1/transfers/{jobId}/complete", payload, ct);
         resp.EnsureSuccessStatusCode();
     }
 
@@ -142,21 +174,22 @@ public sealed class OrchestratorClient : IDisposable
         int? retryAfterSeconds = null,
         CancellationToken ct = default)
     {
+        var opt = _cfg.Current;
         var payload = new
         {
-            worker_node = _opt.NodeId,
+            worker_node = opt.NodeId,
             error_message = errorMessage,
             deferred_on_air = deferredOnAir,
             permanent,
             retry_after_seconds = retryAfterSeconds
         };
-        using var resp = await _http.PostAsJsonAsync($"api/v1/transfers/{jobId}/fail", payload, ct);
+        using var resp = await Client.PostAsJsonAsync($"api/v1/transfers/{jobId}/fail", payload, ct);
         resp.EnsureSuccessStatusCode();
     }
 
     public async Task<JsonDocument?> SyncPlaylistAsync(object payload, CancellationToken ct)
     {
-        using var resp = await _http.PostAsJsonAsync("api/v1/playlists/sync", payload, ct);
+        using var resp = await Client.PostAsJsonAsync("api/v1/playlists/sync", payload, ct);
         resp.EnsureSuccessStatusCode();
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
@@ -164,7 +197,7 @@ public sealed class OrchestratorClient : IDisposable
 
     public async Task EnqueueTransfersAsync(object payload, CancellationToken ct)
     {
-        using var resp = await _http.PostAsJsonAsync("api/v1/transfers/enqueue", payload, ct);
+        using var resp = await Client.PostAsJsonAsync("api/v1/transfers/enqueue", payload, ct);
         resp.EnsureSuccessStatusCode();
     }
 
@@ -190,7 +223,7 @@ public sealed class OrchestratorClient : IDisposable
                 message,
                 details = details ?? new Dictionary<string, object?>()
             };
-            using var resp = await _http.PostAsJsonAsync("api/v1/audit", payload, ct);
+            using var resp = await Client.PostAsJsonAsync("api/v1/audit", payload, ct);
         }
         catch { }
     }

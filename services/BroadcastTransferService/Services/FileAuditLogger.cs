@@ -29,6 +29,24 @@ public sealed class FileAuditLogger
     public void Warn(string component, string message) => Write("WARN", component, message);
     public void Error(string component, string message) => Write("ERROR", component, message);
 
+    public string[] ReadRecentLines(int maxLines = 40)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                string path = Path.Combine(_logDir, $"transfer_{DateTime.Now:yyyy-MM-dd}.log");
+                if (!File.Exists(path)) return Array.Empty<string>();
+                var lines = File.ReadAllLines(path, Encoding.UTF8);
+                return lines.Length <= maxLines ? lines : lines[^maxLines..];
+            }
+            catch
+            {
+                return Array.Empty<string>();
+            }
+        }
+    }
+
     private void Write(string level, string component, string message)
     {
         var now = DateTime.Now;

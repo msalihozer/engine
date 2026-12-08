@@ -331,7 +331,7 @@ public static class DailyManifestLoader
         if (string.IsNullOrWhiteSpace(path)) return "";
         string p = path.Trim().Replace('/', '\\');
         if (p.StartsWith(@"\\10.34.203.254\", StringComparison.OrdinalIgnoreCase))
-            return @"\\192.168.3.254\" + p.Substring(@"\\10.34.203.254\".Length);
+            return @"\\172.30.6.70\" + p.Substring(@"\\10.34.203.254\".Length);
         return p;
     }
 
