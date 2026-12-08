@@ -21,6 +21,7 @@ public sealed class TransferServiceOptions
     public int HeartbeatIntervalSeconds { get; set; } = 10;
 
     public MamSqlOptions MamSql { get; set; } = new();
+    public SmbCredentialsOptions SmbCredentials { get; set; } = new();
     public Dictionary<string, string> HostRewrites { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
         ["10.34.203.254"] = "192.168.3.254"
@@ -37,6 +38,12 @@ public sealed class MamSqlOptions
     public string Password { get; set; } = "Passw0rd*";
     public int HighResStorageId { get; set; } = 1;
     public int[] FallbackBackupStorageIds { get; set; } = [5, 6];
+}
+
+public sealed class SmbCredentialsOptions
+{
+    public string Username { get; set; } = @"merkez\tv.admin";
+    public string Password { get; set; } = "";
 }
 
 public sealed class ManifestWatchOptions

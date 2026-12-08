@@ -26,6 +26,7 @@ public sealed class StartupSelfCheckService
     private readonly TransferServiceOptions _opt;
     private readonly OrchestratorClient _orchestrator;
     private readonly EngineRpcClient _engineRpc;
+    private readonly SmbShareAuthenticator _smbAuth;
     private readonly FileAuditLogger _auditLog;
     private readonly ILogger<StartupSelfCheckService> _logger;
 
@@ -36,12 +37,14 @@ public sealed class StartupSelfCheckService
         IOptions<TransferServiceOptions> options,
         OrchestratorClient orchestrator,
         EngineRpcClient engineRpc,
+        SmbShareAuthenticator smbAuth,
         FileAuditLogger auditLog,
         ILogger<StartupSelfCheckService> logger)
     {
         _opt = options.Value;
         _orchestrator = orchestrator;
         _engineRpc = engineRpc;
+        _smbAuth = smbAuth;
         _auditLog = auditLog;
         _logger = logger;
     }
@@ -51,17 +54,17 @@ public sealed class StartupSelfCheckService
         var results = new List<SelfCheckItem>();
         DateTime now = DateTime.UtcNow;
 
-        // 1. Service Identity Check
+        // 1. Service Identity & SMB Credential Check
         string identity = $"{Environment.UserDomainName}\\{Environment.UserName}";
         bool isSystem = Environment.UserName.EndsWith("$", StringComparison.OrdinalIgnoreCase) ||
                         Environment.UserName.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase);
-        results.Add(new SelfCheckItem(
-            "service_identity",
-            !isSystem,
-            isSystem
-                ? $"Running as {identity} (UYARI: LocalSystem SMB paylasimlarina erisemeyebilir; merkez\\tv.admin onerilir)"
-                : $"Running as {identity}",
-            now));
+        bool identityOk = !isSystem || _smbAuth.HasConfiguredCredentials;
+        string identityDetail = isSystem
+            ? (_smbAuth.HasConfiguredCredentials
+                ? $"Running as {identity} (Workgroup mode + SMB auth as {_opt.SmbCredentials.Username})"
+                : $"Running as {identity} without SmbCredentials in appsettings.json!")
+            : $"Running as {identity}";
+        results.Add(new SelfCheckItem("service_identity", identityOk, identityDetail, now));
 
         // 2. Orchestrator API & Key Check
         bool orchOk = false;
@@ -169,23 +172,12 @@ public sealed class StartupSelfCheckService
         return results;
     }
 
-    private static SelfCheckItem CheckDirectory(string name, string uncPath, DateTime now)
+    private SelfCheckItem CheckDirectory(string name, string uncPath, DateTime now)
     {
         if (string.IsNullOrWhiteSpace(uncPath))
             return new SelfCheckItem(name, false, "Path not configured", now);
-        try
-        {
-            bool exists = Directory.Exists(uncPath);
-            return new SelfCheckItem(
-                name,
-                exists,
-                exists ? $"Accessible: {uncPath}" : $"Not accessible or missing: {uncPath}",
-                now);
-        }
-        catch (Exception ex)
-        {
-            return new SelfCheckItem(name, false, $"SMB error ({uncPath}): {ex.Message}", now);
-        }
+        var (ok, detail) = _smbAuth.EnsureConnected(uncPath);
+        return new SelfCheckItem(name, ok, detail, now);
     }
 
     private SelfCheckItem CheckTarget206Share(string deviceId, string ip, string configuredUnc, DateTime now)
@@ -197,8 +189,8 @@ public sealed class StartupSelfCheckService
             candidates.Add(configuredUnc);
         if (!string.IsNullOrWhiteSpace(ip))
         {
-            candidates.Add($@"\\{ip}\Clips");
             candidates.Add($@"\\{ip}\ClipsSemTV");
+            candidates.Add($@"\\{ip}\Clips");
         }
 
         var unique = candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -206,6 +198,7 @@ public sealed class StartupSelfCheckService
         {
             try
             {
+                if (dir.StartsWith(@"\\")) _smbAuth.EnsureConnected(dir);
                 if (Directory.Exists(dir))
                 {
                     // Also verify write permission with a tiny temp probe file

@@ -19,6 +19,7 @@ public sealed class ManifestWatcherWorker : BackgroundService
     private readonly TransferServiceOptions _opt;
     private readonly OrchestratorClient _orchestrator;
     private readonly SourcePathResolver _resolver;
+    private readonly SmbShareAuthenticator _smbAuth;
     private readonly FileAuditLogger _auditLog;
     private readonly ILogger<ManifestWatcherWorker> _logger;
 
@@ -28,12 +29,14 @@ public sealed class ManifestWatcherWorker : BackgroundService
         IOptions<TransferServiceOptions> options,
         OrchestratorClient orchestrator,
         SourcePathResolver resolver,
+        SmbShareAuthenticator smbAuth,
         FileAuditLogger auditLog,
         ILogger<ManifestWatcherWorker> logger)
     {
         _opt = options.Value;
         _orchestrator = orchestrator;
         _resolver = resolver;
+        _smbAuth = smbAuth;
         _auditLog = auditLog;
         _logger = logger;
     }
@@ -79,6 +82,7 @@ public sealed class ManifestWatcherWorker : BackgroundService
 
     private async Task CheckManifestFolderAsync(DateTime dt, string channelCode, CancellationToken ct)
     {
+        _smbAuth.EnsureConnected(_opt.ManifestWatch.RootUnc);
         string folder = Path.Combine(_opt.ManifestWatch.RootUnc, dt.ToString("yyyy-MM-dd"), channelCode);
         if (!Directory.Exists(folder)) return;
 

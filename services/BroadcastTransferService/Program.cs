@@ -15,6 +15,7 @@ builder.Services.Configure<TransferServiceOptions>(
     builder.Configuration.GetSection(TransferServiceOptions.SectionName));
 
 builder.Services.AddSingleton<FileAuditLogger>();
+builder.Services.AddSingleton<SmbShareAuthenticator>();
 builder.Services.AddSingleton<OrchestratorClient>();
 builder.Services.AddSingleton<EngineRpcClient>();
 builder.Services.AddSingleton<SourcePathResolver>();

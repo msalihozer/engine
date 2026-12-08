@@ -21,13 +21,16 @@ public sealed record SourceResolutionResult(
 public sealed class SourcePathResolver
 {
     private readonly TransferServiceOptions _opt;
+    private readonly SmbShareAuthenticator _smbAuth;
     private readonly ILogger<SourcePathResolver> _logger;
 
     public SourcePathResolver(
         IOptions<TransferServiceOptions> options,
+        SmbShareAuthenticator smbAuth,
         ILogger<SourcePathResolver> logger)
     {
         _opt = options.Value;
+        _smbAuth = smbAuth;
         _logger = logger;
     }
 
@@ -86,7 +89,7 @@ public sealed class SourcePathResolver
         return new SourceResolutionResult(false, "", "NONE", 0, checkedPaths);
     }
 
-    private static bool TryVerifyReadableFile(string path, List<string> checkedPaths, out long sizeBytes)
+    private bool TryVerifyReadableFile(string path, List<string> checkedPaths, out long sizeBytes)
     {
         sizeBytes = 0;
         if (string.IsNullOrWhiteSpace(path)) return false;
@@ -95,6 +98,10 @@ public sealed class SourcePathResolver
 
         try
         {
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && dir.StartsWith(@"\\"))
+                _smbAuth.EnsureConnected(dir);
+
             if (!File.Exists(path)) return false;
             var fi = new FileInfo(path);
             if (fi.Length <= 0) return false;

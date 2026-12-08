@@ -20,6 +20,7 @@ public sealed class FileTransferExecutor
     private readonly OrchestratorClient _orchestrator;
     private readonly EngineRpcClient _engineRpc;
     private readonly SourcePathResolver _resolver;
+    private readonly SmbShareAuthenticator _smbAuth;
     private readonly FileAuditLogger _auditLog;
     private readonly ILogger<FileTransferExecutor> _logger;
 
@@ -31,6 +32,7 @@ public sealed class FileTransferExecutor
         OrchestratorClient orchestrator,
         EngineRpcClient engineRpc,
         SourcePathResolver resolver,
+        SmbShareAuthenticator smbAuth,
         FileAuditLogger auditLog,
         ILogger<FileTransferExecutor> logger)
     {
@@ -38,6 +40,7 @@ public sealed class FileTransferExecutor
         _orchestrator = orchestrator;
         _engineRpc = engineRpc;
         _resolver = resolver;
+        _smbAuth = smbAuth;
         _auditLog = auditLog;
         _logger = logger;
     }
@@ -347,6 +350,7 @@ public sealed class FileTransferExecutor
         {
             try
             {
+                if (dir.StartsWith(@"\\")) _smbAuth.EnsureConnected(dir);
                 if (Directory.Exists(dir))
                 {
                     return (true, dir, Path.Combine(dir, job.TargetFileName), "");
