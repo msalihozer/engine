@@ -54,8 +54,18 @@ public sealed class DailySyncRow : INotifyPropertyChanged
     public string ErrorText
     {
         get => _errorText;
-        set { if (_errorText != value) { _errorText = value; OnPropertyChanged(); } }
+        set
+        {
+            if (_errorText == value) return;
+            _errorText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TooltipText));
+        }
     }
+
+    public string TooltipText => string.IsNullOrWhiteSpace(ErrorText)
+        ? $"{Title} ({TargetFileName}) — Durum: {Status}"
+        : $"{Title} ({TargetFileName})\nDurum: {Status}\nDetay: {ErrorText}";
 
     private long? _activeJobId;
     public long? ActiveJobId

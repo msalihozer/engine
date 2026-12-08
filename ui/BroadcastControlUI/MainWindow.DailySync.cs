@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -15,16 +16,52 @@ public partial class MainWindow
     private List<DailySyncRow> _dailyAllRows = new();
     private DailyManifestLoadResult? _currentManifest;
     private long? _currentOrchestratorPlaylistId;
+    private string _lastAddedManifestKey = "";
     private bool _dailySyncPollBusy;
+
+    private static readonly CultureInfo TrCulture = CultureInfo.GetCultureInfo("tr-TR");
 
     private void InitializeDailySyncFeature()
     {
         _orch = new OrchestratorApiService(_settings);
         DailySyncGrid.ItemsSource = _dailyVisibleRows;
         DailySyncDatePicker.SelectedDate = DateTime.Today;
+        UpdateDailyDateLabel();
         DailySyncChannelCombo.Text = string.IsNullOrWhiteSpace(_settings.PlaylistChannelCode)
             ? "Semerkand_HD"
             : _settings.PlaylistChannelCode;
+        UpdateDailyActionButtonsState();
+    }
+
+    private void UpdateDailyDateLabel()
+    {
+        DateTime dt = DailySyncDatePicker.SelectedDate ?? DateTime.Today;
+        DailySelectedDateLabel.Text = dt.ToString("dd.MM.yyyy dddd", TrCulture);
+    }
+
+    private void DailySyncDatePicker_SelectedDateChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        UpdateDailyDateLabel();
+        UpdateDailyActionButtonsState();
+    }
+
+    private void DailyDatePrevBtn_Click(object sender, RoutedEventArgs e)
+    {
+        DailySyncDatePicker.SelectedDate = (DailySyncDatePicker.SelectedDate ?? DateTime.Today).AddDays(-1);
+    }
+
+    private void DailyDateNextBtn_Click(object sender, RoutedEventArgs e)
+    {
+        DailySyncDatePicker.SelectedDate = (DailySyncDatePicker.SelectedDate ?? DateTime.Today).AddDays(1);
+    }
+
+    private void DailyDateTodayBtn_Click(object sender, RoutedEventArgs e) => DailySyncDatePicker.SelectedDate = DateTime.Today;
+    private void DailyDateTomorrowBtn_Click(object sender, RoutedEventArgs e) => DailySyncDatePicker.SelectedDate = DateTime.Today.AddDays(1);
+
+    private void OnEnginePlaylistCleared()
+    {
+        _lastAddedManifestKey = "";
+        UpdateDailyActionButtonsState();
     }
 
     private void ApplyOrchestratorSettingsToUi()
@@ -39,6 +76,39 @@ public partial class MainWindow
     }
 
     // =========================================================================
+    // TURKISH ERROR TRANSLATION (CLEAR BROADCAST OPERATOR MESSAGES)
+    // =========================================================================
+
+    private static string TranslateErrorToTurkish(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        string low = raw.ToLowerInvariant();
+
+        if (low.Contains("source file not found"))
+        {
+            int idx = raw.IndexOf("Checked:", StringComparison.OrdinalIgnoreCase);
+            string checkedPart = idx >= 0 ? "\nKontrol edilen yollar: " + raw.Substring(idx + 8).Trim() : "";
+            return "Dosya kaynak depolarda (MAM HighRes / Yayın Arşivi) bulunamadı. Aşağıdan dosya adını veya kaynak yolunu kontrol edip düzeltebilirsiniz." + checkedPart;
+        }
+        if (low.Contains("lease lost") || low.Contains("lease expired"))
+            return "Transfer zaman aşımına uğradı veya iş iptal edildi (sistem otomatik tekrar deneyecek).";
+        if (low.Contains("on-air") || low.Contains("cued"))
+            return "Dosya şu an 206'da yayında (ON-AIR) veya sıradaki klip (CUED) — yayın güvenliği için 60 sn ertelendi.";
+        if (low.Contains("disk_space_low") || low.Contains("disk free space"))
+            return "KRİTİK: 206 diskinde boş alan 50 GB altına düştü — transfer güvenlik amacıyla durduruldu!";
+        if (low.Contains("destination share unreachable"))
+            return "206 hedef paylaşımına (ClipsSemTV) erişilemedi. 202 sunucusundaki bağlantı ayarlarını kontrol edin.";
+        if (low.Contains("integrity verification failed"))
+            return "Kopyalanan dosya bütünlük kontrolünden (boyut / SHA-256) geçemedi — otomatik yeniden deneniyor.";
+        if (low.Contains("ffmpeg probe rejected"))
+            return "206 motoru aktarılan dosyayı bozuk veya okunamaz olarak reddetti.";
+        if (low.Contains("transfer exception:"))
+            return "Transfer sırasında ağ veya dosya erişim hatası: " + raw.Substring(raw.IndexOf(':') + 1).Trim();
+
+        return raw;
+    }
+
+    // =========================================================================
     // AUTOMATIC STARTUP & ENGINE-CONNECT HEALTH CHECKS (5 NODES)
     // =========================================================================
 
@@ -47,9 +117,9 @@ public partial class MainWindow
         var details = new List<string>();
         bool anyIssue = false;
 
-        // 1. Engine 206 check
+        // 1. Playout Engine check
         bool engOk = _rpc.IsConnected;
-        string engTxt = engOk ? $"206: OK" : "206: OFFLINE";
+        string engTxt = engOk ? "Yayın Motoru: Bağlı" : "Yayın Motoru: Kapalı";
         if (engOk)
         {
             var verifyResp = await _rpc.CallAsync("playlist.verify_files");
@@ -58,30 +128,30 @@ public partial class MainWindow
                 int miss = mcEl.GetInt32();
                 if (miss > 0)
                 {
-                    engTxt = $"206: {miss} EKSİK";
-                    details.Add($"206 Playlist'te {miss} eksik dosya var.");
+                    engTxt = $"Yayın Motoru: {miss} Eksik";
+                    details.Add($"Yayın akışında {miss} eksik dosya bulunuyor.");
                     anyIssue = true;
                 }
             }
         }
         else
         {
-            details.Add($"206 Engine ({_settings.EngineHost}:{_settings.EnginePort}) erişilemedi.");
+            details.Add($"Yayın Motoru ({_settings.EngineHost}:{_settings.EnginePort}) erişilemedi.");
             anyIssue = true;
         }
-        SetHealthBadge(BadgeCheckEngine, TxtCheckEngine, engTxt, engOk && !engTxt.Contains("EKSİK"), engOk && engTxt.Contains("EKSİK"));
+        SetHealthBadge(BadgeCheckEngine, TxtCheckEngine, engTxt, engOk && !engTxt.Contains("Eksik"), engOk && engTxt.Contains("Eksik"));
 
-        // 2. Orchestrator 82 & Transfer Service 202 check
+        // 2. Merkez API & Transfer Servisi check
         bool orchOk = false;
         bool xferOk = false;
         bool xferDegraded = false;
-        string xferBadgeText = "202 Xfer: --";
+        string xferBadgeText = "Transfer Servisi: --";
 
         if (_orch != null)
         {
             var (ok, msg, devices) = await _orch.CheckHealthAndDevicesAsync();
             orchOk = ok;
-            TopOrchBadge.Text = ok ? "ORCH: BAĞLI" : "ORCH: HATA";
+            TopOrchBadge.Text = ok ? "MERKEZ: BAĞLI" : "MERKEZ: HATA";
             TopOrchBadge.Foreground = ok ? Brushes.LightGreen : Brushes.OrangeRed;
             SetOrchStatusText.Text = msg;
 
@@ -99,11 +169,11 @@ public partial class MainWindow
                 {
                     xferOk = xfer.Status == "ONLINE";
                     xferDegraded = xfer.Status == "DEGRADED";
-                    xferBadgeText = $"202 Xfer: {xfer.Status}";
-                    TopTransfer202Badge.Text = xferBadgeText;
+                    string trStatus = xferOk ? "Aktif" : (xferDegraded ? "Uyarılı" : "Çevrimdışı");
+                    xferBadgeText = $"Transfer Servisi: {trStatus}";
+                    TopTransfer202Badge.Text = $"TRANSFER: {trStatus.ToUpper(TrCulture)}";
                     TopTransfer202Badge.Foreground = xferOk ? Brushes.LightGreen : (xferDegraded ? Brushes.Orange : Brushes.OrangeRed);
 
-                    // Surface any remote 202 startup_checks failures directly in the Controller!
                     if (xfer.TelemetryJson.ValueKind == JsonValueKind.Object &&
                         xfer.TelemetryJson.TryGetProperty("startup_checks", out var scEl) &&
                         scEl.ValueKind == JsonValueKind.Array)
@@ -115,7 +185,7 @@ public partial class MainWindow
                             {
                                 string cname = chk.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
                                 string cdet = chk.TryGetProperty("detail", out var dEl) ? (dEl.GetString() ?? "") : "";
-                                details.Add($"202 [{cname}]: {cdet}");
+                                details.Add($"Transfer Servisi [{cname}]: {cdet}");
                                 anyIssue = true;
                             }
                         }
@@ -123,36 +193,36 @@ public partial class MainWindow
 
                     if (!xferOk && !xferDegraded)
                     {
-                        details.Add("202 BroadcastTransferService çevrimdışı (OFFLINE).");
+                        details.Add("Transfer Servisi çevrimdışı (çalışmıyor).");
                         anyIssue = true;
                     }
                 }
                 else
                 {
-                    xferBadgeText = "202 Xfer: KAYIT YOK";
-                    TopTransfer202Badge.Text = xferBadgeText;
+                    xferBadgeText = "Transfer Servisi: Kayıt Yok";
+                    TopTransfer202Badge.Text = "TRANSFER: KAYIT YOK";
                     TopTransfer202Badge.Foreground = Brushes.Orange;
                     anyIssue = true;
                 }
             }
         }
-        SetHealthBadge(BadgeCheckOrch, TxtCheckOrch, orchOk ? "82 Orch: OK" : "82 Orch: HATA", orchOk, false);
+        SetHealthBadge(BadgeCheckOrch, TxtCheckOrch, orchOk ? "Merkez API: Bağlı" : "Merkez API: Hata", orchOk, false);
         SetHealthBadge(BadgeCheck202, TxtCheck202, xferBadgeText, xferOk, xferDegraded);
 
-        // 3. Libero MAM SQL 254 check
+        // 3. Libero MAM SQL check
         var (mamOk, mamMsg, _) = await _mam.TestConnectionAsync();
-        SetHealthBadge(BadgeCheckMam, TxtCheckMam, mamOk ? "254 MAM: OK" : "254 MAM: HATA", mamOk, false);
+        SetHealthBadge(BadgeCheckMam, TxtCheckMam, mamOk ? "MAM Arşiv: Bağlı" : "MAM Arşiv: Hata", mamOk, false);
         if (!mamOk) { details.Add(mamMsg); anyIssue = true; }
 
-        // 4. Playlist SMB share (\\172.30.6.70\tv_it\Yayin_Listeleri) check
+        // 4. Playlist SMB share check
         var (smbOk, smbMsg) = await Task.Run(() =>
             NetworkShareHelper.EnsureShareConnected(
                 _settings.PlaylistShareRoot, _settings.SmbUsername, _settings.GetSmbPassword()));
-        SetHealthBadge(BadgeCheckSmb, TxtCheckSmb, smbOk ? "70 Liste: OK" : "70 Liste: HATA", smbOk, false);
+        SetHealthBadge(BadgeCheckSmb, TxtCheckSmb, smbOk ? "Yayın Listeleri: Bağlı" : "Yayın Listeleri: Hata", smbOk, false);
         if (!smbOk) { details.Add(smbMsg); anyIssue = true; }
 
         DailyHealthDetailsText.Text = details.Count == 0
-            ? $"✓ Tüm sistem kontrolleri başarılı ({DateTime.Now:HH:mm:ss})."
+            ? $"✓ Tüm bağlantılar sağlıklı ({DateTime.Now:HH:mm:ss})."
             : string.Join(Environment.NewLine, details.Take(6));
         DailyHealthDetailsText.Foreground = anyIssue ? Brushes.Khaki : Brushes.LightGreen;
 
@@ -196,7 +266,7 @@ public partial class MainWindow
 
     private async void RunStartupHealthChecksBtn_Click(object sender, RoutedEventArgs e)
     {
-        DailyHealthDetailsText.Text = "Tüm sistem kontrolleri çalıştırılıyor...";
+        DailyHealthDetailsText.Text = "Tüm bağlantılar kontrol ediliyor...";
         await RunAllSystemChecksAsync();
     }
 
@@ -225,11 +295,33 @@ public partial class MainWindow
     }
 
     // =========================================================================
-    // DAILY PLAYLIST AUTO-LOAD, 206 VERIFY, 202 TRANSFER & DIFF TRACKING
+    // DAILY PLAYLIST AUTO-LOAD, 206 VERIFY, 202 TRANSFER & SMART BUTTON STATES
     // =========================================================================
 
-    private void DailyDateTodayBtn_Click(object sender, RoutedEventArgs e) => DailySyncDatePicker.SelectedDate = DateTime.Today;
-    private void DailyDateTomorrowBtn_Click(object sender, RoutedEventArgs e) => DailySyncDatePicker.SelectedDate = DateTime.Today.AddDays(1);
+    private string CurrentManifestKey =>
+        _currentManifest == null ? "" : $"{_currentManifest.BroadcastDate}|{_currentManifest.ChannelCode}|{_currentManifest.ManifestSha256}";
+
+    private void UpdateDailyActionButtonsState()
+    {
+        bool hasList = _currentManifest != null && _dailyAllRows.Count > 0;
+        int missingOrErrCount = _dailyAllRows.Count(r => r.Status is "EKSİK" or "HATA");
+
+        // "Eksikleri Transfer Et" becomes disabled when no list is loaded OR zero missing/error items remain!
+        DailyTransferMissingBtn.IsEnabled = hasList && missingOrErrCount > 0;
+        DailyTransferMissingBtn.Content = !hasList
+            ? "🚀 Eksikleri Transfer Et"
+            : (missingOrErrCount > 0 ? $"🚀 Eksikleri Transfer Et ({missingOrErrCount})" : "✓ Eksik Dosya Yok");
+        DailyTransferMissingBtn.Opacity = DailyTransferMissingBtn.IsEnabled ? 1.0 : 0.45;
+
+        // "Listeyi Ekle" becomes disabled if this exact day/channel/manifest was already added to 206!
+        bool alreadyAddedSameDay = hasList &&
+                                   !string.IsNullOrEmpty(_lastAddedManifestKey) &&
+                                   _lastAddedManifestKey == CurrentManifestKey &&
+                                   _playlist.Count > 0;
+        DailyAddListBtn.IsEnabled = hasList && !alreadyAddedSameDay;
+        DailyAddListBtn.Content = alreadyAddedSameDay ? "✓ Liste Eklendi" : "➕ Listeyi Ekle";
+        DailyAddListBtn.Opacity = DailyAddListBtn.IsEnabled ? 1.0 : 0.45;
+    }
 
     private async void DailyFetchAndCheckBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -238,10 +330,10 @@ public partial class MainWindow
             ? _settings.PlaylistChannelCode
             : DailySyncChannelCombo.Text.Trim();
 
-        DailySyncSummaryText.Text = $"Liste okunuyor ({targetDate:yyyy-MM-dd} / {channel})...";
+        DailySyncSummaryText.Text = $"Liste okunuyor ({targetDate:dd.MM.yyyy} / {channel})...";
         DailySyncDiffBanner.Visibility = Visibility.Collapsed;
 
-        // 1. Ensure SMB connection (using merkez\tv.admin if configured)
+        // 1. Ensure SMB connection
         var (smbOk, smbMsg) = await Task.Run(() =>
             NetworkShareHelper.EnsureShareConnected(
                 _settings.PlaylistShareRoot, _settings.SmbUsername, _settings.GetSmbPassword()));
@@ -268,10 +360,10 @@ public partial class MainWindow
         _currentManifest = loaded;
         _dailyAllRows = loaded.Items;
 
-        // 3. Check physical existence on 206 Engine (fast clips.check_batch OR fallback clips.list)
+        // 3. Check physical existence on 206 Engine
         await CheckDailyRowsAgainstEngineAsync();
 
-        // 4. Sync manifest to Orchestrator 82 (tracks version history & manifest diffs!)
+        // 4. Sync manifest to Orchestrator (tracks version history & manifest diffs!)
         if (_orch != null && _orch.IsConfigured)
         {
             var syncRes = await _orch.SyncPlaylistAsync(loaded);
@@ -287,10 +379,9 @@ public partial class MainWindow
             }
             else
             {
-                DailyHealthDetailsText.Text = $"Orchestrator sync uyarısı: {syncRes.Error}";
+                DailyHealthDetailsText.Text = $"Orchestrator senkronizasyon uyarısı: {syncRes.Error}";
             }
 
-            // 5. Merge live transfer statuses from Orchestrator
             await RefreshDailyTransferStatusesAsync();
         }
 
@@ -312,7 +403,6 @@ public partial class MainWindow
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // Prefer v1.5.0-sync fast clips.check_batch (<10ms for 100 files!)
         var batchResp = await _rpc.CallAsync("clips.check_batch", new { file_names = uniqueNames, probe_existing = false });
         if (batchResp.Ok && batchResp.Result.TryGetProperty("files", out var filesEl))
         {
@@ -329,7 +419,8 @@ public partial class MainWindow
                 if (map.TryGetValue(r.TargetFileName, out var info))
                 {
                     r.Status = info.Exists ? "HAZIR" : "EKSİK";
-                    r.ProgressText = info.Exists ? (info.OnAir ? "ON-AIR" : "206'da") : "Yok";
+                    r.ProgressText = info.Exists ? (info.OnAir ? "ON-AIR" : "Sunucuda ✓") : "Yok";
+                    if (info.Exists) r.ErrorText = "";
                 }
                 else
                 {
@@ -340,24 +431,19 @@ public partial class MainWindow
             return;
         }
 
-        // Fallback for v1.4.0 Engine (before v1.5.0-sync upgrade): use clips.list snapshot
         await RefreshLocalClipsAsync(false);
         var existingSet = new HashSet<string>(_allLocalClips.Select(c => c.FileName), StringComparer.OrdinalIgnoreCase);
         foreach (var r in _dailyAllRows)
         {
             bool ex = existingSet.Contains(r.TargetFileName);
             r.Status = ex ? "HAZIR" : "EKSİK";
-            r.ProgressText = ex ? "206'da" : "Yok";
+            r.ProgressText = ex ? "Sunucuda ✓" : "Yok";
         }
     }
 
     private async void DailyEnqueueMissingBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentManifest == null || _dailyAllRows.Count == 0)
-        {
-            MessageBox.Show("Önce 'Listeyi Çek & Kontrol Et' ile günlük listeyi yükleyin.", "Bilgi", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        if (_currentManifest == null || _dailyAllRows.Count == 0) return;
         if (_orch == null || !_orch.IsConfigured)
         {
             MessageBox.Show("Orchestrator API anahtarı (CONTROLLER_API_KEY) ayarlı değil. Ayarlar'dan girin.", "Ayar Gerekli", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -370,11 +456,11 @@ public partial class MainWindow
 
         if (missingRows.Count == 0)
         {
-            MessageBox.Show("Listedeki tüm klipler 206 üzerinde zaten HAZIR durumda!", "Eksik Dosya Yok", MessageBoxButton.OK, MessageBoxImage.Information);
+            UpdateDailyActionButtonsState();
             return;
         }
 
-        var (ok, msg, jobs) = await _orch.EnqueueTransfersAsync(
+        var (ok, msg, _) = await _orch.EnqueueTransfersAsync(
             _currentOrchestratorPlaylistId,
             _currentManifest.BroadcastDate,
             _currentManifest.ChannelCode,
@@ -417,7 +503,7 @@ public partial class MainWindow
             {
                 if (!latestByFile.TryGetValue(row.TargetFileName, out var job)) continue;
                 row.ActiveJobId = job.Id;
-                row.ErrorText = job.LastError;
+                row.ErrorText = TranslateErrorToTurkish(job.LastError);
 
                 switch (job.Status)
                 {
@@ -433,7 +519,7 @@ public partial class MainWindow
                         break;
                     case "VERIFYING":
                         row.Status = "DOĞRULANIYOR";
-                        row.ProgressText = "SHA/Probe...";
+                        row.ProgressText = "Doğrulanıyor";
                         break;
                     case "QUEUED":
                     case "CLAIMED":
@@ -450,12 +536,15 @@ public partial class MainWindow
                         break;
                     case "DEAD_LETTER":
                         row.Status = "HATA";
-                        row.ProgressText = $"BAŞARISIZ ({job.AttemptCount}/{job.MaxAttempts})";
+                        row.ProgressText = $"BULUNAMADI ({job.AttemptCount}/{job.MaxAttempts})";
                         break;
                 }
             }
 
             ApplyDailySyncFilterAndSummary();
+            // Refresh selected row editor error text live too
+            if (DailySyncGrid.SelectedItem is DailySyncRow sel)
+                RefreshSelectedRowEditorHeader(sel);
         }
         finally
         {
@@ -485,6 +574,7 @@ public partial class MainWindow
         DailySyncSummaryText.Text =
             $"{totalRows} satır ({uniqueCount} klip) | ✅ {readyCount} | ❌ {missingCount} | ⏳ {activeCount} | ⚠ {errCount}";
         UpdateDailySyncRailDot(missingCount > 0 || errCount > 0);
+        UpdateDailyActionButtonsState();
     }
 
     private async void DailyLoadToEngineBtn_Click(object sender, RoutedEventArgs e)
@@ -494,33 +584,48 @@ public partial class MainWindow
             MessageBox.Show("206 Playout Engine bağlı değil!", "Bağlantı Yok", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (_dailyAllRows.Count == 0)
-        {
-            MessageBox.Show("Önce günlük listeyi çekin.", "Liste Boş", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        if (_dailyAllRows.Count == 0 || _currentManifest == null) return;
 
         int missing = _dailyAllRows.Count(r => r.Status != "HAZIR");
         string ask = missing > 0
-            ? $"Mevcut 206 yayın listesi temizlenip {_dailyAllRows.Count} satır yüklenecek.\n\nNOT: {missing} satırın dosyası henüz aktarılmamış (listede kırmızı EKSİK işaretiyle yer alacak, 202 kopyaladıkça otomatik HAZIR olacak).\n\nDevam edilsin mi?"
-            : $"Mevcut 206 yayın listesi temizlenip {_dailyAllRows.Count} satır yüklenecek. Devam edilsin mi?";
-        if (MessageBox.Show(ask, "206 Playout Listesine Yükle", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            ? $"{_currentManifest.BroadcastDate} yayın listesi ({_dailyAllRows.Count} satır) akışa eklenecek.\n\nNOT: {missing} satır henüz aktarılmadı (listede kırmızı işaretli görünür, transfer bitince otomatik yeşile döner).\n\nDevam edilsin mi?"
+            : $"{_currentManifest.BroadcastDate} yayın listesi ({_dailyAllRows.Count} satır) akışa eklenecek. Devam edilsin mi?";
+        if (MessageBox.Show(ask, "Listeyi Ekle", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
-        await _rpc.CallAsync("playlist.clear");
+        // Emit logo_file ONLY when logo changes (e.g., entering Reklam or returning to Program).
+        // The 206 Engine automatically turns on & keeps the previous logo active when logo_file is "".
+        string lastEffectiveLogo = "";
         int added = 0;
+
         foreach (var row in _dailyAllRows)
         {
             string fullPath = Path.Combine(_serverClipsDir, row.TargetFileName);
-            string logo = !string.IsNullOrWhiteSpace(row.ResolvedLogoFile)
+            string desiredLogo = !string.IsNullOrWhiteSpace(row.ResolvedLogoFile)
                 ? row.ResolvedLogoFile
                 : LiberoMamService.SuggestLogoForItem(row.Title, row.Category, _settings.AutoAssignLogoByCategory);
+
+            // Default normal program logo if manifest has no explicit logo on a program after reklam
+            if (string.IsNullOrWhiteSpace(desiredLogo) &&
+                !string.Equals(row.RowType, "REKLAM", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(row.Category, "Reklam", StringComparison.OrdinalIgnoreCase))
+            {
+                desiredLogo = "Semerkand_Tv_Logo_Corner_HD.mov";
+            }
+
+            string emitLogo = "";
+            if (!string.IsNullOrWhiteSpace(desiredLogo) &&
+                !string.Equals(desiredLogo, lastEffectiveLogo, StringComparison.OrdinalIgnoreCase))
+            {
+                emitLogo = desiredLogo;
+                lastEffectiveLogo = desiredLogo;
+            }
 
             var r = await _rpc.CallAsync("playlist.add_clip", new
             {
                 path = fullPath,
                 title = row.Title,
-                logo_file = logo,
+                logo_file = emitLogo,
                 category = row.Category,
                 loop = false,
                 allow_missing = true,
@@ -529,24 +634,30 @@ public partial class MainWindow
             if (r.Ok) added++;
         }
 
+        _lastAddedManifestKey = CurrentManifestKey;
         await _rpc.CallAsync("playlist.verify_files");
         await RefreshPlaylistAsync();
-        _ctrlLog.Info("DailySync", $"206 Playout listesine {added}/{_dailyAllRows.Count} satır yüklendi.");
-        MessageBox.Show($"206 Playout listesine {added} satır başarıyla yüklendi!", "Tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+        UpdateDailyActionButtonsState();
+        _ctrlLog.Info("DailySync", $"Yayın listesine {added}/{_dailyAllRows.Count} satır eklendi (logolar sadece değişim noktalarına atandı).");
     }
 
     // =========================================================================
     // ERROR ROW INLINE EDITOR & TRANSFER RECOVERY (EDIT / RETRY / CANCEL)
     // =========================================================================
 
-    private void DailySyncGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void RefreshSelectedRowEditorHeader(DailySyncRow row)
     {
-        if (DailySyncGrid.SelectedItem is not DailySyncRow row) return;
         DailyEditHeaderText.Text = $"SATIR #{row.OrderNo} ({row.StartTime}) — {row.Title}";
         DailyEditErrorText.Text = string.IsNullOrWhiteSpace(row.ErrorText)
             ? $"Durum: {row.Status} {(row.ActiveJobId.HasValue ? $"(İş #{row.ActiveJobId})" : "")}"
             : $"HATA (İş #{row.ActiveJobId}): {row.ErrorText}";
         DailyEditErrorText.Foreground = string.IsNullOrWhiteSpace(row.ErrorText) ? Brushes.LightSkyBlue : Brushes.Salmon;
+    }
+
+    private void DailySyncGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DailySyncGrid.SelectedItem is not DailySyncRow row) return;
+        RefreshSelectedRowEditorHeader(row);
         DailyEditFileNameBox.Text = row.TargetFileName;
         DailyEditMamIdBox.Text = row.MamFileId?.ToString() ?? "";
         DailyEditSourcePathBox.Text = row.SmbHighResPath;
@@ -572,7 +683,6 @@ public partial class MainWindow
         row.SmbHighResPath = DailyManifestLoader.RewriteArchiveIp(DailyEditSourcePathBox.Text.Trim());
         row.ResolvedLogoFile = DailyEditLogoBox.Text.Trim();
 
-        // Cancel old stuck/failed job if exists, then force-enqueue edited row
         if (row.ActiveJobId.HasValue && row.Status is "HATA" or "KUYRUKTA" or "ON-AIR BEKLEME")
         {
             await _orch.CancelTransferAsync(row.ActiveJobId.Value);
@@ -587,7 +697,7 @@ public partial class MainWindow
 
         DailyEditErrorText.Text = msg;
         DailyEditErrorText.Foreground = ok ? Brushes.LightGreen : Brushes.Salmon;
-        _ctrlLog.Info("DailySync", $"Satır #{row.OrderNo} düzenlenip 202'ye gönderildi: {row.TargetFileName} -> {msg}");
+        _ctrlLog.Info("DailySync", $"Satır #{row.OrderNo} düzenlenip tekrar transfer kuyruğuna alındı: {row.TargetFileName} -> {msg}");
         await RefreshDailyTransferStatusesAsync();
     }
 

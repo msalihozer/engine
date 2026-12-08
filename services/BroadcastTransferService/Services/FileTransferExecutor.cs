@@ -51,8 +51,48 @@ public sealed class FileTransferExecutor
         Interlocked.Increment(ref _activeTransfers);
         string? activePartPath = null;
 
+        // Shared live progress state so a dedicated 10s lease-keeper task keeps the lease alive
+        // even during slow SMB seeks, hashing of 15 GB files, or 206 FFmpeg probes!
+        string liveStage = "COPYING";
+        string? liveSrcPath = null;
+        string? liveDestPath = null;
+        long liveBytesCopied = 0;
+        long liveTotalBytes = job.ExpectedSizeBytes;
+        double liveSpeedMbps = 0.0;
+        int leaseAbortedFlag = 0;
+
+        using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var leaseKeeper = Task.Run(async () =>
+        {
+            while (!jobCts.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(10), jobCts.Token);
+                    var (_, lost) = await _orchestrator.ReportProgressAsync(
+                        job.Id,
+                        Volatile.Read(ref liveStage),
+                        Volatile.Read(ref liveSrcPath),
+                        Volatile.Read(ref liveDestPath),
+                        Interlocked.Read(ref liveBytesCopied),
+                        Interlocked.Read(ref liveTotalBytes),
+                        liveSpeedMbps,
+                        jobCts.Token);
+                    if (lost)
+                    {
+                        Interlocked.Exchange(ref leaseAbortedFlag, 1);
+                        jobCts.Cancel();
+                        break;
+                    }
+                }
+                catch (OperationCanceledException) { break; }
+                catch { }
+            }
+        });
+
         try
         {
+            var jct = jobCts.Token;
             _logger.LogInformation(
                 "Job #{JobId} started: {File} -> {Target} ({TargetIp}:{Port}) [prio={Prio}, attempt={Att}/{Max}]",
                 job.Id, job.TargetFileName, job.TargetDeviceId, job.TargetIp, job.TargetControlPort,
@@ -128,7 +168,13 @@ public sealed class FileTransferExecutor
                 job.Id, src.TierUsed, src.ResolvedPath, src.FileSizeBytes / (1024.0 * 1024.0));
 
             // 4. Compute source sample SHA-256 & check if destination already has exact valid copy!
-            var (srcHash, srcLen) = await SampleHasher.ComputeAsync(src.ResolvedPath, ct);
+            Volatile.Write(ref liveSrcPath, src.ResolvedPath);
+            Volatile.Write(ref liveDestPath, destPath);
+            Interlocked.Exchange(ref liveTotalBytes, src.FileSizeBytes);
+            await _orchestrator.ReportProgressAsync(
+                job.Id, "COPYING", src.ResolvedPath, destPath, 0, src.FileSizeBytes, 0.0, jct);
+
+            var (srcHash, srcLen) = await SampleHasher.ComputeAsync(src.ResolvedPath, jct);
 
             if (File.Exists(destPath))
             {
@@ -191,9 +237,10 @@ public sealed class FileTransferExecutor
                 int read;
                 while ((read = await srcStream.ReadAsync(buffer.AsMemory(0, chunkBytes), ct)) > 0)
                 {
-                    await dstStream.WriteAsync(buffer.AsMemory(0, read), ct);
+                    await dstStream.WriteAsync(buffer.AsMemory(0, read), jct);
                     bytesCopied += read;
                     bytesSinceReport += read;
+                    Interlocked.Exchange(ref liveBytesCopied, bytesCopied);
 
                     // Gentle token-bucket bandwidth cap to protect 206 disk I/O during live playout
                     if (maxBytesPerSec > 0)
@@ -203,17 +250,18 @@ public sealed class FileTransferExecutor
                         if (expectedSec > actualSec + 0.015)
                         {
                             int sleepMs = (int)Math.Min(1500, (expectedSec - actualSec) * 1000.0);
-                            if (sleepMs > 0) await Task.Delay(sleepMs, ct);
+                            if (sleepMs > 0) await Task.Delay(sleepMs, jct);
                         }
                     }
 
-                    // Renew 30s lease & broadcast live progress every 4 seconds
-                    if (swReport.ElapsedMilliseconds >= 4000)
+                    // Renew lease & broadcast live progress every 3 seconds
+                    if (swReport.ElapsedMilliseconds >= 3000)
                     {
                         double speedMbps = (bytesSinceReport / (1024.0 * 1024.0)) / Math.Max(0.1, swReport.Elapsed.TotalSeconds);
-                        bool ok = await _orchestrator.ReportProgressAsync(
-                            job.Id, "COPYING", src.ResolvedPath, destPath, bytesCopied, srcLen, speedMbps, ct);
-                        if (!ok)
+                        liveSpeedMbps = speedMbps;
+                        var (_, leaseLost) = await _orchestrator.ReportProgressAsync(
+                            job.Id, "COPYING", src.ResolvedPath, destPath, bytesCopied, srcLen, speedMbps, jct);
+                        if (leaseLost)
                         {
                             throw new InvalidOperationException("Orchestrator rejected progress update (lease lost or job cancelled).");
                         }
@@ -221,12 +269,14 @@ public sealed class FileTransferExecutor
                         bytesSinceReport = 0;
                     }
                 }
-                await dstStream.FlushAsync(ct);
+                await dstStream.FlushAsync(jct);
             }
 
             // 6. Verify .transfer.part exact size & sample SHA-256
+            Volatile.Write(ref liveStage, "VERIFYING");
+            liveSpeedMbps = 0.0;
             await _orchestrator.ReportProgressAsync(
-                job.Id, "VERIFYING", src.ResolvedPath, destPath, bytesCopied, srcLen, 0.0, ct);
+                job.Id, "VERIFYING", src.ResolvedPath, destPath, bytesCopied, srcLen, 0.0, jct);
 
             var (partHash, partLen) = await SampleHasher.ComputeAsync(partPath, ct);
             if (partLen != srcLen || !string.Equals(srcHash, partHash, StringComparison.OrdinalIgnoreCase))
@@ -308,6 +358,11 @@ public sealed class FileTransferExecutor
             _auditLog.Warn("Transfer", $"CANCELLED_ON_SHUTDOWN job=#{job.Id} file={job.TargetFileName} (cleaned .transfer.part)");
             throw;
         }
+        catch (OperationCanceledException) when (Volatile.Read(ref leaseAbortedFlag) == 1)
+        {
+            if (activePartPath != null) TryDeleteFile(activePartPath);
+            _auditLog.Warn("Transfer", $"ABORTED_CANCELLED job=#{job.Id} file={job.TargetFileName} (job cancelled/reclaimed on Orchestrator)");
+        }
         catch (Exception ex)
         {
             if (activePartPath != null) TryDeleteFile(activePartPath);
@@ -315,6 +370,8 @@ public sealed class FileTransferExecutor
         }
         finally
         {
+            jobCts.Cancel();
+            try { await leaseKeeper; } catch { }
             Interlocked.Decrement(ref _activeTransfers);
         }
     }

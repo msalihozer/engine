@@ -111,7 +111,7 @@ public sealed class OrchestratorClient : IDisposable
         return data?.Jobs ?? new List<TransferJobDto>();
     }
 
-    public async Task<bool> ReportProgressAsync(
+    public async Task<(bool Ok, bool LeaseLostOrCancelled)> ReportProgressAsync(
         long jobId,
         string status,
         string? resolvedSourcePath,
@@ -131,10 +131,20 @@ public sealed class OrchestratorClient : IDisposable
             bytes_copied = bytesCopied,
             total_bytes = totalBytes,
             speed_mbps = Math.Round(speedMbps, 2),
-            lease_seconds = opt.LeaseSeconds
+            lease_seconds = Math.Max(60, opt.LeaseSeconds)
         };
-        using var resp = await Client.PostAsJsonAsync($"api/v1/transfers/{jobId}/progress", payload, ct);
-        return resp.IsSuccessStatusCode;
+        try
+        {
+            using var resp = await Client.PostAsJsonAsync($"api/v1/transfers/{jobId}/progress", payload, ct);
+            if (resp.IsSuccessStatusCode) return (true, false);
+            if (resp.StatusCode == System.Net.HttpStatusCode.Conflict) return (false, true);
+            return (false, false);
+        }
+        catch
+        {
+            // Transient network hiccup — do NOT treat as lease lost
+            return (false, false);
+        }
     }
 
     public async Task CompleteJobAsync(

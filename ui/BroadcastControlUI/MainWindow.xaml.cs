@@ -139,7 +139,7 @@ public partial class MainWindow : Window
 
     private (Border Card, ContentControl Host, FrameworkElement Body, Button RailBtn, string Title, double FloatW, double FloatH) GetToolWindowParts(string key) => key switch
     {
-        "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi & 202 Transfer", 560, 680),
+        "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi & Transfer", 580, 700),
         "LOGO"       => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "🖼 Köşe Logo (D:\\Logo)", 420, 360),
         "BANNER"     => (WinBanner, HostBanner, BodyBanner, RailBannerBtn, "📢 Bant Reklamlar (D:\\Logo\\banners)", 430, 420),
         "SUBTITLE"   => (WinSubtitle, HostSubtitle, BodySubtitle, RailSubtitleBtn, "💬 Altyazı / Kayan Yazı (KJ)", 440, 430),
@@ -796,7 +796,7 @@ public partial class MainWindow : Window
         }
         else if (it.HasWarning)
         {
-            PropStatusText.Text = $"⚠ UYARI:\n{it.WarningText}";
+            PropStatusText.Text = $"⚠ UYARI:\n{it.EffectiveWarningText}";
             PropStatusText.Foreground = Brushes.Gold;
         }
         else
@@ -829,9 +829,14 @@ public partial class MainWindow : Window
 
     private async void AssignRowLogoMenu_Click(object sender, RoutedEventArgs e)
     {
-        if (PlaylistGrid.SelectedItem is not PlaylistItemDto it || sender is not MenuItem mi) return;
+        if (sender is not MenuItem mi) return;
+        var selected = PlaylistGrid.SelectedItems.OfType<PlaylistItemDto>().ToList();
+        if (selected.Count == 0) return;
         string logo = mi.Tag?.ToString() ?? "";
-        await _rpc.CallAsync("playlist.update_item", new { item_id = it.Id, logo_file = logo });
+        foreach (var it in selected)
+        {
+            await _rpc.CallAsync("playlist.update_item", new { item_id = it.Id, logo_file = logo });
+        }
         await RefreshPlaylistAsync();
     }
 
@@ -853,17 +858,29 @@ public partial class MainWindow : Window
 
     private async void RemoveItemBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
-        await _rpc.CallAsync("playlist.remove", new { item_id = item.Id });
+        var selected = PlaylistGrid.SelectedItems.OfType<PlaylistItemDto>().ToList();
+        if (selected.Count == 0) return;
+        if (selected.Count > 1)
+        {
+            if (MessageBox.Show($"Seçili {selected.Count} satır yayın listesinden silinsin mi? (Yayındaki klip korunur)",
+                    "Çoklu Satır Sil", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+        }
+        foreach (var item in selected)
+        {
+            await _rpc.CallAsync("playlist.remove", new { item_id = item.Id });
+        }
         await RefreshPlaylistAsync();
     }
 
     private async void ClearPlaylistBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("Yayın listesi temizlensin mi? (Yayındaki klip korunur)", "Liste Temizle",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show("Yayın listesi tamamen temizlensin mi? (Şu an yayındaki klip varsa korunur)", "Listeyi Temizle",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         await _rpc.CallAsync("playlist.clear");
         await RefreshPlaylistAsync();
+        OnEnginePlaylistCleared();
+        _ctrlLog.Info("Operator", "Yayın listesi temizlendi.");
     }
 
     private async void AddLiveItemBtn_Click(object sender, RoutedEventArgs e)

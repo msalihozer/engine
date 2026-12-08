@@ -22,7 +22,7 @@ public sealed class TransferServiceOptions
     public double MaxBandwidthMBps { get; set; } = 60.0;
     public double MinTargetFreeSpaceGb { get; set; } = 50.0;
     public int CopyChunkBytes { get; set; } = 4 * 1024 * 1024;
-    public int LeaseSeconds { get; set; } = 30;
+    public int LeaseSeconds { get; set; } = 90;
     public int PollIntervalMs { get; set; } = 2000;
     public int HeartbeatIntervalSeconds { get; set; } = 10;
 

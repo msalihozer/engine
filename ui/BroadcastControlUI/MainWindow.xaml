@@ -26,8 +26,8 @@
                     </Border>
                     <TextBlock x:Name="TopGenlockText" Text="REF: --" FontFamily="Consolas" FontSize="11" Foreground="#9AA0A8" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <TextBlock x:Name="TopMamBadge" Text="MAM: --" FontFamily="Consolas" FontSize="11" Foreground="#90CAF9" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <TextBlock x:Name="TopOrchBadge" Text="ORCH: --" FontFamily="Consolas" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <TextBlock x:Name="TopTransfer202Badge" Text="202 XFER: --" FontFamily="Consolas" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TopOrchBadge" Text="MERKEZ: --" FontFamily="Consolas" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock x:Name="TopTransfer202Badge" Text="TRANSFER: --" FontFamily="Consolas" FontSize="11" Foreground="#B0BEC5" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -167,14 +167,15 @@
 
                             <Button Content="📂 Liste Yükle" Style="{StaticResource McrButton}" Background="#1F3A5F" BorderBrush="#42A5F5" Padding="10,6" Margin="0,0,5,0" Click="LoadPlaylistBtn_Click"/>
                             <Button Content="💾 Kaydet" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,5,0" Click="SavePlaylistBtn_Click"/>
-                            <Button Content="✓ Kontrol" Style="{StaticResource McrButton}" Padding="10,6" Click="VerifyFilesBtn_Click" ToolTip="Listedeki tüm dosyaların diskte varlığını kontrol et (F5)"/>
+                            <Button Content="✓ Kontrol" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,5,0" Click="VerifyFilesBtn_Click" ToolTip="Listedeki tüm dosyaların diskte varlığını kontrol et (F5)"/>
+                            <Button Content="🗑 Listeyi Temizle" Style="{StaticResource McrButton}" Background="#4A1C1C" BorderBrush="#C62828" Padding="10,6" Click="ClearPlaylistBtn_Click" ToolTip="Yayın listesini tamamen temizle"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>
 
-                <!-- FULL-WIDTH CINEGY-STYLE RUNDOWN DATAGRID -->
+                <!-- FULL-WIDTH CINEGY-STYLE RUNDOWN DATAGRID (SHIFT/CTRL MULTI-SELECT ENABLED) -->
                 <DataGrid x:Name="PlaylistGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
-                          SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                          SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                           Background="#18191C" Foreground="#ECEFF4" RowBackground="#1C1D21" AlternatingRowBackground="#202227"
                           BorderThickness="0" HorizontalGridLinesBrush="#2B2D33" FontSize="13" RowHeight="28"
                           SelectionChanged="PlaylistGrid_SelectionChanged"
@@ -361,7 +362,7 @@
                                     <DockPanel>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border x:Name="WinDailySyncDot" Width="8" Height="8" CornerRadius="4" Background="#546E7A" Margin="0,0,6,0"/>
-                                            <TextBlock Text="📅 Günlük Yayın Listesi &amp; 202 Transfer" FontWeight="Bold" FontSize="11" Foreground="#81D4FA" VerticalAlignment="Center"/>
+                                            <TextBlock Text="📅 Günlük Yayın Listesi &amp; Transfer" FontWeight="Bold" FontSize="11" Foreground="#81D4FA" VerticalAlignment="Center"/>
                                         </StackPanel>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                                             <Button Content="❐" Tag="DAILYSYNC" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Ayrı Pencereye Çıkar"/>
@@ -383,52 +384,69 @@
                                                 </DockPanel>
                                                 <WrapPanel Margin="0,0,0,3">
                                                     <Border x:Name="BadgeCheckEngine" Background="#263238" CornerRadius="3" Padding="6,2" Margin="0,0,4,3">
-                                                        <TextBlock x:Name="TxtCheckEngine" Text="206: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
+                                                        <TextBlock x:Name="TxtCheckEngine" Text="Yayın Motoru: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
                                                     </Border>
                                                     <Border x:Name="BadgeCheckOrch" Background="#263238" CornerRadius="3" Padding="6,2" Margin="0,0,4,3">
-                                                        <TextBlock x:Name="TxtCheckOrch" Text="82 Orch: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
+                                                        <TextBlock x:Name="TxtCheckOrch" Text="Merkez API: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
                                                     </Border>
                                                     <Border x:Name="BadgeCheck202" Background="#263238" CornerRadius="3" Padding="6,2" Margin="0,0,4,3">
-                                                        <TextBlock x:Name="TxtCheck202" Text="202 Xfer: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
+                                                        <TextBlock x:Name="TxtCheck202" Text="Transfer Servisi: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
                                                     </Border>
                                                     <Border x:Name="BadgeCheckMam" Background="#263238" CornerRadius="3" Padding="6,2" Margin="0,0,4,3">
-                                                        <TextBlock x:Name="TxtCheckMam" Text="254 MAM: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
+                                                        <TextBlock x:Name="TxtCheckMam" Text="MAM Arşiv: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
                                                     </Border>
                                                     <Border x:Name="BadgeCheckSmb" Background="#263238" CornerRadius="3" Padding="6,2" Margin="0,0,0,3">
-                                                        <TextBlock x:Name="TxtCheckSmb" Text="70 Liste: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
+                                                        <TextBlock x:Name="TxtCheckSmb" Text="Yayın Listeleri: --" FontSize="10" FontFamily="Consolas" Foreground="#CFD8DC"/>
                                                     </Border>
                                                 </WrapPanel>
                                                 <TextBlock x:Name="DailyHealthDetailsText" Text="Kontrol bekleniyor..." FontSize="10" Foreground="#B0BEC5" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </Border>
 
-                                        <!-- 2. GÜNLÜK LİSTE SEÇİCİ -->
-                                        <Grid Margin="0,0,0,6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="125"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <DatePicker x:Name="DailySyncDatePicker" Grid.Column="0" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                            <ComboBox x:Name="DailySyncChannelCombo" Grid.Column="1" Margin="0,0,4,0" IsEditable="True" Text="Semerkand_HD">
-                                                <ComboBoxItem Content="Semerkand_HD"/>
-                                                <ComboBoxItem Content="Semerkand_WAY"/>
-                                            </ComboBox>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                                <Button Content="Bugün" Style="{StaticResource McrButton}" Padding="6,4" FontSize="10" Margin="0,0,3,0" Click="DailyDateTodayBtn_Click"/>
-                                                <Button Content="Yarın" Style="{StaticResource McrButton}" Padding="6,4" FontSize="10" Click="DailyDateTomorrowBtn_Click"/>
+                                        <!-- 2. GÜNLÜK LİSTE SEÇİCİ (MODERN KOYU TARİH & KANAL ÇUBUĞU) -->
+                                        <Border Background="#11151D" BorderBrush="#2A3342" BorderThickness="1" CornerRadius="4" Padding="7" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Grid.Column="0" Content="◀" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,4,0" Click="DailyDatePrevBtn_Click" ToolTip="Önceki Gün"/>
+                                                    <Border Grid.Column="1" Background="#0D1017" BorderBrush="#394457" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,4,0">
+                                                        <DockPanel>
+                                                            <TextBlock x:Name="DailySelectedDateLabel" Text="08.12.2026 Salı" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="#E3F2FD" VerticalAlignment="Center" Margin="6,0,6,0"/>
+                                                            <DatePicker x:Name="DailySyncDatePicker" DockPanel.Dock="Right" Width="28" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" SelectedDateChanged="DailySyncDatePicker_SelectedDateChanged" ToolTip="Takvimden Tarih Seç"/>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <Button Grid.Column="2" Content="▶" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,6,0" Click="DailyDateNextBtn_Click" ToolTip="Sonraki Gün"/>
+                                                    <Button Grid.Column="3" Content="Bugün" Style="{StaticResource McrButton}" Background="#1F3A5F" Padding="8,4" FontSize="10" Margin="0,0,3,0" Click="DailyDateTodayBtn_Click"/>
+                                                    <Button Grid.Column="4" Content="Yarın" Style="{StaticResource McrButton}" Padding="8,4" FontSize="10" Click="DailyDateTomorrowBtn_Click"/>
+                                                </Grid>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="Kanal:" FontSize="11" Foreground="#90A4AE" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <ComboBox x:Name="DailySyncChannelCombo" Grid.Column="1" Margin="0,0,6,0" IsEditable="True" Text="Semerkand_HD">
+                                                        <ComboBoxItem Content="Semerkand_HD"/>
+                                                        <ComboBoxItem Content="Semerkand_WAY"/>
+                                                    </ComboBox>
+                                                    <Button Grid.Column="2" Content="📥 Listeyi Çek &amp; Kontrol Et" Style="{StaticResource McrButton}" Background="#1565C0" BorderBrush="#42A5F5" Padding="10,5" Click="DailyFetchAndCheckBtn_Click"/>
+                                                </Grid>
                                             </StackPanel>
-                                        </Grid>
+                                        </Border>
 
                                         <UniformGrid Columns="2" Margin="0,0,0,6">
-                                            <Button Content="📥 Listeyi Çek &amp; Kontrol Et" Style="{StaticResource McrButton}" Background="#1565C0" BorderBrush="#42A5F5" Margin="0,0,3,0" Click="DailyFetchAndCheckBtn_Click"/>
-                                            <Button Content="🚀 Eksikleri 202 ile Aktar" Style="{StaticResource McrButton}" Background="#E65100" BorderBrush="#FF9800" Margin="3,0,0,0" Click="DailyEnqueueMissingBtn_Click"/>
+                                            <Button x:Name="DailyTransferMissingBtn" Content="🚀 Eksikleri Transfer Et" Style="{StaticResource McrButton}" Background="#E65100" BorderBrush="#FF9800" Margin="0,0,3,0" Click="DailyEnqueueMissingBtn_Click"/>
+                                            <Button x:Name="DailyAddListBtn" Content="➕ Listeyi Ekle" Style="{StaticResource McrButton}" Background="#2E7D32" BorderBrush="#43A047" Margin="3,0,0,0" Click="DailyLoadToEngineBtn_Click"/>
                                         </UniformGrid>
 
-                                        <UniformGrid Columns="2" Margin="0,0,0,6">
-                                            <Button Content="▶ 206 Playout'a Yükle" Style="{StaticResource McrButton}" Background="#2E7D32" BorderBrush="#43A047" Margin="0,0,3,0" Click="DailyLoadToEngineBtn_Click"/>
-                                            <Button Content="🔄 Transfer Durumunu Yenile" Style="{StaticResource McrButton}" Margin="3,0,0,0" Click="DailyRefreshTransfersBtn_Click"/>
-                                        </UniformGrid>
+                                        <Button Content="🔄 Dosya &amp; Transfer Durumunu Yenile" Style="{StaticResource McrButton}" Margin="0,0,0,6" Click="DailyRefreshTransfersBtn_Click"/>
 
                                         <!-- MANIFEST DEĞİŞİKLİK UYARISI -->
                                         <Border x:Name="DailySyncDiffBanner" Visibility="Collapsed" Background="#3A2D0C" BorderBrush="#FFB300" BorderThickness="1" CornerRadius="3" Padding="6,4" Margin="0,0,0,6">
@@ -441,29 +459,96 @@
                                             <CheckBox x:Name="DailyFilterIssuesCheck" DockPanel.Dock="Right" Content="Sadece Eksik/Aktif/Hata" Foreground="#FFE082" FontSize="10" VerticalAlignment="Center" Checked="DailyFilterChanged" Unchecked="DailyFilterChanged"/>
                                         </DockPanel>
 
-                                        <!-- CANLI DOSYA & TRANSFER TABLOSU -->
-                                        <DataGrid x:Name="DailySyncGrid" Height="230" AutoGenerateColumns="False" IsReadOnly="True"
+                                        <!-- CANLI DOSYA & TRANSFER TABLOSU (KOYU MCR TEMALI) -->
+                                        <DataGrid x:Name="DailySyncGrid" Height="250" AutoGenerateColumns="False" IsReadOnly="True"
                                                   SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                                   Background="#0F1218" Foreground="#ECEFF4" BorderBrush="#2B3240" HorizontalGridLinesBrush="#232936"
-                                                  FontSize="11" RowHeight="24" SelectionChanged="DailySyncGrid_SelectionChanged">
+                                                  FontSize="11" RowHeight="26" SelectionChanged="DailySyncGrid_SelectionChanged">
+                                            <DataGrid.ColumnHeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader">
+                                                    <Setter Property="Background" Value="#232730"/>
+                                                    <Setter Property="Foreground" Value="#CFD8DC"/>
+                                                    <Setter Property="BorderBrush" Value="#363C4A"/>
+                                                    <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                                    <Setter Property="Padding" Value="6,5"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter Property="FontSize" Value="11"/>
+                                                </Style>
+                                            </DataGrid.ColumnHeaderStyle>
                                             <DataGrid.RowStyle>
                                                 <Style TargetType="DataGridRow">
                                                     <Setter Property="Background" Value="{Binding RowBgBrush}"/>
+                                                    <Setter Property="ToolTip" Value="{Binding TooltipText}"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter Property="BorderBrush" Value="#42A5F5"/>
+                                                            <Setter Property="BorderThickness" Value="0,1,0,1"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
                                                 </Style>
                                             </DataGrid.RowStyle>
+                                            <DataGrid.CellStyle>
+                                                <Style TargetType="DataGridCell">
+                                                    <Setter Property="BorderThickness" Value="0"/>
+                                                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                                    <Setter Property="Padding" Value="4,0"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter Property="Background" Value="#331E88E5"/>
+                                                            <Setter Property="Foreground" Value="White"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGrid.CellStyle>
                                             <DataGrid.Columns>
-                                                <DataGridTextColumn Header="#" Binding="{Binding OrderNo}" Width="32"/>
-                                                <DataGridTextColumn Header="Saat" Binding="{Binding StartTime}" Width="58"/>
-                                                <DataGridTextColumn Header="Dosya / Klip" Binding="{Binding TargetFileName}" Width="*"/>
+                                                <DataGridTextColumn Header="#" Binding="{Binding OrderNo}" Width="34">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="HorizontalAlignment" Value="Right"/>
+                                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                                            <Setter Property="Padding" Value="0,0,6,0"/>
+                                                            <Setter Property="FontFamily" Value="Consolas"/>
+                                                            <Setter Property="Foreground" Value="#90A4AE"/>
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
+                                                <DataGridTextColumn Header="Saat" Binding="{Binding StartTime}" Width="62">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                                            <Setter Property="FontFamily" Value="Consolas"/>
+                                                            <Setter Property="Foreground" Value="#B0BEC5"/>
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
+                                                <DataGridTextColumn Header="Dosya / Klip" Binding="{Binding TargetFileName}" Width="*">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                                            <Setter Property="Padding" Value="2,0,4,0"/>
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
                                                 <DataGridTextColumn Header="Durum" Binding="{Binding Status}" Width="84">
                                                     <DataGridTextColumn.ElementStyle>
                                                         <Style TargetType="TextBlock">
+                                                            <Setter Property="VerticalAlignment" Value="Center"/>
                                                             <Setter Property="Foreground" Value="{Binding StatusBrush}"/>
                                                             <Setter Property="FontWeight" Value="Bold"/>
                                                         </Style>
                                                     </DataGridTextColumn.ElementStyle>
                                                 </DataGridTextColumn>
-                                                <DataGridTextColumn Header="İlerleme" Binding="{Binding ProgressText}" Width="82"/>
+                                                <DataGridTextColumn Header="İlerleme" Binding="{Binding ProgressText}" Width="86">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                                            <Setter Property="FontFamily" Value="Consolas"/>
+                                                            <Setter Property="FontSize" Value="10"/>
+                                                            <Setter Property="Foreground" Value="#CFD8DC"/>
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
                                             </DataGrid.Columns>
                                         </DataGrid>
 
@@ -1106,8 +1191,8 @@
                                                     <Button Content="🗄 MAM Ayarlarını Kaydet &amp; Test Et" Style="{StaticResource McrButton}" Background="#37474F" Click="TestMamBtn_Click"/>
                                                     <TextBlock x:Name="SetMamStatusText" Text="" FontSize="10" Foreground="#80DEEA" TextWrapping="Wrap" Margin="0,4,0,10"/>
 
-                                                    <TextBlock Text="ORCHESTRATOR (202 PROXY :8091) &amp; YAYIN LİSTELERİ SMB" FontWeight="Bold" FontSize="11" Foreground="#81D4FA" Margin="0,4,0,4"/>
-                                                    <TextBlock Text="Orchestrator / 202 Proxy URL:" FontSize="10" Foreground="#90A4AE"/>
+                                                    <TextBlock Text="MERKEZİ YÖNETİM (TRANSFER PROXY) &amp; YAYIN LİSTELERİ" FontWeight="Bold" FontSize="11" Foreground="#81D4FA" Margin="0,4,0,4"/>
+                                                    <TextBlock Text="Merkez API / Transfer Proxy Adresi:" FontSize="10" Foreground="#90A4AE"/>
                                                     <TextBox x:Name="SetOrchUrlBox" Text="http://192.168.3.202:8091" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
                                                     <TextBlock Text="CONTROLLER_API_KEY (192.168.100.82 .env):" FontSize="10" Foreground="#90A4AE"/>
                                                     <TextBox x:Name="SetOrchApiKeyBox" Text="" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>

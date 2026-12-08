@@ -363,7 +363,45 @@ public sealed class PlaylistItemDto
     }
 
     [JsonIgnore]
-    public bool HasWarning => !string.IsNullOrWhiteSpace(WarningText) || (Type == "CLIP" && !FileMissing && DurationFrames <= 0);
+    public bool IsCommercialItem
+    {
+        get
+        {
+            string cat = (Category ?? "").ToLowerInvariant();
+            string title = (Title ?? "").ToLowerInvariant();
+            string fn = System.IO.Path.GetFileName(FilePath ?? "").ToLowerInvariant();
+            return cat.Contains("reklam") || title.StartsWith("r_") || title.StartsWith("reklam") ||
+                   fn.StartsWith("r_") || fn.StartsWith("reklam");
+        }
+    }
+
+    [JsonIgnore]
+    public string EffectiveWarningText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(WarningText)) return "";
+            // 1440x1080 (HDV/XDCAM EX 16:9) is valid everywhere; also suppress resolution warnings for commercials (Reklam)
+            var parts = WarningText.Split(new[] { ';', '|', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var kept = new List<string>();
+            foreach (var rawPart in parts)
+            {
+                string p = rawPart.Trim();
+                if (string.IsNullOrEmpty(p)) continue;
+                string low = p.ToLowerInvariant();
+                if (low.Contains("1440x1080") || low.Contains("1440*1080")) continue;
+                bool isResWarn = low.Contains("1920x1080") || low.Contains("resolution") ||
+                                 low.Contains("çözünürlük") || low.Contains("cozunurluk") ||
+                                 low.Contains("non-1080") || low.Contains("expected 1920");
+                if (IsCommercialItem && isResWarn) continue;
+                kept.Add(p);
+            }
+            return string.Join("; ", kept);
+        }
+    }
+
+    [JsonIgnore]
+    public bool HasWarning => !string.IsNullOrWhiteSpace(EffectiveWarningText) || (Type == "CLIP" && !FileMissing && DurationFrames <= 0);
 
     [JsonIgnore]
     public string StatusColumnText
