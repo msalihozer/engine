@@ -726,14 +726,42 @@ public partial class MainWindow : Window
 
     private async void LiveOverrideBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (!_rpc.IsConnected) return;
         bool next = !_liveOverrideActive;
+
+        string msg = next
+            ? (IsEnglish
+                ? "Are you sure you want to OVERRIDE the playlist and switch SDI 1 immediately to LIVE SDI INPUT?"
+                : "Yayın akışını geçici olarak ezip SDI 1 çıkışını anında CANLI (SDI Giriş) yayınına geçirmek istediğinize emin misiniz?")
+            : (IsEnglish
+                ? "Are you sure you want to exit LIVE SDI override and return to the playlist?"
+                : "CANLI (SDI Giriş) yayınını kapatıp normal yayın akışına (playlist) dönmek istediğinize emin misiniz?");
+
+        string caption = IsEnglish ? "Confirm LIVE Override" : "CANLI Yayın Onayı";
+        if (MessageBox.Show(msg, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
         _ctrlLog.Info("Operator", next ? "LIVE SDI PASS-THROUGH AÇILDI" : "LIVE SDI KAPATILDI");
         await _rpc.CallAsync("transport.take_live", new { enabled = next });
     }
 
     private async void EmergencySlateBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (!_rpc.IsConnected) return;
         bool next = !_emergencySlateActive;
+
+        string msg = next
+            ? (IsEnglish
+                ? "Are you sure you want to cut the current program and put EMERGENCY SLATE (failsafe screen) ON-AIR?"
+                : "Mevcut yayını anında kesip ekrana ACİL DURUM (Emergency Slate / Failsafe) görüntüsü vermek istediğinize emin misiniz?")
+            : (IsEnglish
+                ? "Are you sure you want to turn OFF Emergency Slate and return to normal broadcast?"
+                : "ACİL DURUM (Emergency Slate) ekranını kapatıp normal yayına dönmek istediğinize emin misiniz?");
+
+        string caption = IsEnglish ? "Confirm EMERGENCY SLATE" : "ACİL DURUM (SLATE) Onayı";
+        if (MessageBox.Show(msg, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
         _ctrlLog.Warn("Operator", next ? "ACİL SLATE DEVREYE ALINDI" : "ACİL SLATE KAPATILDI");
         await _rpc.CallAsync("transport.emergency_slate", new { enabled = next });
     }

@@ -253,7 +253,13 @@ public partial class MainWindow
         BtnGoToOnAir.Content = en ? "🎯 Go to On-Air" : "🎯 Yayına Git";
 
         LiveOverrideBtn.Content = en ? "LIVE" : "CANLI";
+        LiveOverrideBtn.ToolTip = en
+            ? "LIVE OVERRIDE — Temporarily bypass playlist and route SDI Input directly to SDI 1 On-Air (confirmation required)"
+            : "CANLI YAYIN (OVERRIDE) — Akışı geçici olarak ezip SDI girişini anında yayına verir (onay ister)";
         EmergencySlateBtn.Content = en ? "SLATE" : "ACİL";
+        EmergencySlateBtn.ToolTip = en
+            ? "EMERGENCY SLATE — Immediately cut program to failsafe technical slate (confirmation required)"
+            : "ACİL DURUM (SLATE) — Yayını anında kesip güvenli acil durum ekranına (failsafe) geçer (onay ister)";
         BtnLoadPlaylist.Content = en ? "📂 Load List" : "📂 Liste Yükle";
         BtnVerifyFiles.Content = en ? "✓ Check" : "✓ Kontrol Et";
         BtnColumns.Content = en ? "⚙ Columns" : "⚙ Sütunlar";
