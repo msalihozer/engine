@@ -46,8 +46,20 @@ public sealed class SmbShareAuthenticator
     }
 
     public bool HasConfiguredCredentials =>
-        !string.IsNullOrWhiteSpace(_opt.SmbCredentials.Username) &&
-        !string.IsNullOrWhiteSpace(_opt.SmbCredentials.Password);
+        (!string.IsNullOrWhiteSpace(_opt.SmbCredentials.Username) &&
+         !string.IsNullOrWhiteSpace(_opt.SmbCredentials.Password)) ||
+        _opt.SmbCredentials.HostCredentials.Count > 0;
+
+    private (string Username, string Password) ResolveCredentialsForHost(string host)
+    {
+        if (!string.IsNullOrWhiteSpace(host) &&
+            _opt.SmbCredentials.HostCredentials.TryGetValue(host, out var pair) &&
+            !string.IsNullOrWhiteSpace(pair.Username))
+        {
+            return (pair.Username.Trim(), pair.Password ?? "");
+        }
+        return (_opt.SmbCredentials.Username?.Trim() ?? "", _opt.SmbCredentials.Password ?? "");
+    }
 
     public (bool Ok, string Detail) EnsureConnected(string uncPath)
     {
@@ -55,6 +67,7 @@ public sealed class SmbShareAuthenticator
             return (false, "Empty UNC path");
 
         string shareRoot = ExtractShareRoot(uncPath);
+        string host = ExtractHost(uncPath);
         if (string.IsNullOrEmpty(shareRoot))
             return (false, $"Invalid UNC path: {uncPath}");
 
@@ -66,8 +79,9 @@ public sealed class SmbShareAuthenticator
         }
         catch { }
 
-        if (!HasConfiguredCredentials)
-            return (false, $"Not accessible ({uncPath}) and SmbCredentials not configured in appsettings.json");
+        var (user, pass) = ResolveCredentialsForHost(host);
+        if (string.IsNullOrWhiteSpace(user))
+            return (false, $"Not accessible ({uncPath}) and no SMB credentials configured for host {host}");
 
         lock (_sync)
         {
@@ -84,17 +98,17 @@ public sealed class SmbShareAuthenticator
                 lpRemoteName = shareRoot
             };
 
-            int rc = WNetAddConnection2(ref nr, _opt.SmbCredentials.Password, _opt.SmbCredentials.Username, 0);
+            int rc = WNetAddConnection2(ref nr, pass, user, 0);
             if (rc == 0 || rc == ERROR_SESSION_CREDENTIAL_CONFLICT)
             {
                 try
                 {
                     if (Directory.Exists(uncPath))
                     {
-                        _logger.LogInformation("SMB authenticated to {Share} as {User}", shareRoot, _opt.SmbCredentials.Username);
-                        return (true, $"Authenticated ({_opt.SmbCredentials.Username}): {uncPath}");
+                        _logger.LogInformation("SMB authenticated to {Share} as {User}", shareRoot, user);
+                        return (true, $"Authenticated ({user}): {uncPath}");
                     }
-                    return (false, $"SMB authenticated to {shareRoot} but path missing: {uncPath}");
+                    return (false, $"SMB authenticated to {shareRoot} ({user}) but path missing: {uncPath}");
                 }
                 catch (Exception ex)
                 {
@@ -104,9 +118,17 @@ public sealed class SmbShareAuthenticator
 
             string errMsg = new Win32Exception(rc).Message;
             _logger.LogWarning("WNetAddConnection2 failed for {Share} as {User}: ({Rc}) {Err}",
-                shareRoot, _opt.SmbCredentials.Username, rc, errMsg);
-            return (false, $"SMB auth failed ({rc}: {errMsg}) for {shareRoot}");
+                shareRoot, user, rc, errMsg);
+            return (false, $"SMB auth failed as '{user}' ({rc}: {errMsg}) for {shareRoot}");
         }
+    }
+
+    public static string ExtractHost(string uncPath)
+    {
+        string p = uncPath.Trim().Replace('/', '\\');
+        if (!p.StartsWith(@"\\")) return "";
+        string[] parts = p.Substring(2).Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 1 ? parts[0] : "";
     }
 
     public static string ExtractShareRoot(string uncPath)

@@ -194,11 +194,16 @@ public sealed class StartupSelfCheckService
         }
 
         var unique = candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var errors = new List<string>();
         foreach (string dir in unique)
         {
             try
             {
-                if (dir.StartsWith(@"\\")) _smbAuth.EnsureConnected(dir);
+                if (dir.StartsWith(@"\\"))
+                {
+                    var (ok, detail) = _smbAuth.EnsureConnected(dir);
+                    if (!ok) { errors.Add(detail); continue; }
+                }
                 if (Directory.Exists(dir))
                 {
                     // Also verify write permission with a tiny temp probe file
@@ -215,9 +220,9 @@ public sealed class StartupSelfCheckService
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { errors.Add($"{dir}: {ex.Message}"); }
         }
-        return new SelfCheckItem($"smb_target_{deviceId}", false, $"Unreachable target share. Tried: {string.Join(", ", unique)}", now);
+        return new SelfCheckItem($"smb_target_{deviceId}", false, $"Unreachable target share: {string.Join(" | ", errors)}", now);
     }
 
     private async Task<SelfCheckItem> CheckEngineRpcAsync(

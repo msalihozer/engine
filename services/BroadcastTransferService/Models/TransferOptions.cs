@@ -40,10 +40,22 @@ public sealed class MamSqlOptions
     public int[] FallbackBackupStorageIds { get; set; } = [5, 6];
 }
 
+public sealed class SmbCredentialPair
+{
+    public string Username { get; set; } = "";
+    public string Password { get; set; } = "";
+}
+
 public sealed class SmbCredentialsOptions
 {
     public string Username { get; set; } = @"merkez\tv.admin";
     public string Password { get; set; } = "";
+
+    /// <summary>
+    /// Optional per-host override credentials for workgroup servers (e.g. 192.168.3.206, 192.168.3.254)
+    /// that do not accept domain credentials like merkez\tv.admin.
+    /// </summary>
+    public Dictionary<string, SmbCredentialPair> HostCredentials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class ManifestWatchOptions
