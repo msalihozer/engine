@@ -426,15 +426,64 @@ public sealed class PlaylistItemDto
     public bool HasWarning => !string.IsNullOrWhiteSpace(EffectiveWarningText) || (Type == "CLIP" && !FileMissing && DurationFrames <= 0);
 
     [JsonIgnore]
+    public bool IsLiveRow
+    {
+        get
+        {
+            if (string.Equals(Type, "LIVE", StringComparison.OrdinalIgnoreCase)) return true;
+            string cat = (Category ?? "").ToLowerInvariant();
+            string logo = (LogoFile ?? "").ToLowerInvariant();
+            return cat.Contains("canlı") || cat.Contains("canli") || cat == "live" ||
+                   logo.Contains("_canli") || logo.Contains("canli.");
+        }
+    }
+
+    [JsonIgnore]
     public string StatusColumnText
     {
         get
         {
             if (FileMissing || State == "ERROR") return "✖";
             if (HasWarning) return "⚠";
+            if (IsLiveRow) return "● LIVE";
             if (Loop) return "↻";
-            if (Type == "LIVE") return "LIVE";
             return "";
+        }
+    }
+
+    [JsonIgnore]
+    public string StatusBadgeBg
+    {
+        get
+        {
+            if (FileMissing || State == "ERROR") return "#DC2626";
+            if (HasWarning) return "#D97706";
+            if (IsLiveRow) return "#DC2626";
+            if (Loop) return "#0284C7";
+            return "Transparent";
+        }
+    }
+
+    [JsonIgnore]
+    public string StatusBadgeBorder
+    {
+        get
+        {
+            if (FileMissing || State == "ERROR") return "#F87171";
+            if (HasWarning) return "#FBBF24";
+            if (IsLiveRow) return "#FCA5A5";
+            if (Loop) return "#38BDF8";
+            return "Transparent";
+        }
+    }
+
+    [JsonIgnore]
+    public string StatusBadgeFg
+    {
+        get
+        {
+            if (FileMissing || State == "ERROR" || HasWarning || IsLiveRow || Loop) return "#FFFFFF";
+            return "Transparent";
         }
     }
 
@@ -462,29 +511,29 @@ public sealed class PlaylistItemDto
             if (FileMissing) return "#F43F5E";
             if (HasWarning) return "#FACC15";
             if (State == "DONE") return "#64748B";
-            if (Type == "LIVE") return "#38BDF8";
+            if (IsLiveRow) return "#0284C7";
             return "#22C55E";
         }
     }
 
     [JsonIgnore]
-    public string P1BoxBorder => State == "ON_AIR" ? "#00E676" : (State == "CUED" ? "#FACC15" : "Transparent");
+    public string P1BoxBorder => State == "ON_AIR" ? "#00E676" : (State == "CUED" ? "#FACC15" : (IsLiveRow ? "#0EA5E9" : "Transparent"));
 
     [JsonIgnore]
-    public string P1BoxBg => State == "ON_AIR" ? "#0D3D1F" : (State == "CUED" ? "#453B08" : "Transparent");
+    public string P1BoxBg => State == "ON_AIR" ? "#0D3D1F" : (State == "CUED" ? "#453B08" : (IsLiveRow ? (IsLightTheme ? "#E0F2FE" : "#0B2938") : "Transparent"));
 
     [JsonIgnore]
     public string SeeText
     {
         get
         {
-            if (Type == "LIVE") return "CANLI";
-            if (State == "ON_AIR") return "YAYINDA";
-            if (State == "CUED") return "SIRADAKİ";
+            if (State == "ON_AIR") return IsLiveRow ? "CANLI YAYINDA" : "YAYINDA";
+            if (State == "CUED") return IsLiveRow ? "CANLI SIRADA" : "SIRADAKİ";
             if (State == "ERROR") return "HATA";
             if (FileMissing) return "BULUNAMADI";
-            if (HasWarning) return "UYARI";
             if (State == "DONE") return "BİTTİ";
+            if (IsLiveRow) return "CANLI";
+            if (HasWarning) return "UYARI";
             return "HAZIR";
         }
     }
@@ -502,13 +551,14 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            // Sadece Yayında Olan (ON-AIR) ve Kafaya Alınan / Sıradaki (CUED) + Hata / Bulunmayan vurgulanır!
+            // Yayında Olan (ON-AIR), Sıradaki (CUED), Hata/Bulunmayan ve Canlı (LIVE) satırları belirgin vurgulanır!
             if (State == "ON_AIR") return "#15803D";
             if (State == "CUED") return "#9A630A";
             if (State == "ERROR") return "#991B1B";
             if (FileMissing) return "#7F1D48";
+            if (IsLiveRow) return IsLightTheme ? "#CFFAFE" : "#0F3B47";
 
-            // Diğer tüm normal satırlar (HAZIR, BİTTİ, CANLI) sade nötr tema arka planını kullanır
+            // Diğer normal satırlar (HAZIR, BİTTİ) sade nötr tema arka planını kullanır
             if (IsLightTheme)
                 return (RowNumber % 2 == 0) ? "#F4F7FB" : "#FFFFFF";
             return (RowNumber % 2 == 0) ? "#191F2C" : "#141923";
@@ -524,6 +574,7 @@ public sealed class PlaylistItemDto
             if (State == "CUED") return "#FEFCE8";
             if (State == "ERROR") return "#FEE2E2";
             if (FileMissing) return "#FCE7F3";
+            if (IsLiveRow) return IsLightTheme ? "#0C4A6E" : "#E0F2FE";
             if (State == "DONE") return IsLightTheme ? "#94A3B8" : "#64748B";
             return IsLightTheme ? "#0F172A" : "#E2E8F0";
         }
@@ -538,6 +589,7 @@ public sealed class PlaylistItemDto
         get
         {
             if (IsHighlightedRow) return "#FEF08A";
+            if (IsLiveRow) return IsLightTheme ? "#B91C1C" : "#FDE047";
             return IsLightTheme ? "#B45309" : "#FCD34D";
         }
     }

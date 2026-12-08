@@ -312,16 +312,18 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn x:Name="ColStatus" Header="Simge" Binding="{Binding StatusColumnText}" Width="64" MinWidth="54">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Center"/>
-                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="FontSize" Value="16"/>
-                                    <Setter Property="FontWeight" Value="Bold"/>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
+                        <DataGridTemplateColumn x:Name="ColStatus" Header="Simge" Width="78" MinWidth="68">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Background="{Binding StatusBadgeBg}" BorderBrush="{Binding StatusBadgeBorder}"
+                                            BorderThickness="1" CornerRadius="4" Padding="6,2"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StatusColumnText}" Foreground="{Binding StatusBadgeFg}"
+                                                   FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
 
                         <DataGridTextColumn x:Name="ColStartTime" Header="Başlangıç Saati" Binding="{Binding StartTimeText}" Width="116" MinWidth="92">
                             <DataGridTextColumn.ElementStyle>
@@ -399,6 +401,11 @@
                                     <Setter Property="FontSize" Value="12"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="Foreground" Value="{Binding TrimFgBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridCell}}" Value="True">
+                                            <Setter Property="Foreground" Value="#FFFFFF"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
@@ -412,6 +419,11 @@
                                     <Setter Property="FontSize" Value="12"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="Foreground" Value="{Binding TrimFgBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridCell}}" Value="True">
+                                            <Setter Property="Foreground" Value="#FFFFFF"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
@@ -439,6 +451,11 @@
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="Foreground" Value="{Binding LogoFgBrush}"/>
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridCell}}" Value="True">
+                                            <Setter Property="Foreground" Value="#FEF08A"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
@@ -1508,6 +1525,8 @@
                     <TextBlock x:Name="LegOnAir" Text="Yayında" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <Border Background="#9A630A" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
                     <TextBlock x:Name="LegCued" Text="Sıradaki" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Border Background="#0E7490" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegLive" Text="Canlı (LIVE)" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <Border Background="#991B1B" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
                     <TextBlock x:Name="LegError" Text="Hata" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <Border Background="#7F1D48" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>

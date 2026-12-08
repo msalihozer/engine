@@ -313,6 +313,7 @@ public partial class MainWindow
         // Bottom Row Color Legend
         LegOnAir.Text = en ? "On-Air" : "Yayında";
         LegCued.Text = en ? "Cued" : "Sıradaki";
+        LegLive.Text = en ? "Live" : "Canlı (LIVE)";
         LegError.Text = en ? "Error" : "Hata";
         LegMissing.Text = en ? "Missing" : "Bulunmayan";
         ApplyTheme();
