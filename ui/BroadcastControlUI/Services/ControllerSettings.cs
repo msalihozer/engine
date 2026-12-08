@@ -63,7 +63,7 @@ public sealed class ControllerSettings
     public string PlaylistChannelCode { get; set; } = "Semerkand_HD";
     public string PlaylistShareRoot { get; set; } = @"\\172.30.6.70\tv_it\Yayin_Listeleri";
     public string ArchiveShareRoot { get; set; } = @"\\172.30.6.70\tv_yayin_arsiv";
-    public string PlayoutClipsShareRoot { get; set; } = @"\\192.168.3.206\ClipsSemTV";
+    public string MamShareRoot { get; set; } = @"\\172.30.6.70\tv_mam";
 
     // Optional Windows SMB credentials for accessing playlist/archive shares from non-domain PCs
     // Password is encrypted locally via Windows DPAPI (CurrentUser) and NEVER stored in plaintext.

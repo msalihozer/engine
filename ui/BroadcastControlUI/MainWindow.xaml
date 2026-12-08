@@ -1498,13 +1498,28 @@
                                     <StackPanel x:Name="BodyProperties" Margin="12">
                                         <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,10">
                                             <StackPanel>
-                                                <TextBlock Text="DOSYA KİMLİĞİ (ID)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
-                                                <TextBlock x:Name="PropFileIdText" Text="--" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextHeaderAccent}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                                <UniformGrid Columns="2" Margin="0,0,0,8">
+                                                    <StackPanel Margin="0,0,4,0">
+                                                        <TextBlock Text="MAM VERİTABANI ID" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                                                        <TextBlock x:Name="PropMamDbIdText" Text="--" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextAccentWarm}" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                    <StackPanel Margin="4,0,0,0">
+                                                        <TextBlock Text="DOSYA KİMLİĞİ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                                                        <TextBlock x:Name="PropFileIdText" Text="--" FontFamily="Consolas" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextHeaderAccent}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </UniformGrid>
 
                                                 <TextBlock Text="PROGRAM / KLİP ADI" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
-                                                <TextBlock x:Name="PropNameText" Text="Listeden bir satır seçin" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                                <TextBlock x:Name="PropNameText" Text="Listeden bir satır seçin" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                                <TextBlock x:Name="PropFormatMetaText" Text="" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,8"/>
 
-                                                <TextBlock Text="DOSYA YOLU" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                                                <TextBlock Text="BULUNDUĞU ALANLAR (ARŞİV / TV MAM / CLIPS)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                                                <TextBlock x:Name="PropStorageBadgesText" Text="--" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextHeaderAccent}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+
+                                                <TextBlock Text="ÖN İZLEME KAYNAK YOLU (172.30.6.70 ARŞİV / TV MAM)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
+                                                <TextBox x:Name="PropSourcePathBox" Style="{StaticResource DarkInput}" IsReadOnly="True" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,8"/>
+
+                                                <TextBlock Text="YAYIN SUNUCUSU YOLU (CLIPS)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
                                                 <TextBox x:Name="PropFilePathBox" Style="{StaticResource DarkInput}" IsReadOnly="True" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,8"/>
 
                                                 <TextBlock Text="SÜRE &amp; TRIM BİLGİSİ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
@@ -1517,7 +1532,7 @@
                                             </StackPanel>
                                         </Border>
 
-                                        <Button x:Name="PropPreviewOpenBtn" Content="🎬 Oynatıcıda Ön İzle &amp; Trim Yap" Style="{StaticResource McrButton}"
+                                        <Button x:Name="PropPreviewOpenBtn" Content="🎬 Oynatıcıda Ön İzle &amp; Trim Yap (172.30.6.70)" Style="{StaticResource McrButton}"
                                                 Background="#1565C0" Foreground="White" BorderBrush="#42A5F5" Padding="12,10" FontSize="13"
                                                 Click="OpenPlayerFromPropsBtn_Click"/>
                                     </StackPanel>
@@ -1685,8 +1700,8 @@
                                                             <TextBox x:Name="SetPlaylistShareBox" Text="\\172.30.6.70\tv_it\Yayin_Listeleri" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
                                                             <TextBlock Text="Yayın Arşivi Paylaşımı (SMB — 6.70):" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
                                                             <TextBox x:Name="SetArchiveShareBox" Text="\\172.30.6.70\tv_yayin_arsiv" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
-                                                            <TextBlock Text="Yayın Klipleri Paylaşımı (Oynatıcı Ön İzleme):" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                                            <TextBox x:Name="SetClipsShareBox" Text="\\192.168.3.206\ClipsSemTV" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
+                                                            <TextBlock Text="TV MAM Paylaşımı (SMB — 172.30.6.70, Ön İzleme):" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                            <TextBox x:Name="SetClipsShareBox" Text="\\172.30.6.70\tv_mam" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
                                                             <UniformGrid Columns="2" Margin="0,0,0,8">
                                                                 <StackPanel Margin="0,0,4,0">
                                                                     <TextBlock Text="SMB Kullanıcı" FontSize="11" Foreground="{DynamicResource TextMuted}"/>

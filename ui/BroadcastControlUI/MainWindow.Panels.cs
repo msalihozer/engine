@@ -37,6 +37,10 @@ public partial class MainWindow
     // External / Fullscreen Clip Player window state
     private Window? _fullscreenPlayerWin;
     private bool _isClipPlayerFullscreen;
+    private CancellationTokenSource? _propsLookupCts;
+    private string _lastPropResolvedPreviewPath = "";
+    private string _lastPropResolvedSourceLabel = "";
+    private string _lastPropItemId = "";
 
     private void InitializeExtendedPanels()
     {
@@ -276,17 +280,21 @@ public partial class MainWindow
     {
         if (_searchSource == "MAM" && MamSearchGrid.SelectedItem is MamMediaItemDto m)
         {
-            string? path = await ResolveMamPlayablePathAsync(m);
-            await LoadExternalClipIntoPlayerAsync(m.Name, path ?? "", "", 0, -1, m.DurationFrames, autoPlay: true);
+            await OpenToolWindowAsync("CLIPPLAYER");
+            ClipPlayerCtrl.ShowLoadingState(m.Name, "172.30.6.70 Yayın Arşivi / TV MAM yolu aranıyor...");
+            var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(m.FileName, m.Name, m.FileId, m.HighResPath);
+            ClipPlayerCtrl.LoadClip(m.Name, path, "", 0, -1, m.DurationFrames, autoPlay: true, sourceLabel: label);
         }
         else if (_searchSource == "ARCHIVE" && ArchiveSearchGrid.SelectedItem is ArchiveMediaItemDto a)
         {
-            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(a.FileName), a.FullPath, "", 0, -1, 0, autoPlay: true);
+            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(a.FileName), a.FullPath, "", 0, -1, 0, autoPlay: true, sourceLabel: "📂 Yayın Arşivi (172.30.6.70)");
         }
         else if (_searchSource == "LOCAL" && LocalClipsGrid.SelectedItem is ClipMetadataDto c)
         {
-            string playable = await ResolveServerClipToUncAsync(c.FilePath);
-            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(c.FileName), playable, "", 0, -1, c.DurationFrames, autoPlay: true);
+            await OpenToolWindowAsync("CLIPPLAYER");
+            ClipPlayerCtrl.ShowLoadingState(Path.GetFileNameWithoutExtension(c.FileName), "172.30.6.70 Yayın Arşivi / TV MAM yolu aranıyor (206'ya yüklenmeden)...");
+            var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(c.FileName, Path.GetFileNameWithoutExtension(c.FileName), null, null);
+            ClipPlayerCtrl.LoadClip(Path.GetFileNameWithoutExtension(c.FileName), path, "", 0, -1, c.DurationFrames, autoPlay: true, sourceLabel: label);
         }
         else
         {
@@ -298,7 +306,7 @@ public partial class MainWindow
     {
         if (ArchiveSearchGrid.SelectedItem is ArchiveMediaItemDto a)
         {
-            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(a.FileName), a.FullPath, "", 0, -1, 0, autoPlay: true);
+            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(a.FileName), a.FullPath, "", 0, -1, 0, autoPlay: true, sourceLabel: "📂 Yayın Arşivi (172.30.6.70)");
         }
     }
 
@@ -405,7 +413,7 @@ public partial class MainWindow
     private async void OpenPlayerFromPropsBtn_Click(object sender, RoutedEventArgs e)
     {
         if (PlaylistGrid.SelectedItem is not PlaylistItemDto it) return;
-        await LoadPlaylistItemIntoPlayerAsync(it, autoPlay: false);
+        await LoadPlaylistItemIntoPlayerAsync(it, autoPlay: true);
     }
 
     private async Task LoadPlaylistItemIntoPlayerAsync(PlaylistItemDto it, bool autoPlay)
@@ -418,64 +426,116 @@ public partial class MainWindow
             return;
         }
 
-        string playable = await ResolveServerClipToUncAsync(it.FilePath);
-        await LoadExternalClipIntoPlayerAsync(it.NameText, playable, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay);
-    }
-
-    private async Task LoadExternalClipIntoPlayerAsync(string title, string playablePath, string playlistItemId, long inF, long outF, long durF, bool autoPlay)
-    {
         await OpenToolWindowAsync("CLIPPLAYER");
-        ClipPlayerCtrl.LoadClip(title, playablePath, playlistItemId, inF, outF, durF, autoPlay);
-    }
 
-    private async Task<string> ResolveServerClipToUncAsync(string engineFilePath)
-    {
-        if (string.IsNullOrWhiteSpace(engineFilePath)) return "";
-        if (File.Exists(engineFilePath)) return engineFilePath;
-
-        string fn = Path.GetFileName(engineFilePath);
-        string clipsUnc = string.IsNullOrWhiteSpace(_settings.PlayoutClipsShareRoot)
-            ? $@"\\{_settings.EngineHost}\ClipsSemTV"
-            : _settings.PlayoutClipsShareRoot.TrimEnd('\\');
-
-        string uncCandidate = Path.Combine(clipsUnc, fn);
-        if (File.Exists(uncCandidate)) return uncCandidate;
-
-        // Try authenticating SMB share in background if needed
-        await Task.Run(() => NetworkShareHelper.EnsureShareConnected(clipsUnc, _settings.SmbUsername, _settings.GetSmbPassword()));
-        if (File.Exists(uncCandidate)) return uncCandidate;
-
-        return uncCandidate;
-    }
-
-    private async Task<string?> ResolveMamPlayablePathAsync(MamMediaItemDto m)
-    {
-        // 1. Prefer playout server ClipsSemTV share if clip is already on playout server
-        if (m.OnPlayoutServer)
+        // Reuse cached preview path if Properties already resolved this exact item
+        if (_lastPropItemId == it.Id && !string.IsNullOrEmpty(_lastPropResolvedPreviewPath) && File.Exists(_lastPropResolvedPreviewPath))
         {
-            string clipsUnc = string.IsNullOrWhiteSpace(_settings.PlayoutClipsShareRoot)
-                ? $@"\\{_settings.EngineHost}\ClipsSemTV"
-                : _settings.PlayoutClipsShareRoot.TrimEnd('\\');
-            string p = Path.Combine(clipsUnc, m.FileName);
-            if (File.Exists(p)) return p;
+            ClipPlayerCtrl.LoadClip(it.NameText, _lastPropResolvedPreviewPath, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay, _lastPropResolvedSourceLabel);
+            return;
         }
 
-        // 2. Try PlayoutUncPath or HighResPath rewritten from 10.34.203.254 -> 172.30.6.70
-        foreach (string raw in new[] { m.PlayoutUncPath, m.HighResPath })
+        ClipPlayerCtrl.ShowLoadingState(it.NameText, "172.30.6.70 Yayın Arşivi / TV MAM yolu çözümleniyor...");
+        string fn = Path.GetFileName(it.FilePath);
+        var syncRow = _dailyAllRows.FirstOrDefault(r =>
+            string.Equals(Path.GetFileName(r.TargetFileName), fn, StringComparison.OrdinalIgnoreCase));
+
+        var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(fn, it.NameText, syncRow?.MamFileId, syncRow?.SmbHighResPath);
+        ClipPlayerCtrl.LoadClip(it.NameText, path, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay, label);
+    }
+
+    private async Task LoadExternalClipIntoPlayerAsync(string title, string playablePath, string playlistItemId, long inF, long outF, long durF, bool autoPlay, string? sourceLabel = null)
+    {
+        await OpenToolWindowAsync("CLIPPLAYER");
+        ClipPlayerCtrl.LoadClip(title, playablePath, playlistItemId, inF, outF, durF, autoPlay, sourceLabel);
+    }
+
+    /// <summary>
+    /// Resolves a clip strictly from 172.30.6.70 (Yayın Arşivi or TV MAM) or 192.168.3.70 TV MAM fallback.
+    /// NEVER connects to 192.168.3.206 (live Playout Master) for preview playback!
+    /// </summary>
+    private async Task<(string Path, string SourceLabel)> ResolvePreviewFromArchiveOrMamAsync(
+        string? fileName,
+        string? clipTitle,
+        int? knownMamFileId,
+        string? hintUncPath,
+        MamClipDetailsDto? prefetchedDetails = null,
+        CancellationToken ct = default)
+    {
+        string fn = Path.GetFileName((fileName ?? "").Trim());
+        if (string.IsNullOrEmpty(fn) && !string.IsNullOrWhiteSpace(clipTitle))
+            fn = clipTitle.Trim().EndsWith(".mxf", StringComparison.OrdinalIgnoreCase) ? clipTitle.Trim() : clipTitle.Trim() + ".mxf";
+
+        var candidates = new List<(string Path, string Label)>();
+        void AddCandidate(string? raw, string label)
         {
-            if (string.IsNullOrWhiteSpace(raw)) continue;
-            string p = DailyManifestLoader.RewriteArchiveIp(raw);
-            if (File.Exists(p)) return p;
-            if (p.StartsWith(@"\\", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            string p = LiberoMamService.RewriteToControllerNas(raw);
+            // NEVER use live playout server (206 / ClipsSemTV) for preview!
+            if (p.Contains("192.168.3.206", StringComparison.OrdinalIgnoreCase) ||
+                p.Contains("ClipsSemTV", StringComparison.OrdinalIgnoreCase) ||
+                p.StartsWith(@"D:\Clips", StringComparison.OrdinalIgnoreCase))
+                return;
+            if (!candidates.Any(x => x.Path.Equals(p, StringComparison.OrdinalIgnoreCase)))
+                candidates.Add((p, label));
+        }
+
+        // 1. Manifest hint path (rewritten to 172.30.6.70)
+        if (!string.IsNullOrWhiteSpace(hintUncPath))
+            AddCandidate(hintUncPath, LiberoMamService.ClassifyStoragePath(hintUncPath, 0));
+
+        // 2. Libero MAM SQL DB locations (prefer 172.30.6.70\tv_yayin_arsiv and 172.30.6.70\tv_mam)
+        var details = prefetchedDetails ?? await _mam.LookupClipDetailsAsync(string.IsNullOrEmpty(fn) ? (clipTitle ?? "") : fn, knownMamFileId, ct);
+        if (details != null)
+        {
+            foreach (var loc in details.Locations)
             {
-                string? root = ExtractShareRoot(p);
-                if (!string.IsNullOrEmpty(root))
-                    await Task.Run(() => NetworkShareHelper.EnsureShareConnected(root, _settings.SmbUsername, _settings.GetSmbPassword()));
-                if (File.Exists(p)) return p;
+                AddCandidate(loc.NormalizedPath, loc.LocationLabel);
+                if (!string.Equals(loc.RawPath, loc.NormalizedPath, StringComparison.OrdinalIgnoreCase) &&
+                    loc.RawPath.Contains("192.168.3.70", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddCandidate(loc.RawPath, "🗄 TV MAM (3.70)");
+                }
             }
         }
 
-        return DailyManifestLoader.RewriteArchiveIp(!string.IsNullOrWhiteSpace(m.HighResPath) ? m.HighResPath : m.PlayoutUncPath);
+        // 3. Direct TV MAM HighRes probe on 172.30.6.70\tv_mam
+        string mamRoot = string.IsNullOrWhiteSpace(_settings.MamShareRoot) ? @"\\172.30.6.70\tv_mam" : _settings.MamShareRoot.TrimEnd('\\');
+        if (!string.IsNullOrEmpty(fn))
+        {
+            AddCandidate(Path.Combine(mamRoot, "HighRes", fn), "🗄 TV MAM (172.30.6.70)");
+            AddCandidate(Path.Combine(mamRoot, fn), "🗄 TV MAM (172.30.6.70)");
+            AddCandidate(Path.Combine(@"\\192.168.3.70\tv_mam\HighRes", fn), "🗄 TV MAM (3.70)");
+        }
+
+        // 4. Cached Archive search on 172.30.6.70\tv_yayin_arsiv
+        if (!string.IsNullOrEmpty(fn))
+        {
+            var archHit = _archiveSearch.SearchCached(Path.GetFileNameWithoutExtension(fn))
+                .FirstOrDefault(a => a.FileName.Equals(fn, StringComparison.OrdinalIgnoreCase));
+            if (archHit != null)
+                AddCandidate(archHit.FullPath, "📂 Yayın Arşivi (172.30.6.70)");
+        }
+
+        // Verify candidates off UI thread, ensuring SMB share credentials are authenticated
+        return await Task.Run(() =>
+        {
+            var authedRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (path, label) in candidates)
+            {
+                if (ct.IsCancellationRequested) break;
+                if (File.Exists(path)) return (path, label);
+
+                string? shareRoot = ExtractShareRoot(path);
+                if (!string.IsNullOrEmpty(shareRoot) && authedRoots.Add(shareRoot))
+                {
+                    NetworkShareHelper.EnsureShareConnected(shareRoot, _settings.SmbUsername, _settings.GetSmbPassword());
+                    if (File.Exists(path)) return (path, label);
+                }
+            }
+            // Return best candidate path even if unreachable so error overlay shows exact checked path
+            return candidates.Count > 0 ? candidates[0] : ("", "Arşiv / TV MAM'da bulunamadı");
+        }, ct);
     }
 
     private static string? ExtractShareRoot(string uncPath)

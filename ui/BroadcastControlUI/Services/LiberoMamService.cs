@@ -213,6 +213,126 @@ LEFT JOIN dbo.Categories c ON c.categoryId = f.categoryId
         return results;
     }
 
+    public static string RewriteToControllerNas(string rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath)) return "";
+        string p = rawPath.Trim();
+        p = p.Replace(@"\\10.34.203.254\", @"\\172.30.6.70\", StringComparison.OrdinalIgnoreCase);
+        p = p.Replace(@"\\192.168.3.70\", @"\\172.30.6.70\", StringComparison.OrdinalIgnoreCase);
+        return p;
+    }
+
+    public static string ClassifyStoragePath(string path, int storageId)
+    {
+        string low = (path ?? "").ToLowerInvariant();
+        if (low.Contains("tv_yayin_arsiv")) return "📂 Yayın Arşivi (172.30.6.70)";
+        if (low.Contains("tv_mam")) return "🗄 TV MAM (172.30.6.70)";
+        if (low.Contains("clipssemtv") || low.Contains(@"\clips\") || storageId == 4) return "📺 Yayın Sunucusu (D:\\Clips)";
+        if (storageId is 5 or 6) return "🛡 Yedek Yayın Deposu";
+        return $"💾 Depo #{storageId}";
+    }
+
+    public async Task<MamClipDetailsDto?> LookupClipDetailsAsync(string fileNameOrTitle, int? knownFileId = null, CancellationToken ct = default)
+    {
+        string baseName = Path.GetFileNameWithoutExtension((fileNameOrTitle ?? "").Trim());
+        string fullFile = Path.GetFileName((fileNameOrTitle ?? "").Trim());
+        if (string.IsNullOrWhiteSpace(baseName) && !(knownFileId.HasValue && knownFileId.Value > 0))
+            return null;
+
+        try
+        {
+            await using var conn = await OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandTimeout = 8;
+
+            if (knownFileId.HasValue && knownFileId.Value > 0)
+            {
+                cmd.CommandText = @"
+SELECT TOP 1
+    f.fileId, ISNULL(f.name, ''), ISNULL(f.fileName, ''), ISNULL(f.duration, 0),
+    ISNULL(f.width, 0), ISNULL(f.height, 0), ISNULL(f.codec, ''), ISNULL(f.fileSize, 0),
+    ISNULL(c.categoryName, ''), f.fileCreateTime
+FROM dbo.Files f
+LEFT JOIN dbo.Categories c ON c.categoryId = f.categoryId
+WHERE f.fileId = @fid AND ISNULL(f.deleted, 0) = 0";
+                cmd.Parameters.AddWithValue("@fid", knownFileId.Value);
+            }
+            else
+            {
+                cmd.CommandText = @"
+SELECT TOP 1
+    f.fileId, ISNULL(f.name, ''), ISNULL(f.fileName, ''), ISNULL(f.duration, 0),
+    ISNULL(f.width, 0), ISNULL(f.height, 0), ISNULL(f.codec, ''), ISNULL(f.fileSize, 0),
+    ISNULL(c.categoryName, ''), f.fileCreateTime
+FROM dbo.Files f
+LEFT JOIN dbo.Categories c ON c.categoryId = f.categoryId
+WHERE ISNULL(f.deleted, 0) = 0 AND ISNULL(f.isDirectory, 0) = 0
+  AND (f.name = @base OR f.fileName = @base OR f.fileName = @full OR f.fileName = @mxf
+       OR EXISTS (SELECT 1 FROM dbo.FileLocations fl WHERE fl.fileId=f.fileId AND ISNULL(fl.deleted,0)=0 AND fl.filePath LIKE @likeEnd))
+ORDER BY CASE WHEN f.name = @base OR f.fileName = @full OR f.fileName = @mxf THEN 0 ELSE 1 END, f.fileId DESC";
+                cmd.Parameters.AddWithValue("@base", baseName);
+                cmd.Parameters.AddWithValue("@full", fullFile);
+                cmd.Parameters.AddWithValue("@mxf", baseName + ".mxf");
+                cmd.Parameters.AddWithValue("@likeEnd", @"%\" + (string.IsNullOrEmpty(fullFile) ? baseName + ".mxf" : fullFile));
+            }
+
+            MamClipDetailsDto? details = null;
+            await using (var r = await cmd.ExecuteReaderAsync(ct))
+            {
+                if (await r.ReadAsync(ct))
+                {
+                    details = new MamClipDetailsDto
+                    {
+                        FileId = r.GetInt32(0),
+                        Name = r.GetString(1),
+                        FileName = r.GetString(2),
+                        DurationMs = Convert.ToInt64(r.GetValue(3)),
+                        Width = Convert.ToInt32(r.GetValue(4)),
+                        Height = Convert.ToInt32(r.GetValue(5)),
+                        Codec = r.GetString(6),
+                        FileSizeBytes = Convert.ToInt64(r.GetValue(7)),
+                        CategoryName = r.GetString(8),
+                        CreatedAt = r.IsDBNull(9) ? DateTime.MinValue : r.GetDateTime(9)
+                    };
+                }
+            }
+
+            if (details == null) return null;
+
+            await using var locCmd = conn.CreateCommand();
+            locCmd.CommandTimeout = 8;
+            locCmd.CommandText = @"
+SELECT fl.storageId, ISNULL(fl.filePath, ''), ISNULL(fl.isMain, 0)
+FROM dbo.FileLocations fl
+WHERE fl.fileId = @fid AND ISNULL(fl.deleted, 0) = 0 AND ISNULL(fl.filePath, '') <> ''
+ORDER BY ISNULL(fl.isMain, 0) DESC, fl.id DESC";
+            locCmd.Parameters.AddWithValue("@fid", details.FileId);
+
+            await using var lr = await locCmd.ExecuteReaderAsync(ct);
+            while (await lr.ReadAsync(ct))
+            {
+                int stId = Convert.ToInt32(lr.GetValue(0));
+                string rawP = lr.GetString(1).Trim();
+                bool isMain = Convert.ToInt32(lr.GetValue(2)) != 0;
+                string normP = RewriteToControllerNas(rawP);
+                details.Locations.Add(new MamLocationEntryDto
+                {
+                    StorageId = stId,
+                    RawPath = rawP,
+                    NormalizedPath = normP,
+                    IsMain = isMain,
+                    LocationLabel = ClassifyStoragePath(normP, stId)
+                });
+            }
+
+            return details;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static string SuggestLogoForItem(string title, string category, bool autoEnabled)
     {
         if (!autoEnabled) return "";

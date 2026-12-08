@@ -72,7 +72,7 @@ public partial class MainWindow
         SetCtrlDeviceIdBox.Text = _settings.ControllerDeviceId;
         SetPlaylistShareBox.Text = _settings.PlaylistShareRoot;
         SetArchiveShareBox.Text = _settings.ArchiveShareRoot;
-        SetClipsShareBox.Text = _settings.PlayoutClipsShareRoot;
+        SetClipsShareBox.Text = _settings.MamShareRoot;
         SetSmbUserBox.Text = _settings.SmbUsername;
         SetSmbPassBox.Text = _settings.GetSmbPassword();
     }
@@ -307,7 +307,7 @@ public partial class MainWindow
             ? $"mcr-ctrl-{Environment.MachineName.ToLowerInvariant()}" : SetCtrlDeviceIdBox.Text.Trim();
         _settings.PlaylistShareRoot = SetPlaylistShareBox.Text.Trim();
         _settings.ArchiveShareRoot = SetArchiveShareBox.Text.Trim();
-        _settings.PlayoutClipsShareRoot = SetClipsShareBox.Text.Trim();
+        _settings.MamShareRoot = SetClipsShareBox.Text.Trim();
         _settings.SmbUsername = SetSmbUserBox.Text.Trim();
         _settings.SetSmbPassword(SetSmbPassBox.Text);
         _settings.Save();

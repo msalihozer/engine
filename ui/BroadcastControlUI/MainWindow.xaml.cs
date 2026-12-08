@@ -299,8 +299,7 @@ public partial class MainWindow : Window
         {
             if (PlaylistGrid.SelectedItem is PlaylistItemDto sel)
             {
-                string playable = await ResolveServerClipToUncAsync(sel.FilePath);
-                ClipPlayerCtrl.LoadClip(sel.NameText, sel.Type == "LIVE" ? "" : playable, sel.Id, sel.InFrame, sel.OutFrame, sel.DurationFrames, autoPlay: false);
+                _ = LoadPlaylistItemIntoPlayerAsync(sel, autoPlay: false);
             }
         }
         else if (key == "DAILYSYNC")
@@ -844,15 +843,14 @@ public partial class MainWindow : Window
     // RUNDOWN ACTIONS, FILE CHECK, IMPORT/EXPORT, PROPERTIES, KEYBOARD SHORTCUTS
     // =========================================================================
 
-    private async void PlaylistGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void PlaylistGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (PlaylistGrid.SelectedItem is PlaylistItemDto it)
         {
             if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
             if (IsToolWindowOpen("CLIPPLAYER"))
             {
-                string playable = it.Type == "LIVE" ? "" : await ResolveServerClipToUncAsync(it.FilePath);
-                ClipPlayerCtrl.LoadClip(it.NameText, playable, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay: false);
+                _ = LoadPlaylistItemIntoPlayerAsync(it, autoPlay: false);
             }
         }
     }
@@ -872,10 +870,19 @@ public partial class MainWindow : Window
 
     private void PopulateSelectedItemProperties()
     {
+        _propsLookupCts?.Cancel();
+        _lastPropItemId = "";
+        _lastPropResolvedPreviewPath = "";
+        _lastPropResolvedSourceLabel = "";
+
         if (PlaylistGrid.SelectedItem is not PlaylistItemDto it)
         {
+            PropMamDbIdText.Text = "--";
             PropFileIdText.Text = "--";
             PropNameText.Text = "Listeden bir satır seçin";
+            PropFormatMetaText.Text = "";
+            PropStorageBadgesText.Text = "--";
+            PropSourcePathBox.Text = "";
             PropFilePathBox.Text = "";
             PropDurationTrimText.Text = "--";
             PropStatusText.Text = "Detayları görmek için yayın akışından bir satır seçin.";
@@ -894,16 +901,23 @@ public partial class MainWindow : Window
             : "  |  Trim Yok";
         PropDurationTrimText.Text = $"{it.DurationDotTc}{trimSummary}";
 
-        // Check if daily manifest has transfer/sync detail for this clip
+        string fn = Path.GetFileName(it.FilePath);
         var syncRow = _dailyAllRows.FirstOrDefault(r =>
-            string.Equals(Path.GetFileName(r.TargetFileName), Path.GetFileName(it.FilePath), StringComparison.OrdinalIgnoreCase));
+            string.Equals(Path.GetFileName(r.TargetFileName), fn, StringComparison.OrdinalIgnoreCase));
+
+        PropMamDbIdText.Text = syncRow?.MamFileId is > 0 ? $"#{syncRow.MamFileId}" : "Sorgulanıyor...";
+        PropFormatMetaText.Text = string.IsNullOrWhiteSpace(it.Category) ? "" : $"Kategori: {it.Category}";
+        PropStorageBadgesText.Text = it.Type == "LIVE" ? "● Canlı SDI Girişi" : "MAM & 172.30.6.70 Arşiv taranıyor...";
+        PropSourcePathBox.Text = it.Type == "LIVE" ? "" : (syncRow?.SmbHighResPath ?? "");
 
         if (it.Type == "LIVE")
         {
             PropStatusText.Text = $"● CANLI SDI YAYINI | Durum: {it.SeeText}";
             PropStatusText.Foreground = ThemeInfoBrush;
+            return;
         }
-        else if (it.FileMissing)
+
+        if (it.FileMissing)
         {
             string extra = syncRow != null ? $"\nTransfer Durumu: {syncRow.Status} ({syncRow.ProgressText})" : "";
             PropStatusText.Text = $"✖ SUNUCUDA (D:\\Clips) BULUNAMADI!\n{it.ErrorMessage}{extra}";
@@ -911,7 +925,7 @@ public partial class MainWindow : Window
         }
         else if (it.State == "ON_AIR")
         {
-            PropStatusText.Text = $"▶ ŞU AN YAYINDA (ON-AIR) • Sunucu D:\\Clips içinde doğrulandı";
+            PropStatusText.Text = $"▶ ŞU AN YAYINDA (ON-AIR) • D:\\Clips içinde doğrulandı";
             PropStatusText.Foreground = ThemeOkBrush;
         }
         else if (it.State == "CUED")
@@ -935,6 +949,67 @@ public partial class MainWindow : Window
             PropStatusText.Text = $"✓ SİSTEM ALDI — D:\\Clips içinde hazır (1080i50){syncInfo}";
             PropStatusText.Foreground = ThemeOkBrush;
         }
+
+        // Async MAM DB + 172.30.6.70 Archive/TV MAM location enrichment (zero UI blocking)
+        _propsLookupCts = new CancellationTokenSource();
+        var ct = _propsLookupCts.Token;
+        _ = EnrichPropertiesFromMamAndArchiveAsync(it, syncRow, ct);
+    }
+
+    private async Task EnrichPropertiesFromMamAndArchiveAsync(PlaylistItemDto it, DailySyncRow? syncRow, CancellationToken ct)
+    {
+        try
+        {
+            string fn = Path.GetFileName(it.FilePath);
+            var details = await _mam.LookupClipDetailsAsync(string.IsNullOrEmpty(fn) ? it.NameText : fn, syncRow?.MamFileId, ct);
+            if (ct.IsCancellationRequested) return;
+
+            var (previewPath, previewLabel) = await ResolvePreviewFromArchiveOrMamAsync(
+                fn, it.NameText, details?.FileId ?? syncRow?.MamFileId, syncRow?.SmbHighResPath, details, ct);
+            if (ct.IsCancellationRequested) return;
+
+            // Only update UI if the same row is still selected
+            if ((PlaylistGrid.SelectedItem as PlaylistItemDto)?.Id != it.Id) return;
+
+            _lastPropItemId = it.Id;
+            _lastPropResolvedPreviewPath = previewPath;
+            _lastPropResolvedSourceLabel = previewLabel;
+
+            if (details != null)
+            {
+                PropMamDbIdText.Text = $"#{details.FileId}";
+                var metaParts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(details.CategoryName)) metaParts.Add($"Kategori: {details.CategoryName}");
+                if (details.FormatSummary != "--") metaParts.Add(details.FormatSummary);
+                if (details.SizeText != "--") metaParts.Add(details.SizeText);
+                if (details.CreatedAt > DateTime.MinValue) metaParts.Add($"Kayıt: {details.CreatedAt:dd.MM.yyyy}");
+                PropFormatMetaText.Text = string.Join("  •  ", metaParts);
+            }
+            else
+            {
+                PropMamDbIdText.Text = syncRow?.MamFileId is > 0 ? $"#{syncRow.MamFileId}" : "MAM kaydı yok";
+            }
+
+            var badges = new List<string>();
+            if (!it.FileMissing) badges.Add("📺 Yayın Sunucusu (D:\\Clips)");
+            if (details != null)
+            {
+                foreach (var loc in details.Locations)
+                {
+                    if (!badges.Contains(loc.LocationLabel))
+                        badges.Add(loc.LocationLabel);
+                }
+            }
+            if (!string.IsNullOrEmpty(previewPath) && File.Exists(previewPath) && !badges.Contains(previewLabel))
+                badges.Add(previewLabel);
+
+            PropStorageBadgesText.Text = badges.Count > 0 ? string.Join("   |   ", badges) : "✖ Arşiv & MAM konumu bulunamadı";
+            PropSourcePathBox.Text = string.IsNullOrEmpty(previewPath)
+                ? "172.30.6.70 Yayın Arşivi / TV MAM'da dosya yolu bulunamadı"
+                : previewPath;
+        }
+        catch (OperationCanceledException) { }
+        catch { }
     }
 
     private async void AssignRowLogoMenu_Click(object sender, RoutedEventArgs e)

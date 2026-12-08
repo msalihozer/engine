@@ -322,6 +322,38 @@ public sealed class MamMediaItemDto
     public string FileIdText => FileId.ToString();
 }
 
+public sealed class MamLocationEntryDto
+{
+    public int StorageId { get; set; }
+    public string RawPath { get; set; } = "";
+    public string NormalizedPath { get; set; } = "";
+    public bool IsMain { get; set; }
+    public string LocationLabel { get; set; } = "";
+}
+
+public sealed class MamClipDetailsDto
+{
+    public int FileId { get; set; }
+    public string Name { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public long DurationMs { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public string Codec { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+    public string CategoryName { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public List<MamLocationEntryDto> Locations { get; set; } = new();
+
+    public string SizeText => FileSizeBytes >= 1024L * 1024L * 1024L
+        ? $"{FileSizeBytes / (1024.0 * 1024.0 * 1024.0):F2} GB"
+        : (FileSizeBytes > 0 ? $"{FileSizeBytes / (1024.0 * 1024.0):F1} MB" : "--");
+
+    public string FormatSummary => (Width > 0 && Height > 0)
+        ? $"{Width}x{Height} {Codec}".Trim()
+        : (string.IsNullOrWhiteSpace(Codec) ? "--" : Codec);
+}
+
 public sealed class ArchiveMediaItemDto
 {
     public string FileName { get; set; } = "";

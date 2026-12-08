@@ -57,12 +57,21 @@ public partial class ClipPlayerPanel : UserControl
                         "--no-video-title-show",
                         "--quiet",
                         "--avcodec-hw=any",
-                        "--file-caching=300",
-                        "--network-caching=400");
+                        "--file-caching=400",
+                        "--network-caching=600");
                 }
             }
             _player = new MediaPlayer(_sharedLibVlc);
             _player.Volume = _lastVolume;
+            _player.EncounteredError += (_, _) =>
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    PlaceholderOverlay.Visibility = Visibility.Visible;
+                    PlaceholderStatusText.Text = $"Medya oynatma hatası (dosya okunamadı veya erişim engellendi):\n{_loadedPath}";
+                    SetFeedback("✖ Dosya oynatılamadı — ağ paylaşım erişimini veya dosya biçimini kontrol edin.", isError: true);
+                });
+            };
             VideoSurface.MediaPlayer = _player;
             return true;
         }
@@ -74,7 +83,16 @@ public partial class ClipPlayerPanel : UserControl
         }
     }
 
-    public void LoadClip(string title, string playablePath, string playlistItemId, long existingInFrame, long existingOutFrame, long expectedDurationFrames = 0, bool autoPlay = false)
+    public void ShowLoadingState(string title, string statusMessage)
+    {
+        TitleText.Text = string.IsNullOrWhiteSpace(title) ? "Klip hazırlanıyor..." : title;
+        MetaText.Text = statusMessage;
+        PlaceholderOverlay.Visibility = Visibility.Visible;
+        PlaceholderStatusText.Text = statusMessage;
+        StatusFeedbackText.Text = "";
+    }
+
+    public void LoadClip(string title, string playablePath, string playlistItemId, long existingInFrame, long existingOutFrame, long expectedDurationFrames = 0, bool autoPlay = false, string? sourceLabel = null)
     {
         _playlistItemId = playlistItemId ?? "";
         _loadedPath = playablePath ?? "";
@@ -83,7 +101,9 @@ public partial class ClipPlayerPanel : UserControl
         _totalDurationMs = expectedDurationFrames > 0 ? expectedDurationFrames * 40L : 0L;
 
         TitleText.Text = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(_loadedPath) : title;
-        MetaText.Text = $"Kaynak: {_loadedPath}";
+        MetaText.Text = string.IsNullOrWhiteSpace(sourceLabel)
+            ? $"Kaynak: {_loadedPath}"
+            : $"{sourceLabel}  •  {_loadedPath}";
         StatusFeedbackText.Text = "";
 
         SaveTrimBtn.IsEnabled = !string.IsNullOrEmpty(_playlistItemId);
@@ -97,7 +117,7 @@ public partial class ClipPlayerPanel : UserControl
         {
             StopPlayback();
             PlaceholderOverlay.Visibility = Visibility.Visible;
-            PlaceholderStatusText.Text = "Bu öğenin oynatılabilir dosya yolu bulunamadı.";
+            PlaceholderStatusText.Text = "Bu klip 172.30.6.70 Yayın Arşivi veya TV MAM alanında bulunamadı.";
             return;
         }
 
@@ -105,51 +125,74 @@ public partial class ClipPlayerPanel : UserControl
         {
             StopPlayback();
             PlaceholderOverlay.Visibility = Visibility.Visible;
-            PlaceholderStatusText.Text = $"Dosyaya erişilemedi:\n{_loadedPath}\n(Ağ paylaşım bağlantısını kontrol edin)";
+            PlaceholderStatusText.Text = $"Dosyaya erişilemedi:\n{_loadedPath}\n(172.30.6.70 ağ paylaşım erişimini kontrol edin)";
             return;
         }
 
         if (!EnsurePlayerInitialized() || _player == null || _sharedLibVlc == null) return;
 
-        try
+        // Defer playback until VideoSurface has created its native HWND (prevents detached popup or blank video!)
+        void StartPlaybackCore()
         {
-            _player.Stop();
-            _currentMedia?.Dispose();
-            _currentMedia = new Media(_sharedLibVlc, new Uri(_loadedPath));
-            _player.Media = _currentMedia;
-            PlaceholderOverlay.Visibility = Visibility.Collapsed;
-
-            _player.Play();
-            if (_inFrame > 0)
+            if (_player == null || _sharedLibVlc == null) return;
+            try
             {
-                long startMs = _inFrame * 40L;
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
-                {
-                    await Task.Delay(180);
-                    if (_player != null && _player.Length > 0)
-                        _player.Time = Math.Clamp(startMs, 0, _player.Length);
-                    if (!autoPlay && _player != null && _player.IsPlaying)
-                        _player.SetPause(true);
-                });
-            }
-            else if (!autoPlay)
-            {
-                // Show crisp first frame paused so operator sees thumbnail immediately without surprise audio
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
-                {
-                    await Task.Delay(220);
-                    if (_player != null && _player.IsPlaying)
-                        _player.SetPause(true);
-                });
-            }
+                if (VideoSurface.MediaPlayer != _player)
+                    VideoSurface.MediaPlayer = _player;
 
-            _uiTimer.Start();
-            PlayPauseBtn.Content = autoPlay ? "⏸ Duraklat" : "▶ Oynat";
+                _player.Stop();
+                _currentMedia?.Dispose();
+                // FromType.FromPath uses native Windows UNC path directly (\\172.30.6.70\...) — far more reliable than Uri!
+                _currentMedia = new Media(_sharedLibVlc, _loadedPath, FromType.FromPath);
+                _player.Media = _currentMedia;
+                PlaceholderOverlay.Visibility = Visibility.Collapsed;
+
+                _player.Play();
+                if (_inFrame > 0)
+                {
+                    long startMs = _inFrame * 40L;
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
+                    {
+                        await Task.Delay(250);
+                        if (_player != null && _player.Length > 0)
+                            _player.Time = Math.Clamp(startMs, 0, _player.Length);
+                        if (!autoPlay && _player != null && _player.IsPlaying)
+                            _player.SetPause(true);
+                    });
+                }
+                else if (!autoPlay)
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
+                    {
+                        await Task.Delay(280);
+                        if (_player != null && _player.IsPlaying)
+                            _player.SetPause(true);
+                    });
+                }
+
+                _uiTimer.Start();
+                PlayPauseBtn.Content = autoPlay ? "⏸ Duraklat" : "▶ Oynat";
+            }
+            catch (Exception ex)
+            {
+                PlaceholderOverlay.Visibility = Visibility.Visible;
+                PlaceholderStatusText.Text = $"Medya açılamadı: {ex.Message}";
+            }
         }
-        catch (Exception ex)
+
+        if (VideoSurface.IsLoaded)
         {
-            PlaceholderOverlay.Visibility = Visibility.Visible;
-            PlaceholderStatusText.Text = $"Medya açılamadı: {ex.Message}";
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, StartPlaybackCore);
+        }
+        else
+        {
+            RoutedEventHandler? onLoaded = null;
+            onLoaded = (_, _) =>
+            {
+                VideoSurface.Loaded -= onLoaded;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, StartPlaybackCore);
+            };
+            VideoSurface.Loaded += onLoaded;
         }
     }
 
