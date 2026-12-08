@@ -452,16 +452,19 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (FileMissing || State == "ERROR") return "#FF3B30";
-            if (HasWarning) return "#FFD600";
-            if (State == "DONE") return "#00C853";
-            if (State == "ON_AIR" || State == "CUED") return "#00E676";
-            return "#00E676";
+            if (State == "ON_AIR") return "#00E676";
+            if (State == "CUED") return "#FACC15";
+            if (State == "ERROR") return "#FF3B30";
+            if (FileMissing) return "#F43F5E";
+            if (HasWarning) return "#FACC15";
+            if (State == "DONE") return "#64748B";
+            if (Type == "LIVE") return "#38BDF8";
+            return "#22C55E";
         }
     }
 
     [JsonIgnore]
-    public string P1BoxBorder => State == "ON_AIR" ? "#00E676" : (State == "CUED" ? "#FFD600" : "Transparent");
+    public string P1BoxBorder => State == "ON_AIR" ? "#00E676" : (State == "CUED" ? "#FACC15" : "Transparent");
 
     [JsonIgnore]
     public string P1BoxBg => State == "ON_AIR" ? "#0D3D1F" : (State == "CUED" ? "#453B08" : "Transparent");
@@ -472,9 +475,11 @@ public sealed class PlaylistItemDto
         get
         {
             if (Type == "LIVE") return "SDI";
-            if (FileMissing || State == "ERROR") return "YOK";
+            if (State == "ERROR") return "HATA";
+            if (FileMissing) return "YOK";
             if (HasWarning) return "UYR";
-            return "";
+            if (State == "DONE") return "BİTTİ";
+            return "HAZIR";
         }
     }
 
@@ -489,12 +494,22 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (State == "ON_AIR") return "#15572F";
-            if (State == "CUED") return "#66580E";
-            if (FileMissing || State == "ERROR") return "#521B21";
-            if (HasWarning) return "#3E3513";
-            if (Type == "LIVE") return "#1A3248";
-            return "Transparent";
+            // 1. Yayında Olan (ON-AIR) -> Parlak Yayın Yeşili
+            if (State == "ON_AIR") return "#166534";
+            // 2. Kafaya Alınan / Sıradaki (CUED) -> Altın Kehribar
+            if (State == "CUED") return "#785A0A";
+            // 3. Hata Olan (ERROR) -> Parlak Koyu Kırmızı
+            if (State == "ERROR") return "#7F1D1D";
+            // 4. Sunucuda / Listede Bulunmayan (MISSING) -> Bordo / Kızıl Mor (Hata'dan ayırt edilir)
+            if (FileMissing) return "#581C3E";
+            // 5. Uyarılı (WARNING) -> Koyu Turuncu-Sarı
+            if (HasWarning) return "#4A350E";
+            // 6. Yayını Tamamlanan (DONE) -> Soluk Koyu Gri
+            if (State == "DONE") return "#131720";
+            // 7. Canlı Yayın Satırı (LIVE) -> Koyu Yayın Mavisi
+            if (Type == "LIVE") return "#16304C";
+            // 8. Hazır Olan (READY) -> Sakin Koyu Zümrüt Yeşili (çift/tek satır tonlu)
+            return (RowNumber % 2 == 0) ? "#163126" : "#122A20";
         }
     }
 
@@ -503,10 +518,14 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (State == "ON_AIR" || State == "CUED") return "#FFFFFF";
-            if (State == "DONE") return "#B8BFC9";
-            if (FileMissing || State == "ERROR") return "#FFCDD2";
-            return "#EAEFF5";
+            if (State == "ON_AIR") return "#FFFFFF";
+            if (State == "CUED") return "#FFFBEB";
+            if (State == "ERROR") return "#FECACA";
+            if (FileMissing) return "#FBCFE8";
+            if (HasWarning) return "#FDE68A";
+            if (State == "DONE") return "#64748B";
+            if (Type == "LIVE") return "#E0F2FE";
+            return "#E6F7EE";
         }
     }
 }

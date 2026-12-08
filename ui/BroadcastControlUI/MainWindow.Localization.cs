@@ -107,6 +107,14 @@ public partial class MainWindow
         LblRailProps.Text = en ? "Props" : "Özellik";
         LblRailSettings.Text = en ? "Settings" : "Ayarlar";
 
+        // Bottom Row Color Legend
+        LegOnAir.Text = en ? "On-Air" : "Yayında";
+        LegCued.Text = en ? "Cued" : "Sıradaki";
+        LegReady.Text = en ? "Ready" : "Hazır";
+        LegError.Text = en ? "Error" : "Hata";
+        LegMissing.Text = en ? "Missing" : "Bulunmayan";
+        LegDone.Text = en ? "Done" : "Bitti";
+
         // Update screen-fit responsive right dock width on smaller displays
         if (ActualWidth > 0 && ActualWidth < 1250 && _lastDockWidth > 380)
         {

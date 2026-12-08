@@ -1449,12 +1449,26 @@
             </Border>
         </Grid>
 
-        <!-- BOTTOM COMPACT BROADCAST TELEMETRY BAR -->
-        <Border Grid.Row="2" Background="#121317" BorderBrush="#2A2D35" BorderThickness="0,1,0,0" Padding="10,0">
+        <!-- BOTTOM COMPACT BROADCAST TELEMETRY & ROW-COLOR LEGEND BAR -->
+        <Border Grid.Row="2" Background="#0D1017" BorderBrush="#263042" BorderThickness="0,1,0,0" Padding="10,0">
             <DockPanel>
-                <TextBlock x:Name="BottomStatusLeft" Text="Hazır" FontFamily="Consolas" FontSize="11" Foreground="#9AA0A8" VerticalAlignment="Center"/>
+                <TextBlock x:Name="BottomStatusLeft" DockPanel.Dock="Left" Text="Hazır" FontFamily="Consolas" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,14,0"/>
                 <TextBlock x:Name="BottomStatusRight" DockPanel.Dock="Right" Text="DROP: 0 | AUD: 0 | CPU: 0.0% | RAM: 0 MB"
-                           FontFamily="Consolas" FontSize="11" Foreground="#80DEEA" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                           FontFamily="Consolas" FontSize="11" Foreground="#80DEEA" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Background="#166534" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegOnAir" Text="Yayında" FontSize="10" Foreground="#86EFAC" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Border Background="#785A0A" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegCued" Text="Sıradaki" FontSize="10" Foreground="#FDE047" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Border Background="#163126" BorderBrush="#22C55E" BorderThickness="1" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegReady" Text="Hazır" FontSize="10" Foreground="#A7F3D0" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Border Background="#7F1D1D" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegError" Text="Hata" FontSize="10" Foreground="#FCA5A5" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Border Background="#581C3E" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegMissing" Text="Bulunmayan" FontSize="10" Foreground="#F9A8D4" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Border Background="#131720" BorderBrush="#475569" BorderThickness="1" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegDone" Text="Bitti" FontSize="10" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                </StackPanel>
             </DockPanel>
         </Border>
     </Grid>
