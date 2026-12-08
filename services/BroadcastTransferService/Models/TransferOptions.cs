@@ -12,6 +12,7 @@ public sealed class TransferServiceOptions
     public string TransferApiKey { get; set; } = "";
     public string LogDirectory { get; set; } = @"C:\ProgramData\BroadcastTransferService\logs";
     public int ConfigUiPort { get; set; } = 9560;
+    public int ProxyPort { get; set; } = 8091;
 
     // Configurable media storage roots (checked at startup & editable in Web Config UI)
     public string MamHighResRoot { get; set; } = @"\\192.168.3.70\tv_mam\HighRes";

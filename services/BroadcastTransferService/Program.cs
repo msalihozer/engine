@@ -24,6 +24,7 @@ builder.Services.AddSingleton<FileTransferExecutor>();
 builder.Services.AddSingleton<StartupSelfCheckService>();
 
 builder.Services.AddHostedService<ConfigWebUiWorker>();
+builder.Services.AddHostedService<OrchestratorProxyWorker>();
 builder.Services.AddHostedService<HeartbeatAndEngineMonitorWorker>();
 builder.Services.AddHostedService<TransferQueueWorker>();
 builder.Services.AddHostedService<ManifestWatcherWorker>();

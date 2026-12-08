@@ -136,6 +136,7 @@ public sealed class ConfigWebUiWorker : BackgroundService
                 if (string.IsNullOrWhiteSpace(updated.DisplayName)) updated.DisplayName = cur.DisplayName;
                 if (string.IsNullOrWhiteSpace(updated.LogDirectory)) updated.LogDirectory = cur.LogDirectory;
                 if (updated.ConfigUiPort <= 0) updated.ConfigUiPort = cur.ConfigUiPort;
+                if (updated.ProxyPort <= 0) updated.ProxyPort = cur.ProxyPort;
                 if (updated.CopyChunkBytes <= 0) updated.CopyChunkBytes = cur.CopyChunkBytes;
                 if (updated.LeaseSeconds <= 0) updated.LeaseSeconds = cur.LeaseSeconds;
                 if (updated.PollIntervalMs <= 0) updated.PollIntervalMs = cur.PollIntervalMs;

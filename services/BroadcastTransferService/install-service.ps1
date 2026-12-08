@@ -94,6 +94,13 @@ if (-not $existing) {
 sc.exe description $svcName "Semerkand TV 7/24 Automated Playout Clip Transfer & Verification Service" | Out-Null
 sc.exe failure $svcName reset= 86400 actions= restart/5000/restart/15000/restart/30000 | Out-Null
 
+# Open Windows Firewall TCP 8091 on 202 for MCR Controller API Proxy
+try {
+    netsh advfirewall firewall delete rule name="BroadcastTransferService API Proxy (TCP 8091)" 2>$null | Out-Null
+    netsh advfirewall firewall add rule name="BroadcastTransferService API Proxy (TCP 8091)" dir=in action=allow protocol=TCP localport=8091 | Out-Null
+    Write-Host "  [OK] Windows Firewall TCP 8091 (Controller Proxy) acildi." -ForegroundColor Green
+} catch { }
+
 # Create Desktop shortcut for local Config Web UI (http://127.0.0.1:9560/)
 try {
     $desktop = [Environment]::GetFolderPath("Desktop")

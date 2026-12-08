@@ -20,8 +20,8 @@ public sealed class ControllerSettings
     public int MamPlayoutStorageId { get; set; } = 4; // SemTVMain (\\192.168.3.206\ClipsSemTV)
     public bool AutoAssignLogoByCategory { get; set; } = true;
 
-    // Centralized Orchestrator (192.168.100.82:8090) & Daily Playlist Share
-    public string OrchestratorUrl { get; set; } = "http://192.168.100.82:8090";
+    // Centralized Orchestrator via 202 Proxy (http://192.168.3.202:8091) or direct (http://192.168.100.82:8090)
+    public string OrchestratorUrl { get; set; } = "http://192.168.3.202:8091";
     public string OrchestratorApiKey { get; set; } = "";
     public string ControllerDeviceId { get; set; } = $"mcr-ctrl-{Environment.MachineName.ToLowerInvariant()}";
     public string PlaylistChannelCode { get; set; } = "Semerkand_HD";

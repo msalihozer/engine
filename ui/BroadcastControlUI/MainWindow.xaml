@@ -1106,9 +1106,9 @@
                                                     <Button Content="🗄 MAM Ayarlarını Kaydet &amp; Test Et" Style="{StaticResource McrButton}" Background="#37474F" Click="TestMamBtn_Click"/>
                                                     <TextBlock x:Name="SetMamStatusText" Text="" FontSize="10" Foreground="#80DEEA" TextWrapping="Wrap" Margin="0,4,0,10"/>
 
-                                                    <TextBlock Text="ORCHESTRATOR (192.168.100.82) &amp; YAYIN LİSTELERİ SMB" FontWeight="Bold" FontSize="11" Foreground="#81D4FA" Margin="0,4,0,4"/>
-                                                    <TextBlock Text="Orchestrator API URL:" FontSize="10" Foreground="#90A4AE"/>
-                                                    <TextBox x:Name="SetOrchUrlBox" Text="http://192.168.100.82:8090" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
+                                                    <TextBlock Text="ORCHESTRATOR (202 PROXY :8091) &amp; YAYIN LİSTELERİ SMB" FontWeight="Bold" FontSize="11" Foreground="#81D4FA" Margin="0,4,0,4"/>
+                                                    <TextBlock Text="Orchestrator / 202 Proxy URL:" FontSize="10" Foreground="#90A4AE"/>
+                                                    <TextBox x:Name="SetOrchUrlBox" Text="http://192.168.3.202:8091" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
                                                     <TextBlock Text="CONTROLLER_API_KEY (192.168.100.82 .env):" FontSize="10" Foreground="#90A4AE"/>
                                                     <TextBox x:Name="SetOrchApiKeyBox" Text="" Style="{StaticResource DarkInput}" Margin="0,2,0,6"/>
                                                     <UniformGrid Columns="2" Margin="0,0,0,6">
