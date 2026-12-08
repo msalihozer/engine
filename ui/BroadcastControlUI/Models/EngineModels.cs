@@ -313,7 +313,9 @@ public sealed class MamMediaItemDto
     }
 
     public string ServerStatus => OnPlayoutServer ? "● HAZIR (SemTV)" : "○ Sadece MAM";
-    public string ServerStatusBrush => OnPlayoutServer ? "#4CAF50" : "#FFB74D";
+    public string ServerStatusBrush => PlaylistItemDto.IsLightTheme
+        ? (OnPlayoutServer ? "#15803D" : "#B45309")
+        : (OnPlayoutServer ? "#4CAF50" : "#FFB74D");
     public string SizeMb => $"{FileSizeBytes / (1024.0 * 1024.0):F0} MB";
 }
 
@@ -526,6 +528,29 @@ public sealed class PlaylistItemDto
             return IsLightTheme ? "#0F172A" : "#E2E8F0";
         }
     }
+
+    [JsonIgnore]
+    public bool IsHighlightedRow => State == "ON_AIR" || State == "CUED" || State == "ERROR" || FileMissing;
+
+    [JsonIgnore]
+    public string LogoFgBrush
+    {
+        get
+        {
+            if (IsHighlightedRow) return "#FEF08A";
+            return IsLightTheme ? "#B45309" : "#FCD34D";
+        }
+    }
+
+    [JsonIgnore]
+    public string TrimFgBrush
+    {
+        get
+        {
+            if (IsHighlightedRow) return "#E0F2FE";
+            return IsLightTheme ? "#0369A1" : "#38BDF8";
+        }
+    }
 }
 
 public sealed class LogEntryDto
@@ -574,27 +599,41 @@ public sealed class LogEntryDto
 
     public bool IsAlarm => Level is "WARN" or "ERROR" or "FATAL";
 
-    public string LevelBrush => Level switch
-    {
-        "ERROR" or "FATAL" => "#FF6B6B",
-        "WARN" => "#FFD54F",
-        _ => "#81D4FA"
-    };
+    public string LevelBrush => PlaylistItemDto.IsLightTheme
+        ? Level switch
+        {
+            "ERROR" or "FATAL" => "#B91C1C",
+            "WARN" => "#B45309",
+            _ => "#0369A1"
+        }
+        : Level switch
+        {
+            "ERROR" or "FATAL" => "#FF6B6B",
+            "WARN" => "#FFD54F",
+            _ => "#81D4FA"
+        };
 
     public string GroupBrush => ResolvedCategory switch
     {
-        "PLAYOUT" => "#81C784",
-        "VIDEO" => "#CE93D8",
-        "AUDIO" => "#4DD0E1",
-        "HARDWARE" => "#64B5F6",
-        "CONTROLLER" => "#FFB74D",
-        _ => "#B0BEC5"
+        "PLAYOUT" => PlaylistItemDto.IsLightTheme ? "#15803D" : "#81C784",
+        "VIDEO" => PlaylistItemDto.IsLightTheme ? "#7E22CE" : "#CE93D8",
+        "AUDIO" => PlaylistItemDto.IsLightTheme ? "#0E7490" : "#4DD0E1",
+        "HARDWARE" => PlaylistItemDto.IsLightTheme ? "#1D4ED8" : "#64B5F6",
+        "CONTROLLER" => PlaylistItemDto.IsLightTheme ? "#B45309" : "#FFB74D",
+        _ => PlaylistItemDto.IsLightTheme ? "#475569" : "#B0BEC5"
     };
 
-    public string RowBgBrush => Level switch
-    {
-        "ERROR" or "FATAL" => "#2C1518",
-        "WARN" => "#2B2414",
-        _ => "Transparent"
-    };
+    public string RowBgBrush => PlaylistItemDto.IsLightTheme
+        ? Level switch
+        {
+            "ERROR" or "FATAL" => "#FEE2E2",
+            "WARN" => "#FEF3C7",
+            _ => "Transparent"
+        }
+        : Level switch
+        {
+            "ERROR" or "FATAL" => "#2C1518",
+            "WARN" => "#2B2414",
+            _ => "Transparent"
+        };
 }

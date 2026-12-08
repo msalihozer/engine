@@ -3,21 +3,45 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- Dynamic Theme Brushes (switched live between DARK and LIGHT modes) -->
+        <!-- Full Dynamic Theme Palette (switched live between DARK and LIGHT modes) -->
         <SolidColorBrush x:Key="BgDeep" Color="#0F1218"/>
         <SolidColorBrush x:Key="BgTopBar" Color="#131722"/>
         <SolidColorBrush x:Key="BgToolbar" Color="#141923"/>
         <SolidColorBrush x:Key="BgCapsule" Color="#1B2230"/>
         <SolidColorBrush x:Key="BgGrid" Color="#121620"/>
+        <SolidColorBrush x:Key="BgGridAlt" Color="#171C28"/>
         <SolidColorBrush x:Key="BgHeader" Color="#1E2636"/>
         <SolidColorBrush x:Key="GridLineBrush" Color="#2B374D"/>
         <SolidColorBrush x:Key="BgPanel" Color="#171C26"/>
         <SolidColorBrush x:Key="BgTile" Color="#07090D"/>
         <SolidColorBrush x:Key="BgRail" Color="#131720"/>
-        <SolidColorBrush x:Key="BgDrawer" Color="#161B24"/>
+        <SolidColorBrush x:Key="BgDrawer" Color="#13161E"/>
+        <SolidColorBrush x:Key="BgCard" Color="#1B1F27"/>
+        <SolidColorBrush x:Key="BgCardHeader" Color="#222938"/>
+        <SolidColorBrush x:Key="BgCardSub" Color="#12161F"/>
         <SolidColorBrush x:Key="BorderSubtle" Color="#283142"/>
         <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
         <SolidColorBrush x:Key="TextMuted" Color="#94A3B8"/>
+        <SolidColorBrush x:Key="TextHeaderAccent" Color="#93C5FD"/>
+        <SolidColorBrush x:Key="TextAccentWarm" Color="#FCD34D"/>
+        <SolidColorBrush x:Key="AccentLogoBrush" Color="#FCD34D"/>
+        <SolidColorBrush x:Key="AccentTrimBrush" Color="#38BDF8"/>
+        <SolidColorBrush x:Key="TileElapsedFg" Color="#00E676"/>
+        <SolidColorBrush x:Key="TileElapsedSubFg" Color="#4ADE80"/>
+        <SolidColorBrush x:Key="TileElapsedBorder" Color="#1F3A2A"/>
+        <SolidColorBrush x:Key="TileRemainingFg" Color="#38BDF8"/>
+        <SolidColorBrush x:Key="TileRemainingSubFg" Color="#7DD3FC"/>
+        <SolidColorBrush x:Key="TileRemainingBorder" Color="#1E3A5F"/>
+        <SolidColorBrush x:Key="TileNeutralFg" Color="#E2E8F0"/>
+        <SolidColorBrush x:Key="TileMissingFg" Color="#EF4444"/>
+        <SolidColorBrush x:Key="TileMissingBorder" Color="#4C1D24"/>
+        <SolidColorBrush x:Key="TileWarnFg" Color="#EAB308"/>
+        <SolidColorBrush x:Key="TileWarnBorder" Color="#4A3F13"/>
+        <SolidColorBrush x:Key="BannerWarnBg" Color="#3A2D0C"/>
+        <SolidColorBrush x:Key="BannerWarnBorder" Color="#FFB300"/>
+        <SolidColorBrush x:Key="BannerWarnFg" Color="#FFE082"/>
+        <SolidColorBrush x:Key="StatusOkFg" Color="#86EFAC"/>
+        <SolidColorBrush x:Key="StatusErrFg" Color="#FCA5A5"/>
         <SolidColorBrush x:Key="BtnBg" Color="#222938"/>
         <SolidColorBrush x:Key="BtnBorder" Color="#364156"/>
         <SolidColorBrush x:Key="BtnHoverBg" Color="#303B50"/>

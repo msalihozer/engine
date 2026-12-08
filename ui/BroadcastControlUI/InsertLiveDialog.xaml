@@ -6,8 +6,8 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         WindowStyle="ToolWindow"
-        Background="#131720"
-        Foreground="#F1F5F9">
+        Background="{DynamicResource BgCard}"
+        Foreground="{DynamicResource TextPrimary}">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -18,20 +18,20 @@
         </Grid.RowDefinitions>
 
         <TextBlock x:Name="HeaderLabel" Grid.Row="0" Text="📡 Seçili Satırın Altına Canlı Yayın (LIVE) Ekle"
-                   FontSize="13" FontWeight="Bold" Foreground="#60A5FA" Margin="0,0,0,12"/>
+                   FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextHeaderAccent}" Margin="0,0,0,12"/>
 
         <StackPanel Grid.Row="1" Margin="0,0,0,10">
-            <TextBlock x:Name="TitleLabel" Text="Canlı Yayın Başlığı:" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,3"/>
+            <TextBlock x:Name="TitleLabel" Text="Canlı Yayın Başlığı:" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
             <TextBox x:Name="LiveTitleBox" Text="CANLI YAYIN (SDI 1)" Style="{StaticResource DarkInput}"/>
         </StackPanel>
 
         <UniformGrid Grid.Row="2" Columns="2" Margin="0,0,0,10">
             <StackPanel Margin="0,0,6,0">
-                <TextBlock x:Name="DurationLabel" Text="Süre (Dakika, 0 = Manuel):" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                <TextBlock x:Name="DurationLabel" Text="Süre (Dakika, 0 = Manuel):" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
                 <TextBox x:Name="LiveMinutesBox" Text="0" Style="{StaticResource DarkInput}"/>
             </StackPanel>
             <StackPanel Margin="6,0,0,0">
-                <TextBlock x:Name="LogoLabel" Text="Otomatik Logo:" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                <TextBlock x:Name="LogoLabel" Text="Otomatik Logo:" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
                 <ComboBox x:Name="LiveLogoCombo" IsEditable="True" Text="Semerkand_Tv_Logo_Corner_HD_Canli.mov">
                     <ComboBoxItem Content="Semerkand_Tv_Logo_Corner_HD_Canli.mov"/>
                     <ComboBoxItem Content="Semerkand_Tv_Logo_Corner_HD.mov"/>
@@ -43,7 +43,7 @@
 
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="CancelBtn" Content="İptal" Style="{StaticResource McrButton}" Padding="16,6" Margin="0,0,8,0" IsCancel="True"/>
-            <Button x:Name="OkBtn" Content="✓ Ekle" Style="{StaticResource McrButton}" Background="#1565C0" BorderBrush="#42A5F5" Padding="18,6" IsDefault="True" Click="OkBtn_Click"/>
+            <Button x:Name="OkBtn" Content="✓ Ekle" Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" BorderBrush="#42A5F5" Padding="18,6" IsDefault="True" Click="OkBtn_Click"/>
         </StackPanel>
     </Grid>
 </Window>

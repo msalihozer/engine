@@ -78,28 +78,53 @@ public sealed class DailySyncRow : INotifyPropertyChanged
 
     public string DurationFormatted => TimeSpan.FromSeconds(Math.Max(0, DurationSec)).ToString(@"hh\:mm\:ss");
 
-    public Brush StatusBrush => Status switch
-    {
-        "HAZIR"          => Brushes.LightGreen,
-        "AKTARILIYOR"    => Brushes.DeepSkyBlue,
-        "DOĞRULANIYOR"   => Brushes.Cyan,
-        "KUYRUKTA"       => Brushes.Khaki,
-        "ON-AIR BEKLEME" => Brushes.Orange,
-        "EKSİK"          => Brushes.Salmon,
-        "HATA"           => Brushes.OrangeRed,
-        _                => Brushes.Silver
-    };
+    public static bool IsLightTheme { get; set; }
 
-    public Brush RowBgBrush => Status switch
-    {
-        "HAZIR"        => new SolidColorBrush(Color.FromRgb(22, 34, 26)),
-        "AKTARILIYOR"  => new SolidColorBrush(Color.FromRgb(20, 34, 48)),
-        "DOĞRULANIYOR" => new SolidColorBrush(Color.FromRgb(20, 40, 44)),
-        "KUYRUKTA"     => new SolidColorBrush(Color.FromRgb(38, 36, 22)),
-        "EKSİK"        => new SolidColorBrush(Color.FromRgb(46, 24, 24)),
-        "HATA"         => new SolidColorBrush(Color.FromRgb(58, 20, 20)),
-        _              => new SolidColorBrush(Color.FromRgb(26, 28, 34))
-    };
+    public Brush StatusBrush => IsLightTheme
+        ? Status switch
+        {
+            "HAZIR"          => new SolidColorBrush(Color.FromRgb(21, 128, 61)),
+            "AKTARILIYOR"    => new SolidColorBrush(Color.FromRgb(29, 78, 216)),
+            "DOĞRULANIYOR"   => new SolidColorBrush(Color.FromRgb(3, 105, 161)),
+            "KUYRUKTA"       => new SolidColorBrush(Color.FromRgb(161, 98, 7)),
+            "ON-AIR BEKLEME" => new SolidColorBrush(Color.FromRgb(194, 65, 12)),
+            "EKSİK"          => new SolidColorBrush(Color.FromRgb(185, 28, 28)),
+            "HATA"           => new SolidColorBrush(Color.FromRgb(153, 27, 27)),
+            _                => new SolidColorBrush(Color.FromRgb(71, 85, 105))
+        }
+        : Status switch
+        {
+            "HAZIR"          => Brushes.LightGreen,
+            "AKTARILIYOR"    => Brushes.DeepSkyBlue,
+            "DOĞRULANIYOR"   => Brushes.Cyan,
+            "KUYRUKTA"       => Brushes.Khaki,
+            "ON-AIR BEKLEME" => Brushes.Orange,
+            "EKSİK"          => Brushes.Salmon,
+            "HATA"           => Brushes.OrangeRed,
+            _                => Brushes.Silver
+        };
+
+    public Brush RowBgBrush => IsLightTheme
+        ? Status switch
+        {
+            "HAZIR"        => new SolidColorBrush(Color.FromRgb(240, 253, 244)),
+            "AKTARILIYOR"  => new SolidColorBrush(Color.FromRgb(239, 246, 255)),
+            "DOĞRULANIYOR" => new SolidColorBrush(Color.FromRgb(236, 254, 255)),
+            "KUYRUKTA"     => new SolidColorBrush(Color.FromRgb(254, 252, 232)),
+            "EKSİK"        => new SolidColorBrush(Color.FromRgb(254, 242, 242)),
+            "HATA"         => new SolidColorBrush(Color.FromRgb(254, 226, 226)),
+            _              => Brushes.White
+        }
+        : Status switch
+        {
+            "HAZIR"        => new SolidColorBrush(Color.FromRgb(22, 34, 26)),
+            "AKTARILIYOR"  => new SolidColorBrush(Color.FromRgb(20, 34, 48)),
+            "DOĞRULANIYOR" => new SolidColorBrush(Color.FromRgb(20, 40, 44)),
+            "KUYRUKTA"     => new SolidColorBrush(Color.FromRgb(38, 36, 22)),
+            "EKSİK"        => new SolidColorBrush(Color.FromRgb(46, 24, 24)),
+            "HATA"         => new SolidColorBrush(Color.FromRgb(58, 20, 20)),
+            _              => new SolidColorBrush(Color.FromRgb(26, 28, 34))
+        };
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>

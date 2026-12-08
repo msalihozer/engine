@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using BroadcastControlUI.Models;
+using BroadcastControlUI.Services;
 
 namespace BroadcastControlUI;
 
@@ -27,47 +28,98 @@ public partial class MainWindow
     {
         bool light = IsLightTheme;
         PlaylistItemDto.IsLightTheme = light;
+        DailySyncRow.IsLightTheme = light;
 
         var res = Application.Current.Resources;
         if (light)
         {
-            res["BgDeep"]        = new SolidColorBrush(Color.FromRgb(236, 241, 248));
-            res["BgTopBar"]      = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-            res["BgToolbar"]     = new SolidColorBrush(Color.FromRgb(232, 238, 247));
-            res["BgCapsule"]     = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-            res["BgGrid"]        = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-            res["BgHeader"]      = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-            res["GridLineBrush"] = new SolidColorBrush(Color.FromRgb(203, 213, 225));
-            res["BgPanel"]       = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-            res["BgRail"]        = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-            res["BgDrawer"]      = new SolidColorBrush(Color.FromRgb(241, 245, 249));
-            res["BorderSubtle"]  = new SolidColorBrush(Color.FromRgb(203, 213, 225));
-            res["TextPrimary"]   = new SolidColorBrush(Color.FromRgb(15, 23, 42));
-            res["TextMuted"]     = new SolidColorBrush(Color.FromRgb(71, 85, 105));
-            res["BtnBg"]         = new SolidColorBrush(Color.FromRgb(241, 245, 249));
-            res["BtnBorder"]     = new SolidColorBrush(Color.FromRgb(186, 198, 214));
-            res["BtnHoverBg"]    = new SolidColorBrush(Color.FromRgb(219, 228, 240));
-            res["InputBg"]       = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(236, 241, 248));
+            res["BgTopBar"]           = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgToolbar"]          = new SolidColorBrush(Color.FromRgb(232, 238, 247));
+            res["BgCapsule"]          = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(244, 247, 251));
+            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(203, 213, 225));
+            res["BgPanel"]            = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgTile"]             = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+            res["BgDrawer"]           = new SolidColorBrush(Color.FromRgb(238, 242, 247));
+            res["BgCard"]             = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(226, 234, 246));
+            res["BgCardSub"]          = new SolidColorBrush(Color.FromRgb(244, 247, 251));
+            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(199, 210, 224));
+            res["TextPrimary"]        = new SolidColorBrush(Color.FromRgb(15, 23, 42));
+            res["TextMuted"]          = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+            res["TextHeaderAccent"]   = new SolidColorBrush(Color.FromRgb(29, 78, 216));
+            res["TextAccentWarm"]     = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            res["AccentLogoBrush"]    = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            res["AccentTrimBrush"]    = new SolidColorBrush(Color.FromRgb(3, 105, 161));
+            res["TileElapsedFg"]      = new SolidColorBrush(Color.FromRgb(21, 128, 61));
+            res["TileElapsedSubFg"]   = new SolidColorBrush(Color.FromRgb(22, 101, 52));
+            res["TileElapsedBorder"]  = new SolidColorBrush(Color.FromRgb(134, 239, 172));
+            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(29, 78, 216));
+            res["TileRemainingSubFg"] = new SolidColorBrush(Color.FromRgb(30, 64, 175));
+            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(147, 197, 253));
+            res["TileNeutralFg"]      = new SolidColorBrush(Color.FromRgb(15, 23, 42));
+            res["TileMissingFg"]      = new SolidColorBrush(Color.FromRgb(185, 28, 28));
+            res["TileMissingBorder"]  = new SolidColorBrush(Color.FromRgb(252, 165, 165));
+            res["TileWarnFg"]         = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            res["TileWarnBorder"]     = new SolidColorBrush(Color.FromRgb(252, 211, 77));
+            res["BannerWarnBg"]       = new SolidColorBrush(Color.FromRgb(254, 243, 199));
+            res["BannerWarnBorder"]   = new SolidColorBrush(Color.FromRgb(217, 119, 6));
+            res["BannerWarnFg"]       = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+            res["StatusOkFg"]         = new SolidColorBrush(Color.FromRgb(21, 128, 61));
+            res["StatusErrFg"]        = new SolidColorBrush(Color.FromRgb(185, 28, 28));
+            res["BtnBg"]              = new SolidColorBrush(Color.FromRgb(241, 245, 249));
+            res["BtnBorder"]          = new SolidColorBrush(Color.FromRgb(186, 198, 214));
+            res["BtnHoverBg"]         = new SolidColorBrush(Color.FromRgb(219, 228, 240));
+            res["InputBg"]            = new SolidColorBrush(Color.FromRgb(255, 255, 255));
         }
         else
         {
-            res["BgDeep"]        = new SolidColorBrush(Color.FromRgb(15, 18, 24));
-            res["BgTopBar"]      = new SolidColorBrush(Color.FromRgb(19, 23, 34));
-            res["BgToolbar"]     = new SolidColorBrush(Color.FromRgb(20, 25, 35));
-            res["BgCapsule"]     = new SolidColorBrush(Color.FromRgb(27, 34, 48));
-            res["BgGrid"]        = new SolidColorBrush(Color.FromRgb(18, 22, 32));
-            res["BgHeader"]      = new SolidColorBrush(Color.FromRgb(30, 38, 54));
-            res["GridLineBrush"] = new SolidColorBrush(Color.FromRgb(43, 55, 77));
-            res["BgPanel"]       = new SolidColorBrush(Color.FromRgb(23, 28, 38));
-            res["BgRail"]        = new SolidColorBrush(Color.FromRgb(19, 23, 32));
-            res["BgDrawer"]      = new SolidColorBrush(Color.FromRgb(22, 27, 36));
-            res["BorderSubtle"]  = new SolidColorBrush(Color.FromRgb(40, 49, 66));
-            res["TextPrimary"]   = new SolidColorBrush(Color.FromRgb(241, 245, 249));
-            res["TextMuted"]     = new SolidColorBrush(Color.FromRgb(148, 163, 184));
-            res["BtnBg"]         = new SolidColorBrush(Color.FromRgb(34, 41, 56));
-            res["BtnBorder"]     = new SolidColorBrush(Color.FromRgb(54, 65, 86));
-            res["BtnHoverBg"]    = new SolidColorBrush(Color.FromRgb(48, 59, 80));
-            res["InputBg"]       = new SolidColorBrush(Color.FromRgb(11, 14, 20));
+            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(15, 18, 24));
+            res["BgTopBar"]           = new SolidColorBrush(Color.FromRgb(19, 23, 34));
+            res["BgToolbar"]          = new SolidColorBrush(Color.FromRgb(20, 25, 35));
+            res["BgCapsule"]          = new SolidColorBrush(Color.FromRgb(27, 34, 48));
+            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(18, 22, 32));
+            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(23, 28, 40));
+            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(30, 38, 54));
+            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(43, 55, 77));
+            res["BgPanel"]            = new SolidColorBrush(Color.FromRgb(23, 28, 38));
+            res["BgTile"]             = new SolidColorBrush(Color.FromRgb(7, 9, 13));
+            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(19, 23, 32));
+            res["BgDrawer"]           = new SolidColorBrush(Color.FromRgb(19, 22, 30));
+            res["BgCard"]             = new SolidColorBrush(Color.FromRgb(27, 31, 39));
+            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(34, 41, 56));
+            res["BgCardSub"]          = new SolidColorBrush(Color.FromRgb(18, 22, 31));
+            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(40, 49, 66));
+            res["TextPrimary"]        = new SolidColorBrush(Color.FromRgb(241, 245, 249));
+            res["TextMuted"]          = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            res["TextHeaderAccent"]   = new SolidColorBrush(Color.FromRgb(147, 197, 253));
+            res["TextAccentWarm"]     = new SolidColorBrush(Color.FromRgb(252, 211, 77));
+            res["AccentLogoBrush"]    = new SolidColorBrush(Color.FromRgb(252, 211, 77));
+            res["AccentTrimBrush"]    = new SolidColorBrush(Color.FromRgb(56, 189, 248));
+            res["TileElapsedFg"]      = new SolidColorBrush(Color.FromRgb(0, 230, 118));
+            res["TileElapsedSubFg"]   = new SolidColorBrush(Color.FromRgb(74, 222, 128));
+            res["TileElapsedBorder"]  = new SolidColorBrush(Color.FromRgb(31, 58, 42));
+            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(56, 189, 248));
+            res["TileRemainingSubFg"] = new SolidColorBrush(Color.FromRgb(125, 211, 252));
+            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(30, 58, 95));
+            res["TileNeutralFg"]      = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+            res["TileMissingFg"]      = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+            res["TileMissingBorder"]  = new SolidColorBrush(Color.FromRgb(76, 29, 36));
+            res["TileWarnFg"]         = new SolidColorBrush(Color.FromRgb(234, 179, 8));
+            res["TileWarnBorder"]     = new SolidColorBrush(Color.FromRgb(74, 63, 19));
+            res["BannerWarnBg"]       = new SolidColorBrush(Color.FromRgb(58, 45, 12));
+            res["BannerWarnBorder"]   = new SolidColorBrush(Color.FromRgb(255, 179, 0));
+            res["BannerWarnFg"]       = new SolidColorBrush(Color.FromRgb(255, 224, 130));
+            res["StatusOkFg"]         = new SolidColorBrush(Color.FromRgb(134, 239, 172));
+            res["StatusErrFg"]        = new SolidColorBrush(Color.FromRgb(252, 165, 165));
+            res["BtnBg"]              = new SolidColorBrush(Color.FromRgb(34, 41, 56));
+            res["BtnBorder"]          = new SolidColorBrush(Color.FromRgb(54, 65, 86));
+            res["BtnHoverBg"]         = new SolidColorBrush(Color.FromRgb(48, 59, 80));
+            res["InputBg"]            = new SolidColorBrush(Color.FromRgb(11, 14, 20));
         }
 
         ThemeDarkBtn.Background = light ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(21, 101, 192));
@@ -75,7 +127,82 @@ public partial class MainWindow
         ThemeLightBtn.Background = light ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : Brushes.Transparent;
         ThemeLightBtn.Foreground = light ? Brushes.White : (Brush)res["TextPrimary"];
 
+        bool en = IsEnglish;
+        LangTrBtn.Foreground = en ? (Brush)res["TextPrimary"] : Brushes.White;
+        LangEnBtn.Foreground = en ? Brushes.White : (Brush)res["TextPrimary"];
+
+        // Refresh all floating windows if any are popped out
+        foreach (var win in _floatingWindows.Values)
+        {
+            win.Background = (Brush)res["BgCard"];
+            win.Foreground = (Brush)res["TextPrimary"];
+        }
+
+        RefreshRailHighlights();
+        UpdateConnectionIndicator(_wasConnected);
+        ReapplyThemeToLiveStatusWidgets();
+
         PlaylistGrid.Items.Refresh();
+        DailySyncGrid.Items.Refresh();
+        MamSearchGrid.Items.Refresh();
+        LocalClipsGrid.Items.Refresh();
+        LogsGrid.Items.Refresh();
+    }
+
+    private Brush ThemeOkBrush => IsLightTheme
+        ? new SolidColorBrush(Color.FromRgb(21, 128, 61))
+        : Brushes.LightGreen;
+
+    private Brush ThemeWarnBrush => IsLightTheme
+        ? new SolidColorBrush(Color.FromRgb(180, 83, 9))
+        : Brushes.Khaki;
+
+    private Brush ThemeErrBrush => IsLightTheme
+        ? new SolidColorBrush(Color.FromRgb(185, 28, 28))
+        : Brushes.LightCoral;
+
+    private Brush ThemeInfoBrush => IsLightTheme
+        ? new SolidColorBrush(Color.FromRgb(3, 105, 161))
+        : Brushes.LightSkyBlue;
+
+    private void ReapplyThemeToLiveStatusWidgets()
+    {
+        // Re-apply readable Light/Dark tints to top status badges & toggle buttons
+        if (TopMamBadge.Text.Contains("BAĞLI", StringComparison.OrdinalIgnoreCase))
+            TopMamBadge.Foreground = ThemeInfoBrush;
+        else if (TopMamBadge.Text.Contains("ÇEVRİMDIŞI", StringComparison.OrdinalIgnoreCase))
+            TopMamBadge.Foreground = ThemeWarnBrush;
+
+        if (TopOrchBadge.Text.Contains("BAĞLI", StringComparison.OrdinalIgnoreCase))
+            TopOrchBadge.Foreground = ThemeOkBrush;
+        else if (TopOrchBadge.Text.Contains("ÇEVRİMDIŞI", StringComparison.OrdinalIgnoreCase) || TopOrchBadge.Text.Contains("HATA", StringComparison.OrdinalIgnoreCase))
+            TopOrchBadge.Foreground = ThemeErrBrush;
+
+        if (TopTransfer202Badge.Text.Contains("AKTİF", StringComparison.OrdinalIgnoreCase))
+            TopTransfer202Badge.Foreground = ThemeOkBrush;
+        else if (TopTransfer202Badge.Text.Contains("KISMI", StringComparison.OrdinalIgnoreCase) || TopTransfer202Badge.Text.Contains("BEKLENİYOR", StringComparison.OrdinalIgnoreCase))
+            TopTransfer202Badge.Foreground = ThemeWarnBrush;
+        else if (TopTransfer202Badge.Text.Contains("ÇEVRİMDIŞI", StringComparison.OrdinalIgnoreCase))
+            TopTransfer202Badge.Foreground = ThemeErrBrush;
+
+        if (TopGenlockText.Text.Contains("REF:", StringComparison.OrdinalIgnoreCase) || TopGenlockText.Text.Contains("Reference", StringComparison.OrdinalIgnoreCase))
+            TopGenlockText.Foreground = _lastGenlockOk ? ThemeOkBrush : ThemeErrBrush;
+
+        if (HeadphoneBtn != null && !_headphoneActive)
+        {
+            HeadphoneBtn.Background = (Brush)Application.Current.Resources["BtnBg"];
+            HeadphoneBtn.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
+        }
+
+        if (TopMamBadge.Text.Contains("BAĞLANTI YOK", StringComparison.OrdinalIgnoreCase))
+            TopMamBadge.Foreground = ThemeWarnBrush;
+
+        if (TopTransfer202Badge.Text.Contains("UYARILI", StringComparison.OrdinalIgnoreCase) || TopTransfer202Badge.Text.Contains("KAYIT YOK", StringComparison.OrdinalIgnoreCase))
+            TopTransfer202Badge.Foreground = ThemeWarnBrush;
+
+        ReapplyHealthBadgeThemes();
+        UpdateSearchSourceButtonColors();
+        UpdateLogoPresetHighlights(_lastLogoFileForTheme);
     }
 
     // =========================================================================
@@ -227,11 +354,12 @@ public partial class MainWindow
 
     private ContextMenu BuildColumnChooserMenu()
     {
+        var res = Application.Current.Resources;
         var menu = new ContextMenu
         {
-            Background = new SolidColorBrush(Color.FromRgb(24, 29, 39)),
-            Foreground = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(51, 65, 85))
+            Background = (Brush)res["BgCard"],
+            Foreground = (Brush)res["TextPrimary"],
+            BorderBrush = (Brush)res["BorderSubtle"]
         };
 
         foreach (var (key, col) in GetConfigurableColumns())

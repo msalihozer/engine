@@ -6,8 +6,8 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         WindowStyle="ToolWindow"
-        Background="#181A20"
-        Foreground="#F0F2F5">
+        Background="{DynamicResource BgCard}"
+        Foreground="{DynamicResource TextPrimary}">
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -18,24 +18,24 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="🔒 AYARLAR — YÖNETİCİ DOĞRULAMASI" FontWeight="Bold" FontSize="12" Foreground="#90CAF9" Margin="0,0,0,12"/>
+        <TextBlock Grid.Row="0" Text="🔒 AYARLAR — YÖNETİCİ DOĞRULAMASI" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextHeaderAccent}" Margin="0,0,0,12"/>
 
-        <TextBlock Grid.Row="1" Text="Kullanıcı Adı:" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
+        <TextBlock Grid.Row="1" Text="Kullanıcı Adı:" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
         <TextBox x:Name="UserBox" Grid.Row="2" Style="{StaticResource DarkInput}" Margin="0,0,0,10"/>
 
-        <TextBlock Grid.Row="3" Text="Şifre:" FontSize="11" Foreground="#B0BEC5" Margin="0,0,0,3"/>
-        <PasswordBox x:Name="PassBox" Grid.Row="4" Background="#0E1014" Foreground="#F0F4FA" CaretBrush="White"
-                     BorderBrush="#3A404D" BorderThickness="1" Padding="6,4" VerticalContentAlignment="Center"/>
+        <TextBlock Grid.Row="3" Text="Şifre:" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+        <PasswordBox x:Name="PassBox" Grid.Row="4" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"
+                     BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" Padding="6,4" VerticalContentAlignment="Center"/>
 
         <Grid Grid.Row="5" Margin="0,12,0,0" VerticalAlignment="Bottom">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="ErrorText" Grid.Column="0" Text="" Foreground="#FF6B6B" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <TextBlock x:Name="ErrorText" Grid.Column="0" Text="" Foreground="{DynamicResource StatusErrFg}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button Content="İptal" IsCancel="True" Style="{StaticResource McrButton}" Padding="12,5" Margin="0,0,6,0"/>
-                <Button Content="Giriş Yap" IsDefault="True" Style="{StaticResource McrButton}" Background="#1565C0" BorderBrush="#42A5F5" Padding="14,5" Click="LoginBtn_Click"/>
+                <Button Content="Giriş Yap" IsDefault="True" Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" BorderBrush="#42A5F5" Padding="14,5" Click="LoginBtn_Click"/>
             </StackPanel>
         </Grid>
     </Grid>

@@ -152,7 +152,7 @@ public partial class MainWindow
             var (ok, msg, devices) = await _orch.CheckHealthAndDevicesAsync();
             orchOk = ok;
             TopOrchBadge.Text = ok ? "MERKEZ: BAĞLI" : "MERKEZ: HATA";
-            TopOrchBadge.Foreground = ok ? Brushes.LightGreen : Brushes.OrangeRed;
+            TopOrchBadge.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
             SetOrchStatusText.Text = msg;
 
             if (!ok)
@@ -172,7 +172,7 @@ public partial class MainWindow
                     string trStatus = xferOk ? "Aktif" : (xferDegraded ? "Uyarılı" : "Çevrimdışı");
                     xferBadgeText = $"Transfer Servisi: {trStatus}";
                     TopTransfer202Badge.Text = $"TRANSFER: {trStatus.ToUpper(TrCulture)}";
-                    TopTransfer202Badge.Foreground = xferOk ? Brushes.LightGreen : (xferDegraded ? Brushes.Orange : Brushes.OrangeRed);
+                    TopTransfer202Badge.Foreground = xferOk ? ThemeOkBrush : (xferDegraded ? ThemeWarnBrush : ThemeErrBrush);
 
                     if (xfer.TelemetryJson.ValueKind == JsonValueKind.Object &&
                         xfer.TelemetryJson.TryGetProperty("startup_checks", out var scEl) &&
@@ -201,7 +201,7 @@ public partial class MainWindow
                 {
                     xferBadgeText = "Transfer Servisi: Kayıt Yok";
                     TopTransfer202Badge.Text = "TRANSFER: KAYIT YOK";
-                    TopTransfer202Badge.Foreground = Brushes.Orange;
+                    TopTransfer202Badge.Foreground = ThemeWarnBrush;
                     anyIssue = true;
                 }
             }
@@ -224,7 +224,8 @@ public partial class MainWindow
         DailyHealthDetailsText.Text = details.Count == 0
             ? $"✓ Tüm bağlantılar sağlıklı ({DateTime.Now:HH:mm:ss})."
             : string.Join(Environment.NewLine, details.Take(6));
-        DailyHealthDetailsText.Foreground = anyIssue ? Brushes.Khaki : Brushes.LightGreen;
+        _lastHealthAnyIssue = anyIssue;
+        DailyHealthDetailsText.Foreground = anyIssue ? ThemeWarnBrush : ThemeOkBrush;
 
         UpdateDailySyncRailDot(anyIssue);
         _ctrlLog.Info("HealthCheck", anyIssue
@@ -232,24 +233,42 @@ public partial class MainWindow
             : "Tüm sistem kontrolleri (206, 82, 202, 254 MAM, 70 SMB) başarılı.");
     }
 
-    private static void SetHealthBadge(Border badge, TextBlock txt, string text, bool ok, bool warn)
+    private readonly Dictionary<Border, (TextBlock Txt, bool Ok, bool Warn)> _healthBadgeStates = new();
+    private bool _lastHealthAnyIssue;
+
+    private void SetHealthBadge(Border badge, TextBlock txt, string text, bool ok, bool warn)
     {
         txt.Text = text;
+        _healthBadgeStates[badge] = (txt, ok, warn);
+        ApplyHealthBadgeStyle(badge, txt, ok, warn);
+    }
+
+    private void ApplyHealthBadgeStyle(Border badge, TextBlock txt, bool ok, bool warn)
+    {
+        bool light = IsLightTheme;
         if (ok)
         {
-            badge.Background = new SolidColorBrush(Color.FromRgb(25, 66, 38));
-            txt.Foreground = Brushes.LightGreen;
+            badge.Background = light ? new SolidColorBrush(Color.FromRgb(220, 252, 231)) : new SolidColorBrush(Color.FromRgb(25, 66, 38));
+            txt.Foreground = light ? new SolidColorBrush(Color.FromRgb(21, 128, 61)) : Brushes.LightGreen;
         }
         else if (warn)
         {
-            badge.Background = new SolidColorBrush(Color.FromRgb(74, 52, 16));
-            txt.Foreground = Brushes.Khaki;
+            badge.Background = light ? new SolidColorBrush(Color.FromRgb(254, 243, 199)) : new SolidColorBrush(Color.FromRgb(74, 52, 16));
+            txt.Foreground = light ? new SolidColorBrush(Color.FromRgb(180, 83, 9)) : Brushes.Khaki;
         }
         else
         {
-            badge.Background = new SolidColorBrush(Color.FromRgb(78, 24, 24));
-            txt.Foreground = Brushes.LightCoral;
+            badge.Background = light ? new SolidColorBrush(Color.FromRgb(254, 226, 226)) : new SolidColorBrush(Color.FromRgb(78, 24, 24));
+            txt.Foreground = light ? new SolidColorBrush(Color.FromRgb(185, 28, 28)) : Brushes.LightCoral;
         }
+    }
+
+    private void ReapplyHealthBadgeThemes()
+    {
+        foreach (var kv in _healthBadgeStates)
+            ApplyHealthBadgeStyle(kv.Key, kv.Value.Txt, kv.Value.Ok, kv.Value.Warn);
+        if (_healthBadgeStates.Count > 0)
+            DailyHealthDetailsText.Foreground = _lastHealthAnyIssue ? ThemeWarnBrush : ThemeOkBrush;
     }
 
     private void UpdateDailySyncRailDot(bool hasWarningOrError)
@@ -653,7 +672,7 @@ public partial class MainWindow
         DailyEditErrorText.Text = string.IsNullOrWhiteSpace(row.ErrorText)
             ? $"Durum: {row.Status} {(row.ActiveJobId.HasValue ? $"(İş #{row.ActiveJobId})" : "")}"
             : $"HATA (İş #{row.ActiveJobId}): {row.ErrorText}";
-        DailyEditErrorText.Foreground = string.IsNullOrWhiteSpace(row.ErrorText) ? Brushes.LightSkyBlue : Brushes.Salmon;
+        DailyEditErrorText.Foreground = string.IsNullOrWhiteSpace(row.ErrorText) ? ThemeInfoBrush : ThemeErrBrush;
     }
 
     private void DailySyncGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -698,7 +717,7 @@ public partial class MainWindow
             force: true);
 
         DailyEditErrorText.Text = msg;
-        DailyEditErrorText.Foreground = ok ? Brushes.LightGreen : Brushes.Salmon;
+        DailyEditErrorText.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
         _ctrlLog.Info("DailySync", $"Satır #{row.OrderNo} düzenlenip tekrar transfer kuyruğuna alındı: {row.TargetFileName} -> {msg}");
         await RefreshDailyTransferStatusesAsync();
     }
@@ -708,7 +727,7 @@ public partial class MainWindow
         if (DailySyncGrid.SelectedItem is not DailySyncRow row || !row.ActiveJobId.HasValue || _orch == null) return;
         var (ok, msg) = await _orch.RetryTransferAsync(row.ActiveJobId.Value);
         DailyEditErrorText.Text = msg;
-        DailyEditErrorText.Foreground = ok ? Brushes.LightGreen : Brushes.Salmon;
+        DailyEditErrorText.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
         await RefreshDailyTransferStatusesAsync();
     }
 
@@ -717,7 +736,7 @@ public partial class MainWindow
         if (DailySyncGrid.SelectedItem is not DailySyncRow row || !row.ActiveJobId.HasValue || _orch == null) return;
         var (ok, msg) = await _orch.CancelTransferAsync(row.ActiveJobId.Value);
         DailyEditErrorText.Text = msg;
-        DailyEditErrorText.Foreground = ok ? Brushes.Khaki : Brushes.Salmon;
+        DailyEditErrorText.Foreground = ok ? ThemeWarnBrush : ThemeErrBrush;
         await RefreshDailyTransferStatusesAsync();
     }
 }

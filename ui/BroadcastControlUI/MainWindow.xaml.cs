@@ -63,6 +63,8 @@ public partial class MainWindow : Window
     private string _lastActiveItemId = "";
     private string _lastCuedItemId = "";
     private string _lastTransportState = "STOPPED";
+    private bool _lastGenlockOk;
+    private string _lastLogoFileForTheme = "";
 
     public MainWindow()
     {
@@ -191,9 +193,10 @@ public partial class MainWindow : Window
         _openDockedWindows.Remove(key);
         UpdateRightDockVisibility();
 
+        var res = Application.Current.Resources;
         var wrapper = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(24, 27, 34)),
+            Background = (Brush)res["BgCard"],
             Padding = new Thickness(4),
             Child = parts.Body
         };
@@ -208,8 +211,8 @@ public partial class MainWindow : Window
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             WindowStyle = WindowStyle.ToolWindow,
-            Background = new SolidColorBrush(Color.FromRgb(24, 27, 34)),
-            Foreground = Brushes.White,
+            Background = (Brush)res["BgCard"],
+            Foreground = (Brush)res["TextPrimary"],
             Content = wrapper
         };
 
@@ -316,9 +319,19 @@ public partial class MainWindow : Window
     private void RefreshRailHighlights()
     {
         var keys = new[] { "DAILYSYNC", "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
-        var activeBg = new SolidColorBrush(Color.FromRgb(34, 41, 56));
-        var activeBorder = new SolidColorBrush(Color.FromRgb(33, 150, 243));
-        var mutedFg = new SolidColorBrush(Color.FromRgb(176, 183, 195));
+        bool light = IsLightTheme;
+        var activeBg = light
+            ? new SolidColorBrush(Color.FromRgb(219, 234, 254))
+            : new SolidColorBrush(Color.FromRgb(34, 41, 56));
+        var activeBorder = light
+            ? new SolidColorBrush(Color.FromRgb(29, 78, 216))
+            : new SolidColorBrush(Color.FromRgb(33, 150, 243));
+        var activeFg = light
+            ? new SolidColorBrush(Color.FromRgb(15, 23, 42))
+            : Brushes.White;
+        var mutedFg = light
+            ? new SolidColorBrush(Color.FromRgb(71, 85, 105))
+            : new SolidColorBrush(Color.FromRgb(176, 183, 195));
 
         foreach (var k in keys)
         {
@@ -326,7 +339,7 @@ public partial class MainWindow : Window
             bool on = IsToolWindowOpen(k);
             btn.Background = on ? activeBg : Brushes.Transparent;
             btn.BorderBrush = on ? activeBorder : Brushes.Transparent;
-            btn.Foreground = on ? Brushes.White : mutedFg;
+            btn.Foreground = on ? activeFg : mutedFg;
         }
     }
 
@@ -370,7 +383,7 @@ public partial class MainWindow : Window
         TopConnectionLabel.Text = connected
             ? $"BAĞLI ({_settings.EngineHost}:{_settings.EnginePort} • SDI {_settings.SdiOutputChannel})"
             : $"OFFLINE ({_settings.EngineHost}:{_settings.EnginePort})";
-        TopConnectionLabel.Foreground = connected ? Brushes.LightGreen : Brushes.LightCoral;
+        TopConnectionLabel.Foreground = connected ? ThemeOkBrush : ThemeErrBrush;
     }
 
     private void UpdateWallClockTile()
@@ -495,8 +508,9 @@ public partial class MainWindow : Window
         string refSrc = string.IsNullOrEmpty(st.Hardware.ReferenceSourceActive) ? "Ref" : st.Hardware.ReferenceSourceActive;
         string refFmt = string.IsNullOrEmpty(st.Hardware.ReferenceFormat) ? "--" : st.Hardware.ReferenceFormat;
         bool refOk = st.Hardware.GenlockLocked && st.Hardware.ReferenceRateMatch;
+        _lastGenlockOk = refOk;
         TopGenlockText.Text = $"REF: {refSrc} ({refFmt}) {(refOk ? "✓" : "⚠")}";
-        TopGenlockText.Foreground = refOk ? Brushes.LightGreen : Brushes.LightCoral;
+        TopGenlockText.Foreground = refOk ? ThemeOkBrush : ThemeErrBrush;
 
         // TILE 1: ELAPSED (HH:MM:SS.FF in bright green + progress bar)
         TileElapsedText.Text = FramesToDotTc(st.ClipCurrentFrame);
@@ -511,11 +525,15 @@ public partial class MainWindow : Window
         TileNextClipText.Text = string.IsNullOrEmpty(st.CuedItemTitle) ? "--" : st.CuedItemTitle;
         double remSec = st.ClipRemainingFrames / 25.0;
         if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 10.0)
-            TileRemainingText.Foreground = new SolidColorBrush(Color.FromRgb(255, 68, 68));
+            TileRemainingText.Foreground = IsLightTheme
+                ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
+                : new SolidColorBrush(Color.FromRgb(255, 68, 68));
         else if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 30.0)
-            TileRemainingText.Foreground = new SolidColorBrush(Color.FromRgb(255, 167, 38));
+            TileRemainingText.Foreground = IsLightTheme
+                ? new SolidColorBrush(Color.FromRgb(217, 119, 6))
+                : new SolidColorBrush(Color.FromRgb(255, 167, 38));
         else
-            TileRemainingText.Foreground = new SolidColorBrush(Color.FromRgb(30, 136, 255));
+            TileRemainingText.Foreground = (Brush)Application.Current.Resources["TileRemainingFg"];
 
         // Live & Slate button highlights
         LiveOverrideBtn.Background = _liveOverrideActive
@@ -727,12 +745,14 @@ public partial class MainWindow : Window
         {
             _audioMonitor.Start(_settings.EngineHost, _settings.EnginePort, "program");
             HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+            HeadphoneBtn.Foreground = Brushes.White;
             HeadphoneBtn.Content = "🎧 Kulaklık: AÇIK";
         }
         else
         {
             _audioMonitor.Stop();
-            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(42, 45, 52));
+            HeadphoneBtn.Background = (Brush)Application.Current.Resources["BtnBg"];
+            HeadphoneBtn.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
             HeadphoneBtn.Content = "🎧 Kulaklık: KAPALI";
         }
     }
@@ -799,17 +819,17 @@ public partial class MainWindow : Window
         if (it.FileMissing)
         {
             PropStatusText.Text = $"✖ DOSYA EKSİK!\n{it.ErrorMessage}";
-            PropStatusText.Foreground = Brushes.LightCoral;
+            PropStatusText.Foreground = ThemeErrBrush;
         }
         else if (it.HasWarning)
         {
             PropStatusText.Text = $"⚠ UYARI:\n{it.EffectiveWarningText}";
-            PropStatusText.Foreground = Brushes.Gold;
+            PropStatusText.Foreground = ThemeWarnBrush;
         }
         else
         {
             PropStatusText.Text = $"✓ HAZIR (1080i50) | Süre: {it.DurationDotTc} | Durum: {it.State}";
-            PropStatusText.Foreground = Brushes.LightGreen;
+            PropStatusText.Foreground = ThemeOkBrush;
         }
     }
 
@@ -1035,7 +1055,7 @@ public partial class MainWindow : Window
     {
         var (ok, msg, count) = await _mam.TestConnectionAsync();
         TopMamBadge.Text = ok ? $"MAM: BAĞLI ({count:N0} klip)" : "MAM: BAĞLANTI YOK";
-        TopMamBadge.Foreground = ok ? Brushes.LightSkyBlue : Brushes.Orange;
+        TopMamBadge.Foreground = ok ? ThemeInfoBrush : ThemeWarnBrush;
         SetMamStatusText.Text = msg;
 
         if (ok)
@@ -1048,14 +1068,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateSearchSourceButtonColors()
+    {
+        bool isMam = _searchSource == "MAM";
+        var res = Application.Current.Resources;
+        var activeBg = new SolidColorBrush(Color.FromRgb(21, 101, 192));
+        var idleBg = (Brush)res["BtnBg"];
+        var idleFg = (Brush)res["TextPrimary"];
+
+        SearchSourceMamBtn.Background = isMam ? activeBg : idleBg;
+        SearchSourceMamBtn.Foreground = isMam ? Brushes.White : idleFg;
+        SearchSourceLocalBtn.Background = !isMam ? activeBg : idleBg;
+        SearchSourceLocalBtn.Foreground = !isMam ? Brushes.White : idleFg;
+    }
+
     private async void SearchSourceBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string src) return;
         _searchSource = src;
         bool isMam = src == "MAM";
-
-        SearchSourceMamBtn.Background = isMam ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(42, 45, 52));
-        SearchSourceLocalBtn.Background = !isMam ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(42, 45, 52));
+        UpdateSearchSourceButtonColors();
 
         MamFilterRow.Visibility = isMam ? Visibility.Visible : Visibility.Collapsed;
         MamSearchGrid.Visibility = isMam ? Visibility.Visible : Visibility.Collapsed;
@@ -1258,13 +1290,13 @@ public partial class MainWindow : Window
             _settings.SdiOutputChannel = out1;
             _settings.Save();
             HwApplyStatusText.Text = $"✓ Uygulandı: SDI {out1} (Mirror: {(out2 == 0 ? "Kapalı" : "SDI " + out2)})";
-            HwApplyStatusText.Foreground = Brushes.LightGreen;
+            HwApplyStatusText.Foreground = ThemeOkBrush;
             await RefreshHardwareConfigAsync();
         }
         else
         {
             HwApplyStatusText.Text = "Hata: " + resp.Error;
-            HwApplyStatusText.Foreground = Brushes.LightCoral;
+            HwApplyStatusText.Foreground = ThemeErrBrush;
         }
     }
 
@@ -1369,11 +1401,23 @@ public partial class MainWindow : Window
 
     private void HighlightLogoPreset(string activeFile)
     {
+        _lastLogoFileForTheme = activeFile ?? "";
+        UpdateLogoPresetHighlights(_lastLogoFileForTheme);
+    }
+
+    private void UpdateLogoPresetHighlights(string activeFile)
+    {
         string fn = Path.GetFileName(activeFile ?? "");
+        var res = Application.Current.Resources;
+        var activeBg = new SolidColorBrush(Color.FromRgb(21, 101, 192));
+        var idleBg = (Brush)res["BtnBg"];
+        var idleFg = (Brush)res["TextPrimary"];
+
         foreach (var b in new[] { PresetLogoNormalBtn, PresetLogoCanliBtn, PresetLogoReklamBtn, PresetLogoTekrarBtn })
         {
             bool match = !string.IsNullOrEmpty(fn) && string.Equals(fn, b.Tag?.ToString(), StringComparison.OrdinalIgnoreCase);
-            b.Background = match ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : new SolidColorBrush(Color.FromRgb(42, 45, 52));
+            b.Background = match ? activeBg : idleBg;
+            b.Foreground = match ? Brushes.White : idleFg;
         }
     }
 
