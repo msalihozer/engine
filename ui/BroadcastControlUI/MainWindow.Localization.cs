@@ -487,9 +487,28 @@ public partial class MainWindow
                 {
                     await _rpc.CallAsync("playlist.update_item", new { item_id = newId, logo_file = dlg.LogoFile });
                 }
+
+                // Ensure the item immediately AFTER the inserted LIVE row returns to Normal/Commercial logo if its logo is empty
+                if (!string.IsNullOrWhiteSpace(dlg.LogoFile) &&
+                    !string.Equals(dlg.LogoFile, "Semerkand_Tv_Logo_Corner_HD.mov", StringComparison.OrdinalIgnoreCase))
+                {
+                    await RefreshPlaylistAsync();
+                    int finalLiveIdx = _playlist.ToList().FindIndex(x => x.Id == newId);
+                    if (finalLiveIdx >= 0 && finalLiveIdx + 1 < _playlist.Count)
+                    {
+                        var nextItem = _playlist[finalLiveIdx + 1];
+                        if (nextItem.Type != "LIVE" && string.IsNullOrWhiteSpace(nextItem.LogoFile))
+                        {
+                            string returnLogo = nextItem.IsCommercialItem
+                                ? "Semerkand_Tv_Logo_Corner_HD_Reklam.png"
+                                : "Semerkand_Tv_Logo_Corner_HD.mov";
+                            await _rpc.CallAsync("playlist.update_item", new { item_id = nextItem.Id, logo_file = returnLogo });
+                        }
+                    }
+                }
             }
             await RefreshPlaylistAsync();
-            _ctrlLog.Info("Operator", $"Canlı yayın (LIVE) eklendi: {dlg.LiveTitle} (sıra #{targetIdx + 1})");
+            _ctrlLog.Info("Operator", $"Canlı yayın (LIVE) eklendi: {dlg.LiveTitle} (sıra #{targetIdx + 1}, logo: {dlg.LogoFile})");
         }
     }
 

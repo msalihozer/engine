@@ -65,6 +65,8 @@ public partial class MainWindow : Window
     private string _lastTransportState = "STOPPED";
     private bool _lastGenlockOk;
     private string _lastLogoFileForTheme = "";
+    private string _preLiveOverrideLogoFile = "Semerkand_Tv_Logo_Corner_HD.mov";
+    private bool _preLiveOverrideLogoEnabled = true;
 
     public MainWindow()
     {
@@ -741,8 +743,27 @@ public partial class MainWindow : Window
         if (MessageBox.Show(msg, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
-        _ctrlLog.Info("Operator", next ? "LIVE SDI PASS-THROUGH AÇILDI" : "LIVE SDI KAPATILDI");
-        await _rpc.CallAsync("transport.take_live", new { enabled = next });
+        _ctrlLog.Info("Operator", next ? "LIVE SDI PASS-THROUGH AÇILDI (Canlı Logo aktif)" : "LIVE SDI KAPATILDI (Önceki logo geri yüklendi)");
+        if (next)
+        {
+            _preLiveOverrideLogoEnabled = _cgLogoOn;
+            string curLogo = Path.GetFileName(_lastLogoFileForTheme ?? "");
+            if (!string.IsNullOrWhiteSpace(curLogo) && !curLogo.Contains("Canli", StringComparison.OrdinalIgnoreCase))
+                _preLiveOverrideLogoFile = curLogo;
+            else
+                _preLiveOverrideLogoFile = "Semerkand_Tv_Logo_Corner_HD.mov";
+
+            await _rpc.CallAsync("transport.take_live", new { enabled = true });
+            await SendLogoUpdateAsync("Semerkand_Tv_Logo_Corner_HD_Canli.mov", true);
+        }
+        else
+        {
+            await _rpc.CallAsync("transport.take_live", new { enabled = false });
+            string restoreLogo = string.IsNullOrWhiteSpace(_preLiveOverrideLogoFile)
+                ? "Semerkand_Tv_Logo_Corner_HD.mov"
+                : _preLiveOverrideLogoFile;
+            await SendLogoUpdateAsync(restoreLogo, _preLiveOverrideLogoEnabled);
+        }
     }
 
     private async void EmergencySlateBtn_Click(object sender, RoutedEventArgs e)
@@ -940,10 +961,19 @@ public partial class MainWindow : Window
 
     private async void AddLiveItemBtn_Click(object sender, RoutedEventArgs e)
     {
-        string title = string.IsNullOrWhiteSpace(LiveItemTitleBox.Text) ? "LIVE SDI IN" : LiveItemTitleBox.Text.Trim();
+        if (!_rpc.IsConnected) return;
+        string title = string.IsNullOrWhiteSpace(LiveItemTitleBox.Text) ? "CANLI YAYIN (SDI IN)" : LiveItemTitleBox.Text.Trim();
         int.TryParse(LiveItemMinutesBox.Text.Trim(), out int mins);
         long frames = Math.Max(0, mins) * 60L * 25L;
-        await _rpc.CallAsync("playlist.add_live", new { title, duration_frames = frames });
+        const string canliLogo = "Semerkand_Tv_Logo_Corner_HD_Canli.mov";
+
+        var resp = await _rpc.CallAsync("playlist.add_live", new { title, duration_frames = frames, logo_file = canliLogo });
+        if (resp.Ok && resp.Result.TryGetProperty("item_id", out var idEl))
+        {
+            string newId = idEl.GetString() ?? "";
+            if (!string.IsNullOrEmpty(newId))
+                await _rpc.CallAsync("playlist.update_item", new { item_id = newId, logo_file = canliLogo });
+        }
         await RefreshPlaylistAsync();
     }
 
