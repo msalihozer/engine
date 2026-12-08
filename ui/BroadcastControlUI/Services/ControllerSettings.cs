@@ -33,6 +33,7 @@ public sealed class ControllerSettings
     public string SmbUsername { get; set; } = @"merkez\tv.admin";
     public string SmbPasswordDpapi { get; set; } = "";
     public bool AutoCheckOnStartup { get; set; } = true;
+    public List<string> HiddenPlaylistColumns { get; set; } = new();
 
     public static string SettingsFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

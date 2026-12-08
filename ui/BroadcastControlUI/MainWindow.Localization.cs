@@ -61,20 +61,22 @@ public partial class MainWindow
         EmergencySlateBtn.Content = en ? "SLATE" : "ACİL";
         BtnLoadPlaylist.Content = en ? "📂 Load List" : "📂 Liste Yükle";
         BtnVerifyFiles.Content = en ? "✓ Check" : "✓ Kontrol Et";
+        BtnColumns.Content = en ? "⚙ Columns" : "⚙ Sütunlar";
         BtnClearPlaylist.Content = en ? "🗑 Clear" : "🗑 Temizle";
 
-        // Rundown DataGrid Column Headers
-        ColNo.Header = "No";
-        ColStatus.Header = en ? "S." : "Durum";
-        ColStartTime.Header = en ? "Start Time" : "Başlangıç";
-        ColP1.Header = "P1";
-        ColSee.Header = en ? "SEE" : "Kontrol";
-        ColName.Header = en ? "Name" : "Program / Klip Adı";
-        ColFileId.Header = en ? "ID" : "Dosya ID";
-        ColTrimIn.Header = en ? "Trim In" : "Giriş (In)";
-        ColTrimOut.Header = en ? "Trim Out" : "Çıkış (Out)";
+        // Rundown DataGrid Column Headers (NO ABBREVIATIONS!)
+        ColNo.Header = en ? "Number" : "Sıra";
+        ColStatus.Header = en ? "Symbol" : "Simge";
+        ColStartTime.Header = en ? "Start Time" : "Başlangıç Saati";
+        ColP1.Header = en ? "Player 1" : "Oynatıcı 1";
+        ColSee.Header = en ? "File Status" : "Dosya Durumu";
+        ColName.Header = en ? "Program / Clip Name" : "Program / Klip Adı";
+        ColFileId.Header = en ? "File Identifier" : "Dosya Kimliği";
+        ColTrimIn.Header = en ? "Trim In" : "Trim Giriş";
+        ColTrimOut.Header = en ? "Trim Out" : "Trim Çıkış";
         ColDuration.Header = en ? "Duration" : "Süre";
         ColLogo.Header = "Logo";
+        ApplySavedColumnVisibility();
 
         // Context Menu
         CtxGoToOnAir.Header = en ? "🎯 Go to On-Air Item (Ctrl+G)" : "🎯 Yayındaki Öğeye Git (Ctrl+G)";
@@ -120,6 +122,99 @@ public partial class MainWindow
         {
             _lastDockWidth = 370;
         }
+    }
+
+    // =========================================================================
+    // PLAYLIST COLUMN CHOOSER (RIGHT-CLICK ANY HEADER OR CLICK "⚙ Sütunlar")
+    // =========================================================================
+
+    private (string Key, DataGridColumn Col)[] GetConfigurableColumns() =>
+    [
+        ("NO",        ColNo),
+        ("STATUS",    ColStatus),
+        ("STARTTIME", ColStartTime),
+        ("P1",        ColP1),
+        ("SEE",       ColSee),
+        ("NAME",      ColName),
+        ("FILEID",    ColFileId),
+        ("TRIMIN",    ColTrimIn),
+        ("TRIMOUT",   ColTrimOut),
+        ("DURATION",  ColDuration),
+        ("LOGO",      ColLogo)
+    ];
+
+    private void ApplySavedColumnVisibility()
+    {
+        var hidden = new HashSet<string>(_settings.HiddenPlaylistColumns ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, col) in GetConfigurableColumns())
+        {
+            // Keep Program / Clip Name always visible so operator cannot lock out the table
+            if (key == "NAME")
+            {
+                col.Visibility = Visibility.Visible;
+                continue;
+            }
+            col.Visibility = hidden.Contains(key) ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    private ContextMenu BuildColumnChooserMenu()
+    {
+        var menu = new ContextMenu
+        {
+            Background = new SolidColorBrush(Color.FromRgb(24, 29, 39)),
+            Foreground = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(51, 65, 85))
+        };
+
+        foreach (var (key, col) in GetConfigurableColumns())
+        {
+            var mi = new MenuItem
+            {
+                Header = col.Header?.ToString() ?? key,
+                IsCheckable = true,
+                IsChecked = col.Visibility == Visibility.Visible,
+                IsEnabled = key != "NAME",
+                Tag = key
+            };
+            mi.Click += (_, _) =>
+            {
+                col.Visibility = mi.IsChecked ? Visibility.Visible : Visibility.Collapsed;
+                _settings.HiddenPlaylistColumns = GetConfigurableColumns()
+                    .Where(x => x.Col.Visibility != Visibility.Visible)
+                    .Select(x => x.Key)
+                    .ToList();
+                _settings.Save();
+            };
+            menu.Items.Add(mi);
+        }
+
+        menu.Items.Add(new Separator());
+        var showAll = new MenuItem { Header = IsEnglish ? "✓ Show All Columns" : "✓ Tüm Sütunları Göster" };
+        showAll.Click += (_, _) =>
+        {
+            _settings.HiddenPlaylistColumns.Clear();
+            _settings.Save();
+            ApplySavedColumnVisibility();
+        };
+        menu.Items.Add(showAll);
+        return menu;
+    }
+
+    private void ColumnHeader_RightClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        var menu = BuildColumnChooserMenu();
+        menu.PlacementTarget = sender as UIElement;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void ColumnChooserBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = BuildColumnChooserMenu();
+        menu.PlacementTarget = sender as UIElement;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
 
     // =========================================================================

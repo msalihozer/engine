@@ -178,6 +178,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="BtnLoadPlaylist" Content="📂 Liste Yükle" Style="{StaticResource McrButton}" Background="#1E3A5F" BorderBrush="#3B82F6" Padding="10,6" Margin="0,0,4,0" Click="LoadPlaylistBtn_Click"/>
                                     <Button x:Name="BtnVerifyFiles" Content="✓ Kontrol Et" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="VerifyFilesBtn_Click"/>
+                                    <Button x:Name="BtnColumns" Content="⚙ Sütunlar" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="ColumnChooserBtn_Click" ToolTip="Gösterilecek liste başlıklarını seç"/>
                                     <Button x:Name="BtnClearPlaylist" Content="🗑 Temizle" Style="{StaticResource McrButton}" Background="#4A1A1E" BorderBrush="#DC2626" Padding="10,6" Click="ClearPlaylistBtn_Click"/>
                                 </StackPanel>
                             </Border>
@@ -209,11 +210,15 @@
                     </DockPanel>
                 </Border>
 
-                <!-- FLEX MODERN RUNDOWN DATAGRID (BIGGER STATUS/P1/NAMES, NAME BEFORE ID, TRIM IN/OUT, SHIFT MULTI-SELECT) -->
+                <!-- FLEX MODERN RUNDOWN DATAGRID (FULL-ROW COLOR CODED, ALL GRIDLINES, CENTERED, CLEAN RESIZING, COLUMN CHOOSER) -->
                 <DataGrid x:Name="PlaylistGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
-                          SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                          Background="#11151E" Foreground="#F1F5F9" RowBackground="#151A25" AlternatingRowBackground="#191F2C"
-                          BorderThickness="0" HorizontalGridLinesBrush="#232B3B" FontSize="14" RowHeight="34"
+                          SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="All"
+                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          CanUserResizeColumns="True" CanUserReorderColumns="True"
+                          Background="#0E121A" Foreground="#F1F5F9"
+                          BorderThickness="0"
+                          HorizontalGridLinesBrush="#2B374D" VerticalGridLinesBrush="#2B374D"
+                          FontSize="14" RowHeight="36"
                           SelectionChanged="PlaylistGrid_SelectionChanged"
                           MouseDoubleClick="PlaylistGrid_MouseDoubleClick">
                     <DataGrid.ContextMenu>
@@ -244,13 +249,16 @@
 
                     <DataGrid.ColumnHeaderStyle>
                         <Style TargetType="DataGridColumnHeader">
-                            <Setter Property="Background" Value="#1E2533"/>
-                            <Setter Property="Foreground" Value="#CBD5E1"/>
-                            <Setter Property="BorderBrush" Value="#2D374B"/>
-                            <Setter Property="BorderThickness" Value="0,0,1,1"/>
-                            <Setter Property="Padding" Value="8,7"/>
-                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="Background" Value="#1E2636"/>
+                            <Setter Property="Foreground" Value="#E2E8F0"/>
+                            <Setter Property="BorderBrush" Value="#36455E"/>
+                            <Setter Property="BorderThickness" Value="0,0,1,2"/>
+                            <Setter Property="Padding" Value="8,8"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
                             <Setter Property="FontSize" Value="12"/>
+                            <EventSetter Event="PreviewMouseRightButtonUp" Handler="ColumnHeader_RightClick"/>
                         </Style>
                     </DataGrid.ColumnHeaderStyle>
 
@@ -261,7 +269,7 @@
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter Property="BorderBrush" Value="#60A5FA"/>
-                                    <Setter Property="BorderThickness" Value="0,1,0,1"/>
+                                    <Setter Property="BorderThickness" Value="0,1.5,0,1.5"/>
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
@@ -269,31 +277,32 @@
 
                     <DataGrid.CellStyle>
                         <Style TargetType="DataGridCell">
+                            <Setter Property="Background" Value="{Binding RowBgBrush}"/>
+                            <Setter Property="Foreground" Value="{Binding RowFgBrush}"/>
                             <Setter Property="BorderThickness" Value="0"/>
                             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#3D2563EB"/>
-                                    <Setter Property="Foreground" Value="{Binding RowFgBrush}"/>
+                                    <Setter Property="Background" Value="#2563EB"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
                     </DataGrid.CellStyle>
 
                     <DataGrid.Columns>
-                        <DataGridTextColumn x:Name="ColNo" Header="No" Binding="{Binding RowNumber}" Width="44">
+                        <DataGridTextColumn x:Name="ColNo" Header="Sıra" Binding="{Binding RowNumber}" Width="56" MinWidth="46">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="Padding" Value="0,0,8,0"/>
                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                    <Setter Property="Foreground" Value="#94A3B8"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn x:Name="ColStatus" Header="Durum" Binding="{Binding StatusColumnText}" Width="52">
+                        <DataGridTextColumn x:Name="ColStatus" Header="Simge" Binding="{Binding StatusColumnText}" Width="64" MinWidth="54">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Center"/>
@@ -304,18 +313,18 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn x:Name="ColStartTime" Header="Başlangıç" Binding="{Binding StartTimeText}" Width="84">
+                        <DataGridTextColumn x:Name="ColStartTime" Header="Başlangıç Saati" Binding="{Binding StartTimeText}" Width="116" MinWidth="92">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="Padding" Value="6,0"/>
                                     <Setter Property="FontFamily" Value="Consolas"/>
                                     <Setter Property="FontSize" Value="13"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTemplateColumn x:Name="ColP1" Header="P1" Width="54">
+                        <DataGridTemplateColumn x:Name="ColP1" Header="Oynatıcı 1" Width="88" MinWidth="72">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Width="34" Height="26" CornerRadius="4"
@@ -328,7 +337,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTextColumn x:Name="ColSee" Header="Kontrol" Binding="{Binding SeeText}" Width="54">
+                        <DataGridTextColumn x:Name="ColSee" Header="Dosya Durumu" Binding="{Binding SeeText}" Width="114" MinWidth="92">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Center"/>
@@ -339,12 +348,14 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- NAME FIRST & BIGGER -->
-                        <DataGridTextColumn x:Name="ColName" Header="Program / Klip Adı" Binding="{Binding NameText}" Width="2.3*" MinWidth="170">
+                        <!-- NAME FIRST & BIGGER (FIXED PIXEL WIDTH + MINWIDTH SO RESIZING NEVER SQUISHES NEIGHBORS!) -->
+                        <DataGridTextColumn x:Name="ColName" Header="Program / Klip Adı" Binding="{Binding NameText}" Width="310" MinWidth="150">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter Property="TextAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="Padding" Value="8,0,6,0"/>
+                                    <Setter Property="Padding" Value="8,0"/>
                                     <Setter Property="FontSize" Value="15"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -353,50 +364,51 @@
                         </DataGridTextColumn>
 
                         <!-- FILE ID AFTER NAME -->
-                        <DataGridTextColumn x:Name="ColFileId" Header="Dosya ID" Binding="{Binding FileIdText}" Width="1.2*" MinWidth="110">
+                        <DataGridTextColumn x:Name="ColFileId" Header="Dosya Kimliği" Binding="{Binding FileIdText}" Width="230" MinWidth="120">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter Property="TextAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="Padding" Value="6,0"/>
                                     <Setter Property="FontFamily" Value="Consolas"/>
                                     <Setter Property="FontSize" Value="12"/>
-                                    <Setter Property="Foreground" Value="#94A3B8"/>
+                                    <Setter Property="Opacity" Value="0.88"/>
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- TRIM IN / TRIM OUT (SHOWN WHEN TRIMMED) -->
-                        <DataGridTextColumn x:Name="ColTrimIn" Header="Giriş (In)" Binding="{Binding TrimInText}" Width="82">
+                        <!-- TRIM IN / TRIM OUT (ONLY SHOWN WHEN ACTUALLY TRIMMED) -->
+                        <DataGridTextColumn x:Name="ColTrimIn" Header="Trim Giriş" Binding="{Binding TrimInText}" Width="98" MinWidth="82">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                    <Setter Property="FontSize" Value="11"/>
+                                    <Setter Property="FontSize" Value="12"/>
                                     <Setter Property="Foreground" Value="#38BDF8"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn x:Name="ColTrimOut" Header="Çıkış (Out)" Binding="{Binding TrimOutText}" Width="82">
+                        <DataGridTextColumn x:Name="ColTrimOut" Header="Trim Çıkış" Binding="{Binding TrimOutText}" Width="98" MinWidth="82">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                    <Setter Property="FontSize" Value="11"/>
+                                    <Setter Property="FontSize" Value="12"/>
                                     <Setter Property="Foreground" Value="#38BDF8"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn x:Name="ColDuration" Header="Süre" Binding="{Binding DurationDotTc}" Width="100">
+                        <DataGridTextColumn x:Name="ColDuration" Header="Süre" Binding="{Binding DurationDotTc}" Width="108" MinWidth="90">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="Padding" Value="0,0,10,0"/>
                                     <Setter Property="FontFamily" Value="Consolas"/>
                                     <Setter Property="FontSize" Value="13"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
@@ -404,9 +416,11 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn x:Name="ColLogo" Header="Logo" Binding="{Binding LogoDisplay}" Width="150">
+                        <DataGridTextColumn x:Name="ColLogo" Header="Logo" Binding="{Binding LogoDisplay}" Width="210" MinWidth="100">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter Property="TextAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="Padding" Value="6,0"/>
                                     <Setter Property="FontSize" Value="12"/>

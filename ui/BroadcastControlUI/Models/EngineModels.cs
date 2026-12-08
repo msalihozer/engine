@@ -350,13 +350,15 @@ public sealed class PlaylistItemDto
         : (string.IsNullOrWhiteSpace(FilePath) ? Id : System.IO.Path.GetFileNameWithoutExtension(FilePath));
 
     [JsonIgnore]
-    public bool HasTrim => InFrame > 0 || OutFrame > 0;
+    public bool HasTrim => InFrame > 0 || (OutFrame > 0 && DurationFrames > 0 && OutFrame < DurationFrames);
 
     [JsonIgnore]
     public string TrimInText => InFrame > 0 ? FormatFramesDot(InFrame) : "";
 
     [JsonIgnore]
-    public string TrimOutText => OutFrame > 0 ? FormatFramesDot(OutFrame) : "";
+    public string TrimOutText => (OutFrame > 0 && (InFrame > 0 || (DurationFrames > 0 && OutFrame < DurationFrames)))
+        ? FormatFramesDot(OutFrame)
+        : "";
 
     private static string FormatFramesDot(long frames)
     {
@@ -474,17 +476,19 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (Type == "LIVE") return "SDI";
+            if (Type == "LIVE") return "CANLI";
+            if (State == "ON_AIR") return "YAYINDA";
+            if (State == "CUED") return "SIRADAKİ";
             if (State == "ERROR") return "HATA";
-            if (FileMissing) return "YOK";
-            if (HasWarning) return "UYR";
+            if (FileMissing) return "BULUNAMADI";
+            if (HasWarning) return "UYARI";
             if (State == "DONE") return "BİTTİ";
             return "HAZIR";
         }
     }
 
     [JsonIgnore]
-    public string EventFlagText => !string.IsNullOrWhiteSpace(LogoFile) ? "L" : "";
+    public string EventFlagText => !string.IsNullOrWhiteSpace(LogoFile) ? "LOGO" : "";
 
     [JsonIgnore]
     public string LogoDisplay => string.IsNullOrWhiteSpace(LogoFile) ? "" : System.IO.Path.GetFileNameWithoutExtension(LogoFile);
@@ -494,22 +498,22 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            // 1. Yayında Olan (ON-AIR) -> Parlak Yayın Yeşili
-            if (State == "ON_AIR") return "#166534";
-            // 2. Kafaya Alınan / Sıradaki (CUED) -> Altın Kehribar
-            if (State == "CUED") return "#785A0A";
-            // 3. Hata Olan (ERROR) -> Parlak Koyu Kırmızı
-            if (State == "ERROR") return "#7F1D1D";
-            // 4. Sunucuda / Listede Bulunmayan (MISSING) -> Bordo / Kızıl Mor (Hata'dan ayırt edilir)
-            if (FileMissing) return "#581C3E";
-            // 5. Uyarılı (WARNING) -> Koyu Turuncu-Sarı
-            if (HasWarning) return "#4A350E";
-            // 6. Yayını Tamamlanan (DONE) -> Soluk Koyu Gri
-            if (State == "DONE") return "#131720";
-            // 7. Canlı Yayın Satırı (LIVE) -> Koyu Yayın Mavisi
-            if (Type == "LIVE") return "#16304C";
-            // 8. Hazır Olan (READY) -> Sakin Koyu Zümrüt Yeşili (çift/tek satır tonlu)
-            return (RowNumber % 2 == 0) ? "#163126" : "#122A20";
+            // 1. Yayında Olan (ON-AIR) -> Canlı Parlak Yayın Yeşili
+            if (State == "ON_AIR") return "#15803D";
+            // 2. Kafaya Alınan / Sıradaki (CUED) -> Parlak Altın Kehribar
+            if (State == "CUED") return "#854D0E";
+            // 3. Hata Olan (ERROR) -> Belirgin Kırmızı
+            if (State == "ERROR") return "#991B1B";
+            // 4. Listede Olup Diskte Bulunmayan (MISSING) -> Belirgin Bordo / Kızıl Mor
+            if (FileMissing) return "#701A4B";
+            // 5. Uyarılı (WARNING) -> Belirgin Koyu Turuncu
+            if (HasWarning) return "#6B420F";
+            // 6. Yayını Tamamlanan (DONE) -> Koyu Arduvaz Gri
+            if (State == "DONE") return "#1B212C";
+            // 7. Canlı Yayın Satırı (LIVE) -> Yayın Mavisi
+            if (Type == "LIVE") return "#1E3A5F";
+            // 8. Hazır Olan (READY) -> Belirgin Zümrüt Yeşili (çift/tek satır tonlu)
+            return (RowNumber % 2 == 0) ? "#163D2B" : "#123424";
         }
     }
 
@@ -519,13 +523,13 @@ public sealed class PlaylistItemDto
         get
         {
             if (State == "ON_AIR") return "#FFFFFF";
-            if (State == "CUED") return "#FFFBEB";
-            if (State == "ERROR") return "#FECACA";
-            if (FileMissing) return "#FBCFE8";
-            if (HasWarning) return "#FDE68A";
-            if (State == "DONE") return "#64748B";
+            if (State == "CUED") return "#FEFCE8";
+            if (State == "ERROR") return "#FEE2E2";
+            if (FileMissing) return "#FCE7F3";
+            if (HasWarning) return "#FEF3C7";
+            if (State == "DONE") return "#94A3B8";
             if (Type == "LIVE") return "#E0F2FE";
-            return "#E6F7EE";
+            return "#ECFDF5";
         }
     }
 }
