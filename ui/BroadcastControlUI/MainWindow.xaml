@@ -282,6 +282,10 @@
                             <MenuItem x:Name="CtxJump" Header="↪ Bu Satıra JUMP (Hemen Yayına Al)" Click="JumpSelectedBtn_Click"/>
                             <MenuItem x:Name="CtxInsertLive" Header="📡 Altına Canlı Yayın (LIVE) Ekle" Click="InsertLiveBelowBtn_Click"/>
                             <Separator/>
+                            <MenuItem x:Name="CtxTransferClip" Header="🚀 Transfer İşlemi Yap (206'ya Aktar)" FontWeight="Bold" Click="TransferSelectedPlaylistItems_Click"/>
+                            <MenuItem x:Name="CtxPreviewClip" Header="🎬 Oynatıcıda Ön İzle &amp; Trim Yap" Click="PreviewSelectedPlaylistItem_Click"/>
+                            <MenuItem x:Name="CtxProps" Header="📋 Özellikleri Aç" Click="OpenPropsForSelected_Click"/>
+                            <Separator/>
                             <MenuItem x:Name="CtxCut" Header="✂ Kes (Ctrl+X)" Click="CutSelectedBtn_Click"/>
                             <MenuItem x:Name="CtxCopy" Header="📋 Kopyala (Ctrl+C)" Click="CopySelectedBtn_Click"/>
                             <MenuItem x:Name="CtxPaste" Header="📌 Altına Yapıştır (Ctrl+V)" Click="PasteBelowBtn_Click"/>
@@ -293,7 +297,6 @@
                             <MenuItem x:Name="CtxLogoOff" Header="🚫 Logo Kapat (OFF)" Tag="OFF" Click="AssignRowLogoMenu_Click"/>
                             <MenuItem x:Name="CtxLogoClear" Header="↺ Logo Kuralını Temizle" Tag="" Click="AssignRowLogoMenu_Click"/>
                             <Separator/>
-                            <MenuItem x:Name="CtxProps" Header="📋 Özellikleri Aç" Click="OpenPropsForSelected_Click"/>
                             <MenuItem x:Name="CtxMoveUp" Header="▲ Yukarı Taşı" Click="MoveUpBtn_Click"/>
                             <MenuItem x:Name="CtxMoveDown" Header="▼ Aşağı Taşı" Click="MoveDownBtn_Click"/>
                             <MenuItem x:Name="CtxDelete" Header="🗑 Seçili Satırı Sil (Del)" Click="RemoveItemBtn_Click"/>
@@ -1131,6 +1134,15 @@
                                                   BorderBrush="{DynamicResource BorderSubtle}" HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
                                                   FontSize="13" RowHeight="30"
                                                   MouseDoubleClick="MamSearchGrid_MouseDoubleClick">
+                                            <DataGrid.ContextMenu>
+                                                <ContextMenu Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderSubtle}">
+                                                    <MenuItem Header="🎬 Oynatıcıda Ön İzle" Click="SearchPreviewBtn_Click"/>
+                                                    <MenuItem Header="🚀 Transfer İşlemi Yap (206'ya Aktar)" FontWeight="Bold" Click="TransferSelectedSearchItems_Click"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="+ Seçili Satırın Altına Ekle" Click="SearchInsertAfterBtn_Click"/>
+                                                    <MenuItem Header="+ Yayın Listesi Sonuna Ekle" Click="SearchAddEndBtn_Click"/>
+                                                </ContextMenu>
+                                            </DataGrid.ContextMenu>
                                             <DataGrid.ColumnHeaderStyle>
                                                 <Style TargetType="DataGridColumnHeader">
                                                     <Setter Property="Background" Value="{DynamicResource BgHeader}"/>
@@ -1190,6 +1202,15 @@
                                                   BorderBrush="{DynamicResource BorderSubtle}" HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
                                                   FontSize="13" RowHeight="30"
                                                   MouseDoubleClick="ArchiveSearchGrid_MouseDoubleClick">
+                                            <DataGrid.ContextMenu>
+                                                <ContextMenu Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderSubtle}">
+                                                    <MenuItem Header="🎬 Oynatıcıda Ön İzle" Click="SearchPreviewBtn_Click"/>
+                                                    <MenuItem Header="🚀 Transfer İşlemi Yap (206'ya Aktar)" FontWeight="Bold" Click="TransferSelectedSearchItems_Click"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="+ Seçili Satırın Altına Ekle" Click="SearchInsertAfterBtn_Click"/>
+                                                    <MenuItem Header="+ Yayın Listesi Sonuna Ekle" Click="SearchAddEndBtn_Click"/>
+                                                </ContextMenu>
+                                            </DataGrid.ContextMenu>
                                             <DataGrid.ColumnHeaderStyle>
                                                 <Style TargetType="DataGridColumnHeader">
                                                     <Setter Property="Background" Value="{DynamicResource BgHeader}"/>

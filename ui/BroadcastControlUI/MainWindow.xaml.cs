@@ -1401,6 +1401,7 @@ public partial class MainWindow : Window
             {
                 string path = Path.Combine(_serverClipsDir, m.FileName);
                 string logo = LiberoMamService.SuggestLogoForItem(m.Name, m.CategoryName, _settings.AutoAssignLogoByCategory);
+                RememberManualClipHint(m.FileName, m.FileId, m.HighResPath, 0);
                 await _rpc.CallAsync("playlist.add_clip", new
                 {
                     path,
@@ -1422,6 +1423,7 @@ public partial class MainWindow : Window
                 string path = Path.Combine(_serverClipsDir, a.FileName);
                 string title = Path.GetFileNameWithoutExtension(a.FileName);
                 string logo = LiberoMamService.SuggestLogoForItem(title, a.RelativeFolder, _settings.AutoAssignLogoByCategory);
+                RememberManualClipHint(a.FileName, null, a.FullPath, a.FileSizeBytes);
                 await _rpc.CallAsync("playlist.add_clip", new
                 {
                     path,

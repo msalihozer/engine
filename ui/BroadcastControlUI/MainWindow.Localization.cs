@@ -299,6 +299,8 @@ public partial class MainWindow
         CtxCue.Header = en ? "▼ CUE as Next Item" : "▼ Sıradaki Olarak CUE Et (Kafaya Al)";
         CtxJump.Header = en ? "↪ JUMP to This Item (On-Air Now)" : "↪ Bu Satıra JUMP (Hemen Yayına Al)";
         CtxInsertLive.Header = en ? "📡 Insert LIVE Below Selection" : "📡 Altına Canlı Yayın (LIVE) Ekle";
+        CtxTransferClip.Header = en ? "🚀 Transfer Clip to 206 Server" : "🚀 Transfer İşlemi Yap (206'ya Aktar)";
+        CtxPreviewClip.Header = en ? "🎬 Preview & Trim in Clip Player" : "🎬 Oynatıcıda Ön İzle & Trim Yap";
         CtxCut.Header = en ? "✂ Cut (Ctrl+X)" : "✂ Kes (Ctrl+X)";
         CtxCopy.Header = en ? "📋 Copy (Ctrl+C)" : "📋 Kopyala (Ctrl+C)";
         CtxPaste.Header = en ? "📌 Paste Below (Ctrl+V)" : "📌 Altına Yapıştır (Ctrl+V)";

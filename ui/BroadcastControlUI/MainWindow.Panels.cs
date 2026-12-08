@@ -879,4 +879,309 @@ public partial class MainWindow
         ApplySettingsToUi();
         await TryConnectAsync();
     }
+
+    // =========================================================================
+    // 10. MANUAL ON-DEMAND CLIP TRANSFER (PLAYLIST & SEARCH RIGHT-CLICK MENU)
+    // =========================================================================
+
+    private sealed record ManualClipTransferHint(int? MamFileId, string SourcePathHint, long ExpectedSizeBytes);
+    private readonly Dictionary<string, ManualClipTransferHint> _manualClipHints = new(StringComparer.OrdinalIgnoreCase);
+
+    private void RememberManualClipHint(string? fileName, int? mamFileId, string? sourcePathHint, long expectedSizeBytes)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return;
+        string key = Path.GetFileName(fileName.Trim());
+        if (string.IsNullOrEmpty(key)) return;
+        string cleanHint = string.IsNullOrWhiteSpace(sourcePathHint)
+            ? ""
+            : LiberoMamService.RewriteToControllerNas(sourcePathHint);
+        _manualClipHints[key] = new ManualClipTransferHint(mamFileId, cleanHint, expectedSizeBytes);
+    }
+
+    private async void PreviewSelectedPlaylistItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto it) return;
+        await LoadPlaylistItemIntoPlayerAsync(it, autoPlay: true);
+    }
+
+    private async void TransferSelectedPlaylistItems_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = PlaylistGrid.SelectedItems
+            .OfType<PlaylistItemDto>()
+            .Where(x => x.Type != "LIVE" && !string.IsNullOrWhiteSpace(x.FilePath))
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            MessageBox.Show("Transfer etmek için yayın listesinden en az bir klip satırı seçin (CANLI satırları hariç).",
+                "Transfer İşlemi", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (_orch == null || !_orch.IsConfigured)
+        {
+            MessageBox.Show("Merkez Orchestrator / Transfer API anahtarı (CONTROLLER_API_KEY) ayarlı değil.\nAyarlar panelinden kontrol edin.",
+                "Transfer Ayarı Eksik", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var missing = selected.Where(x => x.FileMissing).ToList();
+        List<PlaylistItemDto> targets;
+        if (missing.Count > 0)
+        {
+            targets = missing;
+        }
+        else
+        {
+            var confirm = MessageBox.Show(
+                selected.Count == 1
+                    ? $"'{selected[0].NameText}' dosyası 206 yayın sunucusunda zaten mevcut görünüyor.\nYine de 202 servisi üzerinden yeniden transfer edilsin mi?"
+                    : $"Seçili {selected.Count} klip 206 yayın sunucusunda zaten mevcut görünüyor.\nYine de yeniden transfer edilsin mi?",
+                "Yeniden Transfer Onayı",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
+            targets = selected;
+        }
+
+        BottomStatusLeft.Text = $"🚀 Transfer hazırlanıyor ({targets.Count} klip için kaynak yol çözülüyor)...";
+        var rowsToQueue = new List<DailySyncRow>();
+
+        foreach (var it in targets)
+        {
+            string fn = Path.GetFileName(it.FilePath);
+            if (string.IsNullOrWhiteSpace(fn)) continue;
+            string lplId = Path.GetFileNameWithoutExtension(fn);
+
+            int? mamId = null;
+            string sourceHint = "";
+            long expectedSize = 0;
+
+            if (_manualClipHints.TryGetValue(fn, out var hint))
+            {
+                mamId = hint.MamFileId;
+                sourceHint = hint.SourcePathHint;
+                expectedSize = hint.ExpectedSizeBytes;
+            }
+
+            var manifestRow = FindManifestMetadataForItem(it);
+            if (manifestRow != null)
+            {
+                mamId ??= manifestRow.MamFileId;
+                if (string.IsNullOrWhiteSpace(sourceHint)) sourceHint = manifestRow.SmbHighResPath;
+                if (expectedSize <= 0) expectedSize = manifestRow.ExpectedSizeBytes;
+            }
+
+            // If we still don't have MAM ID or source hint, resolve from 172.30.6.70 Archive / Libero MAM DB
+            if (!mamId.HasValue && string.IsNullOrWhiteSpace(sourceHint))
+            {
+                var (resolvedPath, _) = await ResolvePreviewFromArchiveOrMamAsync(fn, it.NameText, null, null, manifestRow: manifestRow);
+                if (!string.IsNullOrWhiteSpace(resolvedPath))
+                    sourceHint = resolvedPath;
+            }
+
+            string airTime = !string.IsNullOrWhiteSpace(it.StartTimeText) && it.StartTimeText.Contains(':')
+                ? it.StartTimeText.Trim()
+                : "00:00:01";
+
+            rowsToQueue.Add(new DailySyncRow
+            {
+                LplFileId = lplId,
+                TargetFileName = fn,
+                Title = it.NameText,
+                StartTime = airTime,
+                MamFileId = mamId,
+                SmbHighResPath = sourceHint,
+                ExpectedSizeBytes = expectedSize
+            });
+        }
+
+        await EnqueueManualTransferRowsAsync(rowsToQueue);
+    }
+
+    private async void TransferSelectedSearchItems_Click(object sender, RoutedEventArgs e)
+    {
+        if (_orch == null || !_orch.IsConfigured)
+        {
+            MessageBox.Show("Merkez Orchestrator / Transfer API anahtarı (CONTROLLER_API_KEY) ayarlı değil.",
+                "Transfer Ayarı Eksik", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var rows = new List<DailySyncRow>();
+        if (_searchSource == "MAM")
+        {
+            foreach (var m in MamSearchGrid.SelectedItems.OfType<MamMediaItemDto>())
+            {
+                string fn = Path.GetFileName(m.FileName);
+                if (string.IsNullOrWhiteSpace(fn)) continue;
+                RememberManualClipHint(fn, m.FileId, m.HighResPath, 0);
+                rows.Add(new DailySyncRow
+                {
+                    LplFileId = Path.GetFileNameWithoutExtension(fn),
+                    TargetFileName = fn,
+                    Title = m.Name,
+                    StartTime = "00:00:01",
+                    MamFileId = m.FileId > 0 ? m.FileId : null,
+                    SmbHighResPath = LiberoMamService.RewriteToControllerNas(m.HighResPath)
+                });
+            }
+        }
+        else if (_searchSource == "ARCHIVE")
+        {
+            foreach (var a in ArchiveSearchGrid.SelectedItems.OfType<ArchiveMediaItemDto>())
+            {
+                string fn = Path.GetFileName(a.FileName);
+                if (string.IsNullOrWhiteSpace(fn)) continue;
+                RememberManualClipHint(fn, null, a.FullPath, a.FileSizeBytes);
+                rows.Add(new DailySyncRow
+                {
+                    LplFileId = Path.GetFileNameWithoutExtension(fn),
+                    TargetFileName = fn,
+                    Title = Path.GetFileNameWithoutExtension(fn),
+                    StartTime = "00:00:01",
+                    SmbHighResPath = a.FullPath,
+                    ExpectedSizeBytes = a.FileSizeBytes
+                });
+            }
+        }
+
+        if (rows.Count == 0)
+        {
+            SearchStatusText.Text = "Transfer için listeden bir klip seçin.";
+            return;
+        }
+
+        await EnqueueManualTransferRowsAsync(rows);
+    }
+
+    private async Task EnqueueManualTransferRowsAsync(List<DailySyncRow> rows)
+    {
+        if (_orch == null || rows.Count == 0) return;
+
+        string bDate = _currentManifest?.BroadcastDate ?? DateTime.Today.ToString("yyyy-MM-dd");
+        string channel = _currentManifest?.ChannelCode ?? _settings.PlaylistChannelCode;
+
+        var (ok, msg, jobs) = await _orch.EnqueueTransfersAsync(
+            playlistId: null,
+            broadcastDate: bDate,
+            channelCode: channel,
+            rows: rows,
+            force: true);
+
+        if (!ok)
+        {
+            _ctrlLog.Error("Transfer", $"Manuel transfer kuyruğa alınamadı: {msg}");
+            BottomStatusLeft.Text = $"✖ Transfer hatası: {msg}";
+            MessageBox.Show(msg, "Transfer Kuyruk Hatası", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        string fileList = string.Join(", ", rows.Take(3).Select(r => r.TargetFileName));
+        if (rows.Count > 3) fileList += $" (+{rows.Count - 3})";
+
+        _ctrlLog.Info("Transfer", $"Manuel transfer kuyruğa alındı ({rows.Count} klip): {fileList} -> {msg}");
+        BottomStatusLeft.Text = $"🚀 Transfer başlatıldı ({rows.Count} klip): {fileList}";
+        SearchStatusText.Text = $"🚀 Transfer kuyruğunda: {fileList}";
+
+        if (IsToolWindowOpen("DAILYSYNC"))
+            _ = RefreshDailyTransferStatusesAsync();
+
+        var trackedNames = rows.Select(r => r.TargetFileName).Distinct(StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var trackedIds = jobs.Select(j => j.Id).ToHashSet();
+        _ = TrackManualTransfersAsync(bDate, channel, trackedIds, trackedNames);
+    }
+
+    private async Task TrackManualTransfersAsync(string broadcastDate, string channelCode, HashSet<long> jobIds, HashSet<string> fileNames)
+    {
+        if (_orch == null || (jobIds.Count == 0 && fileNames.Count == 0)) return;
+
+        var completedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        DateTime deadline = DateTime.UtcNow.AddMinutes(5);
+
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(2000);
+            try
+            {
+                var allJobs = await _orch.GetTransfersAsync(broadcastDate, channelCode);
+                var mine = allJobs.Where(j =>
+                    (jobIds.Count > 0 && jobIds.Contains(j.Id)) ||
+                    fileNames.Contains(j.TargetFileName)).ToList();
+
+                if (mine.Count == 0) continue;
+
+                // Keep latest job per file
+                var latest = mine
+                    .GroupBy(j => j.TargetFileName, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.OrderByDescending(x => x.Id).First())
+                    .ToList();
+
+                bool anyNewlyDone = false;
+                bool anyPending = false;
+                var activeTexts = new List<string>();
+                var errorTexts = new List<string>();
+
+                foreach (var j in latest)
+                {
+                    switch (j.Status)
+                    {
+                        case "COMPLETED":
+                        case "ALREADY_EXISTS":
+                            if (completedFiles.Add(j.TargetFileName))
+                                anyNewlyDone = true;
+                            break;
+                        case "COPYING":
+                            anyPending = true;
+                            activeTexts.Add($"{j.TargetFileName} %{j.ProgressPct:F0} ({j.SpeedMbps:F0}MB/s)");
+                            break;
+                        case "VERIFYING":
+                            anyPending = true;
+                            activeTexts.Add($"{j.TargetFileName} doğrulanıyor");
+                            break;
+                        case "QUEUED":
+                        case "CLAIMED":
+                        case "DEFERRED_ON_AIR":
+                            anyPending = true;
+                            activeTexts.Add($"{j.TargetFileName} sırada");
+                            break;
+                        case "DEAD_LETTER":
+                        case "FAILED_RETRY":
+                            if (j.Status == "FAILED_RETRY") anyPending = true;
+                            errorTexts.Add($"{j.TargetFileName}: {TranslateErrorToTurkish(j.LastError)}");
+                            break;
+                    }
+                }
+
+                if (anyNewlyDone && _rpc.IsConnected)
+                {
+                    await _rpc.CallAsync("playlist.verify_files");
+                    await RefreshPlaylistAsync();
+                    if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
+                }
+
+                if (activeTexts.Count > 0)
+                {
+                    BottomStatusLeft.Text = $"🚀 Transfer: {string.Join(" | ", activeTexts.Take(2))}";
+                }
+                else if (!anyPending)
+                {
+                    if (errorTexts.Count > 0)
+                    {
+                        string errMsg = string.Join(" | ", errorTexts.Take(2));
+                        BottomStatusLeft.Text = $"⚠ Transfer hatası: {errMsg}";
+                        _ctrlLog.Warn("Transfer", $"Manuel transfer tamamlanamadı: {errMsg}");
+                    }
+                    else if (completedFiles.Count > 0)
+                    {
+                        BottomStatusLeft.Text = $"✅ Transfer tamamlandı ({completedFiles.Count} klip 206'da HAZIR): {string.Join(", ", completedFiles.Take(2))}";
+                        _ctrlLog.Info("Transfer", $"Manuel transfer tamamlandı ve 206'da doğrulandı: {string.Join(", ", completedFiles)}");
+                    }
+                    return;
+                }
+            }
+            catch { }
+        }
+    }
 }
