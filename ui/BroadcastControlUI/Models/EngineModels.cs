@@ -340,16 +340,34 @@ public sealed class PlaylistItemDto
     [JsonIgnore] public string StartTimeText { get; set; } = "";
 
     [JsonIgnore]
-    public string DurationDotTc
+    public string NameText => !string.IsNullOrWhiteSpace(Title)
+        ? Title
+        : (Type == "LIVE" ? "CANLI YAYIN (SDI)" : System.IO.Path.GetFileNameWithoutExtension(FilePath));
+
+    [JsonIgnore]
+    public string FileIdText => Type == "LIVE"
+        ? "LIVE-SDI"
+        : (string.IsNullOrWhiteSpace(FilePath) ? Id : System.IO.Path.GetFileNameWithoutExtension(FilePath));
+
+    [JsonIgnore]
+    public bool HasTrim => InFrame > 0 || OutFrame > 0;
+
+    [JsonIgnore]
+    public string TrimInText => InFrame > 0 ? FormatFramesDot(InFrame) : "";
+
+    [JsonIgnore]
+    public string TrimOutText => OutFrame > 0 ? FormatFramesDot(OutFrame) : "";
+
+    private static string FormatFramesDot(long frames)
     {
-        get
-        {
-            long f = Math.Max(0, DurationFrames);
-            long ff = f % 25;
-            long sec = f / 25;
-            return $"{sec / 3600:D2}:{(sec % 3600) / 60:D2}:{sec % 60:D2}.{ff:D2}";
-        }
+        long f = Math.Max(0, frames);
+        long ff = f % 25;
+        long sec = f / 25;
+        return $"{sec / 3600:D2}:{(sec % 3600) / 60:D2}:{sec % 60:D2}.{ff:D2}";
     }
+
+    [JsonIgnore]
+    public string DurationDotTc => (Type == "LIVE" && DurationFrames <= 0) ? "∞ LIVE" : FormatFramesDot(DurationFrames);
 
     [JsonIgnore]
     public bool IsCommercialBreak
@@ -443,10 +461,10 @@ public sealed class PlaylistItemDto
     }
 
     [JsonIgnore]
-    public string P1BoxBorder => (State == "ON_AIR" || State == "CUED") ? "#1B5E20" : "Transparent";
+    public string P1BoxBorder => State == "ON_AIR" ? "#00E676" : (State == "CUED" ? "#FFD600" : "Transparent");
 
     [JsonIgnore]
-    public string P1BoxBg => (State == "ON_AIR" || State == "CUED") ? "#1E4D1E" : "Transparent";
+    public string P1BoxBg => State == "ON_AIR" ? "#0D3D1F" : (State == "CUED" ? "#453B08" : "Transparent");
 
     [JsonIgnore]
     public string SeeText
@@ -471,10 +489,11 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (State == "ON_AIR") return "#3E7A26";
-            if (State == "CUED") return "#9E9B12";
-            if (FileMissing || State == "ERROR") return "#4A1818";
-            if (HasWarning) return "#3B3314";
+            if (State == "ON_AIR") return "#15572F";
+            if (State == "CUED") return "#66580E";
+            if (FileMissing || State == "ERROR") return "#521B21";
+            if (HasWarning) return "#3E3513";
+            if (Type == "LIVE") return "#1A3248";
             return "Transparent";
         }
     }

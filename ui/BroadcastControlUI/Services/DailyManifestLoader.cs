@@ -28,6 +28,8 @@ public sealed class DailySyncRow : INotifyPropertyChanged
     public long ExpectedSizeBytes { get; set; }
     public string Codec { get; set; } = "";
     public string Resolution { get; set; } = "";
+    public long InFrame { get; set; }
+    public long OutFrame { get; set; } = -1;
 
     private string _status = "KONTROL";
     public string Status
@@ -237,6 +239,7 @@ public static class DailyManifestLoader
 
                     string logoName = GetStr(it, "logoName");
                     string targetFn = lplFileId.Contains('.') ? lplFileId : lplFileId + ".mxf";
+                    var (inF, outF) = ExtractTrimFrames(it);
 
                     res.Items.Add(new DailySyncRow
                     {
@@ -257,7 +260,9 @@ public static class DailyManifestLoader
                         SmbHighResPath = smbPath,
                         ExpectedSizeBytes = expSize,
                         Codec = codec,
-                        Resolution = resStr
+                        Resolution = resStr,
+                        InFrame = inF,
+                        OutFrame = outF
                     });
                 }
             }
@@ -378,4 +383,37 @@ public static class DailyManifestLoader
 
     private static long GetLong(JsonElement el, string name, long fallback) =>
         el.TryGetProperty(name, out var v) && v.TryGetInt64(out long n) ? n : fallback;
+
+    private static (long InFrame, long OutFrame) ExtractTrimFrames(JsonElement it)
+    {
+        long inF = 0;
+        long outF = -1;
+
+        long rawIn = GetLong(it, "inFrame", GetLong(it, "trimInFrames", GetLong(it, "markInFrames", 0)));
+        long rawOut = GetLong(it, "outFrame", GetLong(it, "trimOutFrames", GetLong(it, "markOutFrames", -1)));
+        if (rawIn > 0) inF = rawIn;
+        if (rawOut > 0) outF = rawOut;
+
+        if (inF == 0)
+        {
+            long inSec = GetLong(it, "trimInSec", GetLong(it, "markInSec", 0));
+            if (inSec > 0) inF = inSec * 25L;
+            else
+            {
+                long inMs = GetLong(it, "trimInMs", GetLong(it, "markIn", 0));
+                if (inMs > 0) inF = (inMs * 25L) / 1000L;
+            }
+        }
+        if (outF < 0)
+        {
+            long outSec = GetLong(it, "trimOutSec", GetLong(it, "markOutSec", -1));
+            if (outSec > 0) outF = outSec * 25L;
+            else
+            {
+                long outMs = GetLong(it, "trimOutMs", GetLong(it, "markOut", -1));
+                if (outMs > 0) outF = (outMs * 25L) / 1000L;
+            }
+        }
+        return (inF, outF);
+    }
 }

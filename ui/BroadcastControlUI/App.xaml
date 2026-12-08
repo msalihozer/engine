@@ -3,21 +3,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="BgDeep" Color="#141414"/>
-        <SolidColorBrush x:Key="BgPanel" Color="#1D1D1D"/>
-        <SolidColorBrush x:Key="BgTile" Color="#000000"/>
-        <SolidColorBrush x:Key="BgRail" Color="#181A1F"/>
-        <SolidColorBrush x:Key="BgDrawer" Color="#1B1E24"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#32353D"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#F0F2F5"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#9AA0A8"/>
+        <SolidColorBrush x:Key="BgDeep" Color="#0F1218"/>
+        <SolidColorBrush x:Key="BgPanel" Color="#171C26"/>
+        <SolidColorBrush x:Key="BgTile" Color="#080A0E"/>
+        <SolidColorBrush x:Key="BgRail" Color="#131720"/>
+        <SolidColorBrush x:Key="BgDrawer" Color="#161B24"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#283142"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#94A3B8"/>
 
         <Style TargetType="Button" x:Key="McrButton">
-            <Setter Property="Background" Value="#2A2D34"/>
-            <Setter Property="Foreground" Value="#F0F2F5"/>
-            <Setter Property="BorderBrush" Value="#434854"/>
+            <Setter Property="Background" Value="#222938"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="BorderBrush" Value="#364156"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Padding" Value="10,6"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -27,18 +27,19 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="3" Padding="{TemplateBinding Padding}">
+                                CornerRadius="5" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#3A3F4B"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#303B50"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#54688A"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.80"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.40"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -46,16 +47,16 @@
             </Setter>
         </Style>
 
-        <!-- Cinegy-Style Square Transport Icon Button -->
+        <!-- Modern Broadcast Transport Icon Button -->
         <Style TargetType="Button" x:Key="TransportIconBtn">
-            <Setter Property="Width" Value="46"/>
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="Margin" Value="0,0,5,0"/>
-            <Setter Property="Background" Value="#3E4044"/>
-            <Setter Property="Foreground" Value="#F2F4F8"/>
-            <Setter Property="BorderBrush" Value="#5A5D63"/>
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Background" Value="#252D3D"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#3E4B63"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="17"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -64,15 +65,16 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="2">
+                                CornerRadius="5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#52555B"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#354259"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#60A5FA"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2B2D31"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#1B2230"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -82,11 +84,11 @@
 
         <!-- Right Collapsible Sidebar Rail Button -->
         <Style TargetType="Button" x:Key="RailButton">
-            <Setter Property="Width" Value="60"/>
+            <Setter Property="Width" Value="62"/>
             <Setter Property="Height" Value="50"/>
             <Setter Property="Margin" Value="0,0,0,2"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#B0B7C3"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0,0,3,0"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -101,7 +103,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#262B35"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#1E2534"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -115,7 +117,7 @@
             <Setter Property="Width" Value="24"/>
             <Setter Property="Height" Value="22"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#B0B7C3"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -123,12 +125,12 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="2">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#3A4252"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#334155"/>
                                 <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -138,10 +140,10 @@
         </Style>
 
         <Style TargetType="TextBox" x:Key="DarkInput">
-            <Setter Property="Background" Value="#0E1014"/>
-            <Setter Property="Foreground" Value="#F0F4FA"/>
+            <Setter Property="Background" Value="#0B0E14"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
             <Setter Property="CaretBrush" Value="White"/>
-            <Setter Property="BorderBrush" Value="#3A404D"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="6,4"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>

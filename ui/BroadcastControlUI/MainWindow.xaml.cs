@@ -131,6 +131,7 @@ public partial class MainWindow : Window
         SetMamPassBox.Text = _settings.MamPassword;
         SetAutoLogoCheck.IsChecked = _settings.AutoAssignLogoByCategory;
         ApplyOrchestratorSettingsToUi();
+        ApplyLanguage();
     }
 
     // =========================================================================
@@ -679,10 +680,16 @@ public partial class MainWindow : Window
 
     private async void CueSelectedBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
+        if (PlaylistGrid.SelectedItem is not PlaylistItemDto item)
+        {
+            MessageBox.Show(
+                IsEnglish ? "Select a playlist row to CUE first." : "CUE (kafaya alma) için önce listeden bir satır seçin.",
+                "CUE", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         _ctrlLog.Info("Operator", $"Komut: CUE -> {item.Title}");
-        var r = await _rpc.CallAsync("playlist.cue", new { item_id = item.Id });
-        if (!r.Ok) MessageBox.Show(r.Error, "Cue Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        var r = await _rpc.CallAsync("transport.cue", new { item_id = item.Id });
+        if (!r.Ok) MessageBox.Show(r.Error, IsEnglish ? "Cue Error" : "CUE Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
         await RefreshPlaylistAsync();
     }
 
@@ -981,7 +988,33 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is TextBox) return;
+        if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is PasswordBox) return;
+
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        if (ctrl && e.Key == Key.C && PlaylistGrid.SelectedItems.Count > 0)
+        {
+            CopySelectedBtn_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.X && PlaylistGrid.SelectedItems.Count > 0)
+        {
+            CutSelectedBtn_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.V && _clipboardItems.Count > 0)
+        {
+            PasteBelowBtn_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.G)
+        {
+            GoToOnAirBtn_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.F5)
         {
             VerifyFilesBtn_Click(sender, e);

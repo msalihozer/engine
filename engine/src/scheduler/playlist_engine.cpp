@@ -466,17 +466,25 @@ void PlaylistEngine::ApplyItemLogoIfConfigured(const PlaylistItem& item) {
     comp->SetLogoConfig(lc);
 }
 
-std::string PlaylistEngine::AddLiveItem(const std::string& title, int64_t duration_frames) {
+std::string PlaylistEngine::AddLiveItem(const std::string& title, int64_t duration_frames, int insert_index, const std::string& logo_file) {
     PlaylistItem item;
     item.id = GenerateItemId();
     item.type = PlaylistItemType::LiveSdi;
     item.title = title.empty() ? "LIVE SDI IN" : title;
     item.duration_frames = std::max<int64_t>(0, duration_frames);
+    item.logo_file = logo_file;
+    item.category = "CANLI";
     item.state = PlaylistItemState::Ready;
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
-        playlist_.push_back(item);
+        if (insert_index >= 0 && insert_index <= static_cast<int>(playlist_.size())) {
+            playlist_.insert(playlist_.begin() + insert_index, item);
+            if (active_index_ >= insert_index) active_index_++;
+            if (cued_index_ >= insert_index) cued_index_++;
+        } else {
+            playlist_.push_back(item);
+        }
         if (transport_state_ == TransportState::Playing && cued_index_ < 0) {
             TriggerPrerollNextLocked();
         }
@@ -556,33 +564,73 @@ void PlaylistEngine::ClearPlaylist() {
 
 bool PlaylistEngine::CueItem(const std::string& item_id, std::string* error_out) {
     PlaylistItem item_copy;
+    bool is_on_air = false;
+    int target_slot = 0;
+
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         int idx = FindItemIndexLocked(item_id);
-        if (idx < 0) {
+        if (idx < 0 || idx >= static_cast<int>(playlist_.size())) {
             if (error_out) *error_out = "Playlist item not found: " + item_id;
             return false;
         }
-        item_copy = playlist_[idx];
-        if (transport_state_ == TransportState::Playing) {
-            cued_index_ = idx;
-            playlist_[idx].state = PlaylistItemState::Cued;
-        } else {
-            active_index_ = idx;
-            playlist_[idx].state = PlaylistItemState::Cued;
-            transport_state_ = TransportState::Cued;
+        is_on_air = (transport_state_ == TransportState::Playing || transport_state_ == TransportState::Paused);
+        if (is_on_air && idx == active_index_) {
+            if (error_out) *error_out = "Cannot CUE the item currently ON-AIR";
+            return false;
         }
+        item_copy = playlist_[idx];
+        target_slot = is_on_air ? standby_slot_idx_ : active_slot_idx_;
     }
 
-    int target_slot = (transport_state_ == TransportState::Playing) ? standby_slot_idx_ : active_slot_idx_;
+    // Load clip BEFORE mutating playlist state so a missing/corrupt file never breaks the active queue!
     if (item_copy.type == PlaylistItemType::Clip) {
         std::string err;
         if (!slots_[target_slot]->Load(item_copy, &err)) {
             if (error_out) *error_out = err;
+            std::lock_guard<std::mutex> lock(state_mutex_);
+            int idx = FindItemIndexLocked(item_id);
+            if (idx >= 0) {
+                playlist_[idx].file_missing = true;
+                playlist_[idx].error_message = err;
+            }
             return false;
         }
+        for (int i = 0; i < 60 && slots_[target_slot]->BufferDepth() < 4 && !slots_[target_slot]->IsEof(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    } else {
+        slots_[target_slot]->Unload();
     }
-    BC_LOG_INFO("PlaylistEngine", "Cued item: " + item_copy.title);
+
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        int idx = FindItemIndexLocked(item_id);
+        if (idx < 0) return false;
+
+        // Clear any previously CUED item back to Ready so ONLY ONE item is cued as next!
+        for (int i = 0; i < static_cast<int>(playlist_.size()); ++i) {
+            if (playlist_[i].state == PlaylistItemState::Cued) {
+                playlist_[i].state = PlaylistItemState::Ready;
+            }
+        }
+
+        if (is_on_air) {
+            cued_index_ = idx;
+            playlist_[idx].state = PlaylistItemState::Cued;
+            playlist_[idx].file_missing = false;
+            playlist_[idx].error_message.clear();
+        } else {
+            active_index_ = idx;
+            cued_index_ = -1;
+            playlist_[idx].state = PlaylistItemState::Cued;
+            playlist_[idx].file_missing = false;
+            playlist_[idx].error_message.clear();
+            transport_state_ = TransportState::Cued;
+        }
+    }
+
+    BC_LOG_INFO("PlaylistEngine", std::string("CUED NEXT -> ") + item_copy.title);
     return true;
 }
 

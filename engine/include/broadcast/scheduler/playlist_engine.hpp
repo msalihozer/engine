@@ -166,7 +166,7 @@ public:
                           const std::string& logo_file, const std::string& category,
                           bool allow_missing, int64_t expected_duration_frames,
                           int insert_index, std::string* error_out = nullptr);
-    std::string AddLiveItem(const std::string& title, int64_t duration_frames = 0);
+    std::string AddLiveItem(const std::string& title, int64_t duration_frames = 0, int insert_index = -1, const std::string& logo_file = "");
     bool RemoveItem(const std::string& item_id);
     bool MoveItem(const std::string& item_id, size_t to_index);
     bool UpdateItem(const std::string& item_id, const std::string* title,

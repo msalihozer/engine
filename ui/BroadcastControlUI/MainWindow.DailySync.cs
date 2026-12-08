@@ -625,6 +625,8 @@ public partial class MainWindow
             {
                 path = fullPath,
                 title = row.Title,
+                in_frame = row.InFrame,
+                out_frame = row.OutFrame,
                 logo_file = emitLogo,
                 category = row.Category,
                 loop = false,

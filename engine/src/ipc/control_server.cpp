@@ -808,7 +808,9 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
     if (method == "playlist.add_live") {
         std::string title = params.Find("title") ? params.Find("title")->AsString("LIVE SDI IN") : "LIVE SDI IN";
         int64_t dur = params.Find("duration_frames") ? params.Find("duration_frames")->AsInt(0) : 0;
-        std::string id = engine_.AddLiveItem(title, dur);
+        int insert_idx = params.Find("insert_index") ? static_cast<int>(params.Find("insert_index")->AsInt(-1)) : -1;
+        std::string logo_file = params.Find("logo_file") ? params.Find("logo_file")->AsString("") : "";
+        std::string id = engine_.AddLiveItem(title, dur, insert_idx, logo_file);
         JsonValue res = JsonValue::MakeObject();
         res["item_id"] = id;
         return res;
