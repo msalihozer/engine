@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using BroadcastControlUI.Models;
 using BroadcastControlUI.Services;
 
 namespace BroadcastControlUI;
@@ -57,6 +58,66 @@ public partial class MainWindow
 
     private void DailyDateTodayBtn_Click(object sender, RoutedEventArgs e) => DailySyncDatePicker.SelectedDate = DateTime.Today;
     private void DailyDateTomorrowBtn_Click(object sender, RoutedEventArgs e) => DailySyncDatePicker.SelectedDate = DateTime.Today.AddDays(1);
+
+    private readonly Dictionary<string, DailySyncRow> _manifestClipIndex = new(StringComparer.OrdinalIgnoreCase);
+
+    private void RebuildManifestClipIndex(IEnumerable<DailySyncRow> rows)
+    {
+        _manifestClipIndex.Clear();
+        foreach (var r in rows)
+        {
+            if (!string.IsNullOrWhiteSpace(r.LplFileId))
+                _manifestClipIndex[r.LplFileId.Trim()] = r;
+            if (!string.IsNullOrWhiteSpace(r.TargetFileName))
+            {
+                _manifestClipIndex[r.TargetFileName.Trim()] = r;
+                string noExt = Path.GetFileNameWithoutExtension(r.TargetFileName.Trim());
+                if (!string.IsNullOrWhiteSpace(noExt)) _manifestClipIndex[noExt] = r;
+            }
+            if (!string.IsNullOrWhiteSpace(r.PhysicalFileName))
+            {
+                _manifestClipIndex[r.PhysicalFileName.Trim()] = r;
+                string noExt = Path.GetFileNameWithoutExtension(r.PhysicalFileName.Trim());
+                if (!string.IsNullOrWhiteSpace(noExt)) _manifestClipIndex[noExt] = r;
+            }
+        }
+    }
+
+    private DailySyncRow? FindManifestMetadataForItem(PlaylistItemDto it)
+    {
+        if (it == null) return null;
+        string fn = Path.GetFileName(it.FilePath ?? "");
+        string noExt = Path.GetFileNameWithoutExtension(fn);
+
+        if (!string.IsNullOrWhiteSpace(fn) && _manifestClipIndex.TryGetValue(fn, out var r1)) return r1;
+        if (!string.IsNullOrWhiteSpace(noExt) && _manifestClipIndex.TryGetValue(noExt, out var r2)) return r2;
+        if (!string.IsNullOrWhiteSpace(it.FileIdText) && _manifestClipIndex.TryGetValue(it.FileIdText, out var r3)) return r3;
+        if (!string.IsNullOrWhiteSpace(it.Title) && _manifestClipIndex.TryGetValue(it.Title, out var r4)) return r4;
+        return null;
+    }
+
+    private async Task PreloadLatestManifestMetadataInBackgroundAsync()
+    {
+        try
+        {
+            var res = await Task.Run(() =>
+            {
+                NetworkShareHelper.EnsureShareConnected(
+                    _settings.PlaylistShareRoot, _settings.SmbUsername, _settings.GetSmbPassword());
+                return DailyManifestLoader.LoadLatestAvailableForChannel(
+                    _settings.PlaylistShareRoot, _settings.PlaylistChannelCode, null);
+            });
+
+            if (res != null && res.Ok && res.Items.Count > 0)
+            {
+                RebuildManifestClipIndex(res.Items);
+                string csvInfo = string.IsNullOrEmpty(res.CsvFileName) ? "" : $" + {res.CsvFileName}";
+                _ctrlLog.Info("DailySync",
+                    $"Manifest/CSV detay önbelleği yüklendi ({res.BroadcastDate}: {res.ManifestFileName}{csvInfo}, {res.Items.Count} satır)");
+            }
+        }
+        catch { }
+    }
 
     private void OnEnginePlaylistCleared()
     {
@@ -383,6 +444,7 @@ public partial class MainWindow
 
         _currentManifest = loaded;
         _dailyAllRows = loaded.Items;
+        RebuildManifestClipIndex(loaded.Items);
 
         // 3. Check physical existence on 206 Engine
         await CheckDailyRowsAgainstEngineAsync();
@@ -410,8 +472,9 @@ public partial class MainWindow
         }
 
         ApplyDailySyncFilterAndSummary();
+        string csvInfo = string.IsNullOrEmpty(loaded.CsvFileName) ? "" : $" + {loaded.CsvFileName}";
         _ctrlLog.Info("DailySync",
-            $"Günlük liste yüklendi: {loaded.BroadcastDate} {loaded.ChannelCode} ({loaded.ManifestFileName}, {loaded.Items.Count} satır)");
+            $"Günlük liste yüklendi: {loaded.BroadcastDate} {loaded.ChannelCode} ({loaded.ManifestFileName}{csvInfo}, {loaded.Items.Count} satır)");
     }
 
     private async Task CheckDailyRowsAgainstEngineAsync()

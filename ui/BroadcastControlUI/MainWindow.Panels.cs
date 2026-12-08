@@ -435,12 +435,13 @@ public partial class MainWindow
             return;
         }
 
-        ClipPlayerCtrl.ShowLoadingState(it.NameText, "172.30.6.70 Yayın Arşivi / TV MAM yolu çözümleniyor...");
+        ClipPlayerCtrl.ShowLoadingState(it.NameText, "Manifest/CSV & 172.30.6.70 Yayın Arşivi / TV MAM yolu kontrol ediliyor...");
         string fn = Path.GetFileName(it.FilePath);
-        var syncRow = _dailyAllRows.FirstOrDefault(r =>
-            string.Equals(Path.GetFileName(r.TargetFileName), fn, StringComparison.OrdinalIgnoreCase));
+        var syncRow = FindManifestMetadataForItem(it);
 
-        var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(fn, it.NameText, syncRow?.MamFileId, syncRow?.SmbHighResPath);
+        var (path, label) = await ResolvePreviewFromArchiveOrMamAsync(
+            fn, it.NameText, syncRow?.MamFileId, syncRow?.SmbHighResPath,
+            manifestRow: syncRow);
         ClipPlayerCtrl.LoadClip(it.NameText, path, it.Id, it.InFrame, it.OutFrame, it.DurationFrames, autoPlay, label);
     }
 
@@ -452,7 +453,8 @@ public partial class MainWindow
 
     /// <summary>
     /// Resolves a clip strictly from 172.30.6.70 (Yayın Arşivi or TV MAM) or 192.168.3.70 TV MAM fallback.
-    /// NEVER connects to 192.168.3.206 (live Playout Master) for preview playback!
+    /// Uses manifest.json / klipler.csv paths FIRST (zero SQL roundtrip when ExistsOnSmb is valid!),
+    /// then checks MAM DB FileLocations only when needed. NEVER touches 192.168.3.206!
     /// </summary>
     private async Task<(string Path, string SourceLabel)> ResolvePreviewFromArchiveOrMamAsync(
         string? fileName,
@@ -460,18 +462,36 @@ public partial class MainWindow
         int? knownMamFileId,
         string? hintUncPath,
         MamClipDetailsDto? prefetchedDetails = null,
+        DailySyncRow? manifestRow = null,
         CancellationToken ct = default)
     {
         string fn = Path.GetFileName((fileName ?? "").Trim());
         if (string.IsNullOrEmpty(fn) && !string.IsNullOrWhiteSpace(clipTitle))
             fn = clipTitle.Trim().EndsWith(".mxf", StringComparison.OrdinalIgnoreCase) ? clipTitle.Trim() : clipTitle.Trim() + ".mxf";
 
+        // 0. FAST PATH: If manifest.json / klipler.csv already gave us a valid 172.30.6.70 Yayın Arşivi path, verify directly (0 SQL calls!)
+        string manifestSmb = LiberoMamService.RewriteToControllerNas(manifestRow?.SmbHighResPath ?? hintUncPath ?? "");
+        if (!string.IsNullOrWhiteSpace(manifestSmb) &&
+            !manifestSmb.Contains("192.168.3.206", StringComparison.OrdinalIgnoreCase) &&
+            !manifestSmb.Contains("ClipsSemTV", StringComparison.OrdinalIgnoreCase))
+        {
+            bool existsFast = await Task.Run(() =>
+            {
+                if (File.Exists(manifestSmb)) return true;
+                string? root = ExtractShareRoot(manifestSmb);
+                if (!string.IsNullOrEmpty(root))
+                    NetworkShareHelper.EnsureShareConnected(root, _settings.SmbUsername, _settings.GetSmbPassword());
+                return File.Exists(manifestSmb);
+            }, ct);
+            if (existsFast)
+                return (manifestSmb, LiberoMamService.ClassifyStoragePath(manifestSmb, 0));
+        }
+
         var candidates = new List<(string Path, string Label)>();
         void AddCandidate(string? raw, string label)
         {
             if (string.IsNullOrWhiteSpace(raw)) return;
             string p = LiberoMamService.RewriteToControllerNas(raw);
-            // NEVER use live playout server (206 / ClipsSemTV) for preview!
             if (p.Contains("192.168.3.206", StringComparison.OrdinalIgnoreCase) ||
                 p.Contains("ClipsSemTV", StringComparison.OrdinalIgnoreCase) ||
                 p.StartsWith(@"D:\Clips", StringComparison.OrdinalIgnoreCase))
@@ -480,12 +500,12 @@ public partial class MainWindow
                 candidates.Add((p, label));
         }
 
-        // 1. Manifest hint path (rewritten to 172.30.6.70)
-        if (!string.IsNullOrWhiteSpace(hintUncPath))
-            AddCandidate(hintUncPath, LiberoMamService.ClassifyStoragePath(hintUncPath, 0));
+        if (!string.IsNullOrWhiteSpace(manifestSmb))
+            AddCandidate(manifestSmb, LiberoMamService.ClassifyStoragePath(manifestSmb, 0));
 
-        // 2. Libero MAM SQL DB locations (prefer 172.30.6.70\tv_yayin_arsiv and 172.30.6.70\tv_mam)
-        var details = prefetchedDetails ?? await _mam.LookupClipDetailsAsync(string.IsNullOrEmpty(fn) ? (clipTitle ?? "") : fn, knownMamFileId, ct);
+        // 1. Lookup exact subfolder path in Libero MAM SQL DB (instant primary-key lookup when MamFileId came from manifest/csv!)
+        int? fid = knownMamFileId ?? manifestRow?.MamFileId;
+        var details = prefetchedDetails ?? await _mam.LookupClipDetailsAsync(string.IsNullOrEmpty(fn) ? (clipTitle ?? "") : fn, fid, ct);
         if (details != null)
         {
             foreach (var loc in details.Locations)
@@ -499,16 +519,16 @@ public partial class MainWindow
             }
         }
 
-        // 3. Direct TV MAM HighRes probe on 172.30.6.70\tv_mam
+        // 2. Direct TV MAM HighRes probe (using physicalFileName from manifest/csv if different from lplFileId!)
         string mamRoot = string.IsNullOrWhiteSpace(_settings.MamShareRoot) ? @"\\172.30.6.70\tv_mam" : _settings.MamShareRoot.TrimEnd('\\');
-        if (!string.IsNullOrEmpty(fn))
+        string physFn = manifestRow?.PhysicalFileName ?? "";
+        foreach (string candidateName in new[] { physFn, fn }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            AddCandidate(Path.Combine(mamRoot, "HighRes", fn), "🗄 TV MAM (172.30.6.70)");
-            AddCandidate(Path.Combine(mamRoot, fn), "🗄 TV MAM (172.30.6.70)");
-            AddCandidate(Path.Combine(@"\\192.168.3.70\tv_mam\HighRes", fn), "🗄 TV MAM (3.70)");
+            AddCandidate(Path.Combine(mamRoot, "HighRes", candidateName), "🗄 TV MAM (172.30.6.70)");
+            AddCandidate(Path.Combine(mamRoot, candidateName), "🗄 TV MAM (172.30.6.70)");
         }
 
-        // 4. Cached Archive search on 172.30.6.70\tv_yayin_arsiv
+        // 3. Cached Archive search on 172.30.6.70\tv_yayin_arsiv
         if (!string.IsNullOrEmpty(fn))
         {
             var archHit = _archiveSearch.SearchCached(Path.GetFileNameWithoutExtension(fn))
@@ -533,7 +553,6 @@ public partial class MainWindow
                     if (File.Exists(path)) return (path, label);
                 }
             }
-            // Return best candidate path even if unreachable so error overlay shows exact checked path
             return candidates.Count > 0 ? candidates[0] : ("", "Arşiv / TV MAM'da bulunamadı");
         }, ct);
     }

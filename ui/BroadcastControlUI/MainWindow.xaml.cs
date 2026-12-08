@@ -102,6 +102,7 @@ public partial class MainWindow : Window
             _telemetryTimer.Start();
             await TryConnectAsync();
             _ = InitMamBackgroundAsync();
+            _ = PreloadLatestManifestMetadataInBackgroundAsync();
             if (_settings.AutoCheckOnStartup)
             {
                 _ = RunAllSystemChecksAsync();
@@ -902,12 +903,30 @@ public partial class MainWindow : Window
         PropDurationTrimText.Text = $"{it.DurationDotTc}{trimSummary}";
 
         string fn = Path.GetFileName(it.FilePath);
-        var syncRow = _dailyAllRows.FirstOrDefault(r =>
-            string.Equals(Path.GetFileName(r.TargetFileName), fn, StringComparison.OrdinalIgnoreCase));
+        var syncRow = FindManifestMetadataForItem(it);
 
         PropMamDbIdText.Text = syncRow?.MamFileId is > 0 ? $"#{syncRow.MamFileId}" : "Sorgulanıyor...";
-        PropFormatMetaText.Text = string.IsNullOrWhiteSpace(it.Category) ? "" : $"Kategori: {it.Category}";
-        PropStorageBadgesText.Text = it.Type == "LIVE" ? "● Canlı SDI Girişi" : "MAM & 172.30.6.70 Arşiv taranıyor...";
+        if (syncRow != null)
+        {
+            var mParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(syncRow.ProgramTitle) && !syncRow.ProgramTitle.Equals(it.NameText, StringComparison.OrdinalIgnoreCase))
+                mParts.Add(syncRow.ProgramTitle);
+            if (!string.IsNullOrWhiteSpace(syncRow.EpisodeNo)) mParts.Add($"Bölüm {syncRow.EpisodeNo}");
+            if (!string.IsNullOrWhiteSpace(syncRow.PartNo)) mParts.Add($"Part {syncRow.PartNo}");
+            if (!string.IsNullOrWhiteSpace(syncRow.Category)) mParts.Add(syncRow.Category);
+            if (!string.IsNullOrWhiteSpace(syncRow.Resolution) || !string.IsNullOrWhiteSpace(syncRow.Codec))
+                mParts.Add($"{syncRow.Resolution} {syncRow.Codec}".Trim());
+            if (!string.IsNullOrWhiteSpace(syncRow.SizeFormatted)) mParts.Add(syncRow.SizeFormatted);
+            if (!string.IsNullOrWhiteSpace(syncRow.PhysicalFileName) && !syncRow.PhysicalFileName.Equals(fn, StringComparison.OrdinalIgnoreCase))
+                mParts.Add($"MAM Dosya: {syncRow.PhysicalFileName}");
+            if (!string.IsNullOrWhiteSpace(syncRow.Note)) mParts.Add(syncRow.Note);
+            PropFormatMetaText.Text = string.Join("  •  ", mParts);
+        }
+        else
+        {
+            PropFormatMetaText.Text = string.IsNullOrWhiteSpace(it.Category) ? "" : $"Kategori: {it.Category}";
+        }
+        PropStorageBadgesText.Text = it.Type == "LIVE" ? "● Canlı SDI Girişi" : "Kontrol ediliyor...";
         PropSourcePathBox.Text = it.Type == "LIVE" ? "" : (syncRow?.SmbHighResPath ?? "");
 
         if (it.Type == "LIVE")
@@ -961,12 +980,20 @@ public partial class MainWindow : Window
         try
         {
             string fn = Path.GetFileName(it.FilePath);
-            var details = await _mam.LookupClipDetailsAsync(string.IsNullOrEmpty(fn) ? it.NameText : fn, syncRow?.MamFileId, ct);
-            if (ct.IsCancellationRequested) return;
+            // If manifest.json / klipler.csv ALREADY has all details AND valid 172.30.6.70 Yayın Arşivi path, skip redundant SQL query!
+            bool hasCompleteManifest = syncRow != null && syncRow.MamFileId is > 0 && !string.IsNullOrWhiteSpace(syncRow.SmbHighResPath);
 
             var (previewPath, previewLabel) = await ResolvePreviewFromArchiveOrMamAsync(
-                fn, it.NameText, details?.FileId ?? syncRow?.MamFileId, syncRow?.SmbHighResPath, details, ct);
+                fn, it.NameText, syncRow?.MamFileId, syncRow?.SmbHighResPath,
+                manifestRow: syncRow, ct: ct);
             if (ct.IsCancellationRequested) return;
+
+            MamClipDetailsDto? details = null;
+            if (!hasCompleteManifest)
+            {
+                details = await _mam.LookupClipDetailsAsync(string.IsNullOrEmpty(fn) ? it.NameText : fn, syncRow?.MamFileId, ct);
+                if (ct.IsCancellationRequested) return;
+            }
 
             // Only update UI if the same row is still selected
             if ((PlaylistGrid.SelectedItem as PlaylistItemDto)?.Id != it.Id) return;
@@ -975,7 +1002,11 @@ public partial class MainWindow : Window
             _lastPropResolvedPreviewPath = previewPath;
             _lastPropResolvedSourceLabel = previewLabel;
 
-            if (details != null)
+            if (syncRow?.MamFileId is > 0)
+            {
+                PropMamDbIdText.Text = $"#{syncRow.MamFileId} (Manifest/CSV)";
+            }
+            else if (details != null)
             {
                 PropMamDbIdText.Text = $"#{details.FileId}";
                 var metaParts = new List<string>();
@@ -987,11 +1018,20 @@ public partial class MainWindow : Window
             }
             else
             {
-                PropMamDbIdText.Text = syncRow?.MamFileId is > 0 ? $"#{syncRow.MamFileId}" : "MAM kaydı yok";
+                PropMamDbIdText.Text = "MAM kaydı yok";
             }
 
             var badges = new List<string>();
             if (!it.FileMissing) badges.Add("📺 Yayın Sunucusu (D:\\Clips)");
+            if (syncRow != null)
+            {
+                if (syncRow.ExistsOnSmb && !string.IsNullOrWhiteSpace(syncRow.SmbHighResPath))
+                    badges.Add("📂 Yayın Arşivi (172.30.6.70)");
+                if (!string.IsNullOrWhiteSpace(syncRow.MamServerPath))
+                    badges.Add("🗄 TV MAM (172.30.6.70)");
+                if (syncRow.HasProxy)
+                    badges.Add("🎞 LowRes Proxy");
+            }
             if (details != null)
             {
                 foreach (var loc in details.Locations)

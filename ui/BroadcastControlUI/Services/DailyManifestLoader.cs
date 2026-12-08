@@ -18,18 +18,37 @@ public sealed class DailySyncRow : INotifyPropertyChanged
     public string Title { get; set; } = "";
     public string ProgramTitle { get; set; } = "";
     public string Category { get; set; } = "";
+    public string EpisodeNo { get; set; } = "";
+    public string PartNo { get; set; } = "";
+    public string Note { get; set; } = "";
+    public string CompanyName { get; set; } = "";
     public string LplFileId { get; set; } = "";
     public string TargetFileName { get; set; } = "";
     public string LogoName { get; set; } = "";
     public string ResolvedLogoFile { get; set; } = "";
     public int? MamFileId { get; set; }
+    public string MamFileUid { get; set; } = "";
     public string PhysicalFileName { get; set; } = "";
     public string SmbHighResPath { get; set; } = "";
+    public bool ExistsOnSmb { get; set; }
+    public string MamServerPath { get; set; } = "";
+    public bool HasProxy { get; set; }
+    public string LowResServerPath { get; set; } = "";
+    public string ProxyExtension { get; set; } = ".mp4";
     public long ExpectedSizeBytes { get; set; }
+    public double FileSizeMb { get; set; }
     public string Codec { get; set; } = "";
     public string Resolution { get; set; } = "";
+    public int Fps { get; set; } = 25;
+    public long BitRate { get; set; }
     public long InFrame { get; set; }
     public long OutFrame { get; set; } = -1;
+
+    public string SizeFormatted => ExpectedSizeBytes >= 1024L * 1024L * 1024L
+        ? $"{ExpectedSizeBytes / (1024.0 * 1024.0 * 1024.0):F2} GB"
+        : (FileSizeMb >= 1024.0
+            ? $"{FileSizeMb / 1024.0:F2} GB"
+            : (FileSizeMb > 0 ? $"{FileSizeMb:F1} MB" : (ExpectedSizeBytes > 0 ? $"{ExpectedSizeBytes / (1024.0 * 1024.0):F1} MB" : "")));
 
     private string _status = "KONTROL";
     public string Status
@@ -141,6 +160,7 @@ public sealed class DailyManifestLoadResult
     public string ListCode { get; set; } = "A";
     public string SourceDir { get; set; } = "";
     public string ManifestFileName { get; set; } = "";
+    public string CsvFileName { get; set; } = "";
     public string ManifestSha256 { get; set; } = "";
     public string PublishedBy { get; set; } = "";
     public List<DailySyncRow> Items { get; set; } = new();
@@ -179,8 +199,22 @@ public static class DailyManifestLoader
             .OrderByDescending(File.GetLastWriteTimeUtc)
             .FirstOrDefault();
 
+        string? csvPath = Directory.GetFiles(folder, "*.csv")
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+
         if (!string.IsNullOrEmpty(manifestPath))
-            return ParseManifestJson(manifestPath, date, channelCode, availableLogoFiles);
+        {
+            var res = ParseManifestJson(manifestPath, date, channelCode, availableLogoFiles);
+            if (res.Ok && !string.IsNullOrEmpty(csvPath))
+            {
+                MergeCsvDetails(res, csvPath);
+            }
+            return res;
+        }
+
+        if (!string.IsNullOrEmpty(csvPath))
+            return ParseCsvFile(csvPath, date, channelCode, availableLogoFiles);
 
         string? lplPath = Directory.GetFiles(folder, "*.lpl")
             .OrderByDescending(File.GetLastWriteTimeUtc)
@@ -189,8 +223,38 @@ public static class DailyManifestLoader
         if (!string.IsNullOrEmpty(lplPath))
             return ParseLplFallback(lplPath, date, channelCode, availableLogoFiles);
 
-        result.Error = $"Klasörde *_manifest.json veya *.lpl dosyası bulunamadı: {folder}";
+        result.Error = $"Klasörde *_manifest.json, *.csv veya *.lpl dosyası bulunamadı: {folder}";
         return result;
+    }
+
+    public static DailyManifestLoadResult? LoadLatestAvailableForChannel(
+        string shareRoot,
+        string channelCode,
+        IEnumerable<string>? availableLogoFiles = null)
+    {
+        if (string.IsNullOrWhiteSpace(shareRoot) || !Directory.Exists(shareRoot)) return null;
+        try
+        {
+            // Try today first, then most recent available date directory
+            var today = LoadFromShare(shareRoot, DateTime.Today, channelCode, availableLogoFiles);
+            if (today.Ok && today.Items.Count > 0) return today;
+
+            var dirs = Directory.GetDirectories(shareRoot)
+                .Select(d => new { Full = d, Name = Path.GetFileName(d) })
+                .OrderByDescending(x => x.Name, StringComparer.Ordinal)
+                .Take(10);
+
+            foreach (var d in dirs)
+            {
+                if (DateTime.TryParse(d.Name, out var dt))
+                {
+                    var res = LoadFromShare(shareRoot, dt, channelCode, availableLogoFiles);
+                    if (res.Ok && res.Items.Count > 0) return res;
+                }
+            }
+        }
+        catch { }
+        return null;
     }
 
     public static DailyManifestLoadResult ParseManifestJson(
@@ -236,32 +300,64 @@ public static class DailyManifestLoader
                     if (string.IsNullOrWhiteSpace(lplFileId)) continue;
 
                     int? mamId = null;
+                    string mamUid = "";
                     string physName = "";
                     if (it.TryGetProperty("mam", out var mamEl) && mamEl.ValueKind == JsonValueKind.Object)
                     {
                         int fid = GetInt(mamEl, "fileId", 0);
                         if (fid > 0) mamId = fid;
+                        mamUid = GetStr(mamEl, "fileUID");
                         physName = GetStr(mamEl, "physicalFileName");
                     }
 
                     string smbPath = "";
+                    bool existsOnSmb = false;
+                    string mamServerPath = "";
                     if (it.TryGetProperty("paths", out var pEl) && pEl.ValueKind == JsonValueKind.Object)
                     {
                         smbPath = RewriteArchiveIp(GetStr(pEl, "smbHighResUncPath"));
+                        existsOnSmb = GetBool(pEl, "existsOnSmb", !string.IsNullOrEmpty(smbPath));
+                        mamServerPath = RewriteArchiveIp(GetStr(pEl, "mamServerPath"));
+                    }
+
+                    bool hasProxy = false;
+                    string lowResPath = "";
+                    string proxyExt = ".mp4";
+                    if (it.TryGetProperty("proxy", out var prEl) && prEl.ValueKind == JsonValueKind.Object)
+                    {
+                        hasProxy = GetBool(prEl, "hasProxy", false);
+                        lowResPath = RewriteArchiveIp(GetStr(prEl, "lowResServerPath"));
+                        proxyExt = GetStr(prEl, "proxyExtension", ".mp4");
                     }
 
                     long expSize = 0;
+                    double sizeMb = 0;
                     string codec = "";
                     string resStr = "";
+                    int fps = 25;
+                    long bitRate = 0;
                     if (it.TryGetProperty("technical", out var tEl) && tEl.ValueKind == JsonValueKind.Object)
                     {
                         expSize = GetLong(tEl, "fileSizeBytes", 0);
+                        sizeMb = GetDouble(tEl, "fileSizeMb", expSize > 0 ? expSize / (1024.0 * 1024.0) : 0);
                         codec = GetStr(tEl, "codec");
                         int w = GetInt(tEl, "width", 0);
                         int h = GetInt(tEl, "height", 0);
                         if (w > 0 && h > 0) resStr = $"{w}x{h}";
+                        fps = GetInt(tEl, "fps", 25);
+                        bitRate = GetLong(tEl, "bitRate", 0);
                     }
 
+                    string note = "";
+                    string company = "";
+                    if (it.TryGetProperty("metadata", out var mEl) && mEl.ValueKind == JsonValueKind.Object)
+                    {
+                        note = GetStr(mEl, "note");
+                        company = GetStr(mEl, "companyName");
+                    }
+
+                    string epNo = GetStrOrNum(it, "episodeNo");
+                    string partNo = GetStrOrNum(it, "partNo");
                     string logoName = GetStr(it, "logoName");
                     string targetFn = lplFileId.Contains('.') ? lplFileId : lplFileId + ".mxf";
                     var (inF, outF) = ExtractTrimFrames(it);
@@ -276,16 +372,29 @@ public static class DailyManifestLoader
                         Title = GetStr(it, "title", lplFileId),
                         ProgramTitle = GetStr(it, "programTitle"),
                         Category = GetStr(it, "category"),
+                        EpisodeNo = epNo,
+                        PartNo = partNo,
+                        Note = note,
+                        CompanyName = company,
                         LplFileId = lplFileId,
                         TargetFileName = targetFn,
                         LogoName = logoName,
                         ResolvedLogoFile = ResolveLogoFileName(logoName, availableLogoFiles),
                         MamFileId = mamId,
+                        MamFileUid = mamUid,
                         PhysicalFileName = physName,
                         SmbHighResPath = smbPath,
+                        ExistsOnSmb = existsOnSmb,
+                        MamServerPath = mamServerPath,
+                        HasProxy = hasProxy,
+                        LowResServerPath = lowResPath,
+                        ProxyExtension = proxyExt,
                         ExpectedSizeBytes = expSize,
+                        FileSizeMb = sizeMb,
                         Codec = codec,
                         Resolution = resStr,
+                        Fps = fps,
+                        BitRate = bitRate,
                         InFrame = inF,
                         OutFrame = outF
                     });
@@ -366,12 +475,179 @@ public static class DailyManifestLoader
         return res;
     }
 
+    private static void MergeCsvDetails(DailyManifestLoadResult res, string csvPath)
+    {
+        try
+        {
+            var csvParsed = ParseCsvFile(csvPath, DateTime.Today, res.ChannelCode, null);
+            if (!csvParsed.Ok || csvParsed.Items.Count == 0) return;
+            res.CsvFileName = Path.GetFileName(csvPath);
+
+            var byOrder = csvParsed.Items.ToDictionary(x => x.OrderNo, x => x);
+            var byLpl = csvParsed.Items
+                .Where(x => !string.IsNullOrWhiteSpace(x.LplFileId))
+                .GroupBy(x => x.LplFileId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var row in res.Items)
+            {
+                if (!byOrder.TryGetValue(row.OrderNo, out var c) &&
+                    !byLpl.TryGetValue(row.LplFileId, out c))
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(row.Note) && !string.IsNullOrWhiteSpace(c.Note)) row.Note = c.Note;
+                if (string.IsNullOrWhiteSpace(row.EpisodeNo) && !string.IsNullOrWhiteSpace(c.EpisodeNo)) row.EpisodeNo = c.EpisodeNo;
+                if (string.IsNullOrWhiteSpace(row.PartNo) && !string.IsNullOrWhiteSpace(c.PartNo)) row.PartNo = c.PartNo;
+                if (string.IsNullOrWhiteSpace(row.Category) && !string.IsNullOrWhiteSpace(c.Category)) row.Category = c.Category;
+                if (string.IsNullOrWhiteSpace(row.Codec) && !string.IsNullOrWhiteSpace(c.Codec)) row.Codec = c.Codec;
+                if (string.IsNullOrWhiteSpace(row.Resolution) && !string.IsNullOrWhiteSpace(c.Resolution)) row.Resolution = c.Resolution;
+                if (string.IsNullOrWhiteSpace(row.SmbHighResPath) && !string.IsNullOrWhiteSpace(c.SmbHighResPath))
+                {
+                    row.SmbHighResPath = c.SmbHighResPath;
+                    row.ExistsOnSmb = c.ExistsOnSmb;
+                }
+                if (string.IsNullOrWhiteSpace(row.PhysicalFileName) && !string.IsNullOrWhiteSpace(c.PhysicalFileName)) row.PhysicalFileName = c.PhysicalFileName;
+                if (string.IsNullOrWhiteSpace(row.MamServerPath) && !string.IsNullOrWhiteSpace(c.MamServerPath)) row.MamServerPath = c.MamServerPath;
+                if (string.IsNullOrWhiteSpace(row.LowResServerPath) && !string.IsNullOrWhiteSpace(c.LowResServerPath)) row.LowResServerPath = c.LowResServerPath;
+                if (!row.HasProxy && c.HasProxy) row.HasProxy = true;
+                if (!row.MamFileId.HasValue && c.MamFileId.HasValue) row.MamFileId = c.MamFileId;
+                if (row.FileSizeMb <= 0 && c.FileSizeMb > 0) row.FileSizeMb = c.FileSizeMb;
+            }
+        }
+        catch { }
+    }
+
+    public static DailyManifestLoadResult ParseCsvFile(
+        string filePath,
+        DateTime date,
+        string channelCode,
+        IEnumerable<string>? availableLogoFiles = null)
+    {
+        var res = new DailyManifestLoadResult
+        {
+            BroadcastDate = date.ToString("yyyy-MM-dd"),
+            ChannelCode = channelCode,
+            ChannelName = channelCode,
+            SourceDir = Path.GetDirectoryName(filePath) ?? "",
+            ManifestFileName = Path.GetFileName(filePath),
+            CsvFileName = Path.GetFileName(filePath)
+        };
+
+        try
+        {
+            byte[] raw = File.ReadAllBytes(filePath);
+            res.ManifestSha256 = Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant();
+            var lines = File.ReadAllLines(filePath);
+            if (lines.Length < 2) return res;
+
+            char sep = lines[0].Contains(';') ? ';' : ',';
+            var headers = SplitCsvLine(lines[0], sep);
+            var colMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < headers.Count; i++)
+                colMap[headers[i].Trim().Trim('\uFEFF')] = i;
+
+            string Col(List<string> cols, string name) =>
+                colMap.TryGetValue(name, out int idx) && idx < cols.Count ? cols[idx].Trim() : "";
+
+            for (int r = 1; r < lines.Length; r++)
+            {
+                if (string.IsNullOrWhiteSpace(lines[r])) continue;
+                var cols = SplitCsvLine(lines[r], sep);
+                string lpl = Col(cols, "LPL_FileId");
+                string title = Col(cols, "Program_Klip_Adi");
+                if (string.IsNullOrWhiteSpace(lpl)) lpl = title;
+                if (string.IsNullOrWhiteSpace(lpl)) continue;
+
+                int.TryParse(Col(cols, "Sira"), out int orderNo);
+                int.TryParse(Col(cols, "Sure_Sn"), out int durSec);
+                int? mamId = int.TryParse(Col(cols, "MAM_FileId"), out int mid) && mid > 0 ? mid : null;
+                double.TryParse(Col(cols, "Boyut_MB"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double sizeMb);
+                int.TryParse(Col(cols, "FPS"), out int fps);
+                string smbPath = RewriteArchiveIp(Col(cols, "SMB_HighRes_Yolu"));
+                string smbExistsStr = Col(cols, "SMB_Diskte_Var");
+                bool existsSmb = smbExistsStr.Equals("EVET", StringComparison.OrdinalIgnoreCase) || smbExistsStr.Equals("TRUE", StringComparison.OrdinalIgnoreCase);
+                string proxyStr = Col(cols, "Proxy_Var");
+                bool hasProxy = proxyStr.Equals("EVET", StringComparison.OrdinalIgnoreCase) || proxyStr.Equals("TRUE", StringComparison.OrdinalIgnoreCase);
+                string logoName = Col(cols, "LogoName");
+                string targetFn = lpl.Contains('.') ? lpl : lpl + ".mxf";
+
+                res.Items.Add(new DailySyncRow
+                {
+                    OrderNo = orderNo > 0 ? orderNo : r,
+                    StartTime = Col(cols, "Giris_Saati"),
+                    EndTime = Col(cols, "Cikis_Saati"),
+                    DurationSec = durSec,
+                    RowType = Col(cols, "Tur") is { Length: > 0 } rt ? rt : "PROGRAM",
+                    Title = string.IsNullOrWhiteSpace(title) ? lpl : title,
+                    ProgramTitle = string.IsNullOrWhiteSpace(title) ? lpl : title,
+                    Category = Col(cols, "Kategori"),
+                    EpisodeNo = Col(cols, "Bolum"),
+                    PartNo = Col(cols, "Part"),
+                    Note = Col(cols, "Not_Metadata"),
+                    LplFileId = lpl,
+                    TargetFileName = targetFn,
+                    LogoName = logoName,
+                    ResolvedLogoFile = ResolveLogoFileName(logoName, availableLogoFiles),
+                    MamFileId = mamId,
+                    PhysicalFileName = Col(cols, "Fiziksel_Dosya"),
+                    SmbHighResPath = smbPath,
+                    ExistsOnSmb = existsSmb,
+                    MamServerPath = RewriteArchiveIp(Col(cols, "MAM_Sunucu_Yolu")),
+                    HasProxy = hasProxy,
+                    LowResServerPath = RewriteArchiveIp(Col(cols, "Proxy_Yolu")),
+                    FileSizeMb = sizeMb,
+                    ExpectedSizeBytes = sizeMb > 0 ? (long)(sizeMb * 1024.0 * 1024.0) : 0,
+                    Codec = Col(cols, "Codec"),
+                    Resolution = Col(cols, "Cozunurluk"),
+                    Fps = fps > 0 ? fps : 25
+                });
+            }
+
+            res.Ok = true;
+        }
+        catch (Exception ex)
+        {
+            res.Ok = false;
+            res.Error = $"CSV okuma hatası: {ex.Message}";
+        }
+        return res;
+    }
+
+    private static List<string> SplitCsvLine(string line, char sep)
+    {
+        var list = new List<string>();
+        bool inQuotes = false;
+        var cur = new System.Text.StringBuilder();
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (c == '"')
+            {
+                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"') { cur.Append('"'); i++; }
+                else inQuotes = !inQuotes;
+            }
+            else if (c == sep && !inQuotes)
+            {
+                list.Add(cur.ToString());
+                cur.Clear();
+            }
+            else
+            {
+                cur.Append(c);
+            }
+        }
+        list.Add(cur.ToString());
+        return list;
+    }
+
     public static string RewriteArchiveIp(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "";
         string p = path.Trim().Replace('/', '\\');
         if (p.StartsWith(@"\\10.34.203.254\", StringComparison.OrdinalIgnoreCase))
             return @"\\172.30.6.70\" + p.Substring(@"\\10.34.203.254\".Length);
+        if (p.StartsWith(@"\\192.168.3.70\", StringComparison.OrdinalIgnoreCase))
+            return @"\\172.30.6.70\" + p.Substring(@"\\192.168.3.70\".Length);
         return p;
     }
 
@@ -403,11 +679,30 @@ public static class DailyManifestLoader
     private static string GetStr(JsonElement el, string name, string fallback = "") =>
         el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? fallback) : fallback;
 
+    private static string GetStrOrNum(JsonElement el, string name)
+    {
+        if (!el.TryGetProperty(name, out var v)) return "";
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString() ?? "",
+            JsonValueKind.Number => v.GetRawText(),
+            _ => ""
+        };
+    }
+
+    private static bool GetBool(JsonElement el, string name, bool fallback) =>
+        el.TryGetProperty(name, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False)
+            ? v.GetBoolean()
+            : fallback;
+
     private static int GetInt(JsonElement el, string name, int fallback) =>
         el.TryGetProperty(name, out var v) && v.TryGetInt32(out int n) ? n : fallback;
 
     private static long GetLong(JsonElement el, string name, long fallback) =>
         el.TryGetProperty(name, out var v) && v.TryGetInt64(out long n) ? n : fallback;
+
+    private static double GetDouble(JsonElement el, string name, double fallback) =>
+        el.TryGetProperty(name, out var v) && v.TryGetDouble(out double d) ? d : fallback;
 
     private static (long InFrame, long OutFrame) ExtractTrimFrames(JsonElement it)
     {
