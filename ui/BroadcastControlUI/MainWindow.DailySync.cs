@@ -292,9 +292,12 @@ public partial class MainWindow
         DailyHealthDetailsText.Foreground = anyIssue ? ThemeWarnBrush : ThemeOkBrush;
 
         UpdateDailySyncRailDot(anyIssue);
-        _ctrlLog.Info("HealthCheck", anyIssue
+        string hcMsg = anyIssue
             ? $"Sistem kontrolü uyarılarla tamamlandı: {string.Join(" | ", details)}"
-            : "Tüm sistem kontrolleri (206, 82, 202, 254 MAM, 70 SMB) başarılı.");
+            : "Tüm sistem kontrolleri (206, 82, 202, 254 MAM, 70 SMB) başarılı.";
+        _ctrlLog.Info("HealthCheck", hcMsg);
+        if (_orch != null && _orch.IsConfigured)
+            _ = _orch.PostSystemEventAsync(anyIssue ? "WARN" : "INFO", "CONTROLLER", "HEALTH_CHECK", hcMsg);
     }
 
     private readonly Dictionary<Border, (TextBlock Txt, bool Ok, bool Warn)> _healthBadgeStates = new();

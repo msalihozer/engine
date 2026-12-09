@@ -237,4 +237,44 @@ public sealed class OrchestratorClient : IDisposable
         }
         catch { }
     }
+
+    public async Task<bool> PostAsRunEventAsync(object payload, CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await Client.PostAsJsonAsync("api/v1/as-run", payload, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    public async Task<bool> PostOverlayEventAsync(object payload, CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await Client.PostAsJsonAsync("api/v1/overlays", payload, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    public async Task<bool> PostTechnicalEventAsync(object payload, CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await Client.PostAsJsonAsync("api/v1/technical-events", payload, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    public async Task<bool> PostSystemEventAsync(object payload, CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await Client.PostAsJsonAsync("api/v1/system-events", payload, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
 }

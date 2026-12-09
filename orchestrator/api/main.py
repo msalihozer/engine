@@ -39,6 +39,8 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from v2_logging import ensure_v2_schema, register_v2_routes
+
 # ---------------------------------------------------------------------------
 # Logging & Configuration
 # ---------------------------------------------------------------------------
@@ -518,8 +520,9 @@ async def lifespan(_app: FastAPI):
         init=_init_pg_connection,
         command_timeout=15,
     )
+    await ensure_v2_schema(db_pool)
     watchdog_task = asyncio.create_task(_watchdog_loop())
-    logger.info("Broadcast Orchestrator API started.")
+    logger.info("Broadcast Orchestrator API v2.0 started.")
     try:
         yield
     finally:
@@ -534,7 +537,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Semerkand Broadcast Playout Orchestrator API",
-    version="1.0.0",
+    version="2.0.0",
     description=(
         "Centralized daily playlist sync, crash-safe file transfer queue, "
         "As-Run logging, and device health monitoring for MCR & Web Portal."
@@ -2157,3 +2160,7 @@ async def websocket_live(
         pass
     finally:
         await ws_hub.disconnect(websocket)
+
+
+# Register V2 detailed broadcast logging, proof-of-play reports & user management endpoints
+register_v2_routes(app, _get_pool, require_roles, ws_hub, _row_to_dict)

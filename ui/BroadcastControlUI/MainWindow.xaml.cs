@@ -1101,8 +1101,10 @@ public partial class MainWindow : Window
                     "Çoklu Satır Sil", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
         }
+        var snapshot = _playlist.ToList();
         foreach (var item in selected)
         {
+            await RestoreAutoReturnLogoForRemovedLiveAsync(item, snapshot);
             await _rpc.CallAsync("playlist.remove", new { item_id = item.Id });
         }
         await RefreshPlaylistAsync();

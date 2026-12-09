@@ -9,6 +9,7 @@ namespace BroadcastControlUI;
 public partial class MainWindow
 {
     private readonly List<PlaylistItemDto> _clipboardItems = new();
+    private readonly Dictionary<string, (string NextItemId, string PreviousLogoFile)> _autoReturnLogoSnapshots = new();
     private bool IsEnglish => string.Equals(_settings.Language, "EN", StringComparison.OrdinalIgnoreCase);
     private bool IsLightTheme => string.Equals(_settings.Theme, "LIGHT", StringComparison.OrdinalIgnoreCase);
 
@@ -521,6 +522,7 @@ public partial class MainWindow
                             string returnLogo = nextItem.IsCommercialItem
                                 ? "Semerkand_Tv_Logo_Corner_HD_Reklam.png"
                                 : "Semerkand_Tv_Logo_Corner_HD.mov";
+                            _autoReturnLogoSnapshots[newId] = (nextItem.Id, nextItem.LogoFile ?? "");
                             await _rpc.CallAsync("playlist.update_item", new { item_id = nextItem.Id, logo_file = returnLogo });
                         }
                     }
@@ -572,14 +574,53 @@ public partial class MainWindow
         _clipboardItems.Clear();
         _clipboardItems.AddRange(movable);
 
+        var snapshot = _playlist.ToList();
         foreach (var it in movable)
         {
+            await RestoreAutoReturnLogoForRemovedLiveAsync(it, snapshot);
             await _rpc.CallAsync("playlist.remove", new { item_id = it.Id });
         }
         await RefreshPlaylistAsync();
         BottomStatusLeft.Text = IsEnglish
             ? $"Cut {movable.Count} item(s). Press Ctrl+V to paste below selection."
             : $"{movable.Count} satır kesildi. Yapıştırmak için hedef satırı seçip Ctrl+V basın.";
+    }
+
+    private async Task RestoreAutoReturnLogoForRemovedLiveAsync(PlaylistItemDto removedItem, List<PlaylistItemDto> playlistSnapshot)
+    {
+        if (removedItem.Type != "LIVE" || !_rpc.IsConnected) return;
+
+        // 1. Exact snapshot captured when this LIVE row was inserted in the current session
+        if (_autoReturnLogoSnapshots.Remove(removedItem.Id, out var snap))
+        {
+            await _rpc.CallAsync("playlist.update_item", new
+            {
+                item_id = snap.NextItemId,
+                logo_file = snap.PreviousLogoFile
+            });
+            _ctrlLog.Info("Operator", $"Canlı satır silindi — sonraki klibin otomatik logosu eski haline döndürüldü.");
+            return;
+        }
+
+        // 2. Fallback after Controller restart: if the row right after the deleted LIVE has the auto-assigned
+        // default Normal logo while surrounding normal rows don't carry an explicit logo, clear it back to ""
+        int idx = playlistSnapshot.FindIndex(x => x.Id == removedItem.Id);
+        if (idx >= 0 && idx + 1 < playlistSnapshot.Count)
+        {
+            var nextItem = playlistSnapshot[idx + 1];
+            if (nextItem.Type != "LIVE" &&
+                !nextItem.IsCommercialItem &&
+                string.Equals(nextItem.LogoFile, "Semerkand_Tv_Logo_Corner_HD.mov", StringComparison.OrdinalIgnoreCase))
+            {
+                bool prevHadEmpty = idx > 0 && string.IsNullOrWhiteSpace(playlistSnapshot[idx - 1].LogoFile);
+                bool afterNextEmpty = idx + 2 < playlistSnapshot.Count && string.IsNullOrWhiteSpace(playlistSnapshot[idx + 2].LogoFile);
+                if (prevHadEmpty || afterNextEmpty)
+                {
+                    await _rpc.CallAsync("playlist.update_item", new { item_id = nextItem.Id, logo_file = "" });
+                    _ctrlLog.Info("Operator", $"Canlı satır silindi — '{nextItem.NameText}' otomatik dönüş logosu temizlendi.");
+                }
+            }
+        }
     }
 
     private async void PasteBelowBtn_Click(object sender, RoutedEventArgs e)

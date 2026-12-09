@@ -189,6 +189,18 @@ public sealed class EngineRpcClient
         return false;
     }
 
+    public async Task<JsonDocument?> CallRawAsync(string host, int port, string method, object? parameters, int timeoutMs, CancellationToken ct)
+    {
+        try
+        {
+            return await CallAsync(host, port, method, parameters, timeoutMs, ct);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static string GetString(JsonElement el, string name) =>
         el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 

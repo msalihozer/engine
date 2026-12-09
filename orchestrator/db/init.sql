@@ -159,3 +159,121 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_recent
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_severity
     ON audit_logs (severity, created_at DESC);
+
+-- ===========================================================================
+-- V2.0: USERS, DETAILED AS-RUN (CLIP/COMMERCIAL), OVERLAYS, TECHNICAL & SYSTEM LOGS
+-- ===========================================================================
+
+-- 6. Users & Roles (Web Portal + MCR Controller Operators)
+CREATE TABLE IF NOT EXISTS users (
+    id              BIGSERIAL PRIMARY KEY,
+    username        TEXT UNIQUE NOT NULL,
+    full_name       TEXT NOT NULL DEFAULT '',
+    email           TEXT NOT NULL DEFAULT '',
+    role            TEXT NOT NULL DEFAULT 'VIEWER', -- 'ADMIN' | 'MCR_OPERATOR' | 'VIEWER'
+    password_hash   TEXT NOT NULL DEFAULT '',
+    active          BOOLEAN NOT NULL DEFAULT TRUE,
+    last_login_at   TIMESTAMPTZ,
+    last_login_ip   TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 7. As-Run Clip & Commercial Proof-of-Play Events
+CREATE TABLE IF NOT EXISTS as_run_events (
+    id                    BIGSERIAL PRIMARY KEY,
+    broadcast_date        DATE NOT NULL,
+    channel_code          TEXT NOT NULL DEFAULT 'Semerkand_HD',
+    device_id             TEXT NOT NULL DEFAULT 'playout-206-master',
+    playlist_item_id      TEXT NOT NULL DEFAULT '',
+    mam_file_id           INTEGER,
+    lpl_file_id           TEXT NOT NULL DEFAULT '',
+    file_name             TEXT NOT NULL DEFAULT '',
+    title                 TEXT NOT NULL,
+    category              TEXT NOT NULL DEFAULT '',
+    item_type             TEXT NOT NULL DEFAULT 'CLIP',     -- 'CLIP' | 'LIVE' | 'SLATE'
+    is_commercial         BOOLEAN NOT NULL DEFAULT FALSE,   -- Reklam mı?
+    logo_file             TEXT NOT NULL DEFAULT '',
+    started_at            TIMESTAMPTZ NOT NULL,
+    ended_at              TIMESTAMPTZ NOT NULL,
+    planned_duration_sec  DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    actual_duration_sec   DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    in_frame              BIGINT NOT NULL DEFAULT 0,
+    out_frame             BIGINT NOT NULL DEFAULT -1,
+    completion_status     TEXT NOT NULL DEFAULT 'COMPLETED', -- 'COMPLETED' | 'SKIPPED_EARLY' | 'FILE_MISSING' | 'DECODE_ERROR' | 'ABORTED_LIVE' | 'ABORTED_SLATE'
+    dropped_frames        INTEGER NOT NULL DEFAULT 0,
+    audio_silence_sec     DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    audio_silence_count   INTEGER NOT NULL DEFAULT 0,
+    max_jitter_ms         DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    av_sync_drift_ms      DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    error_details         TEXT NOT NULL DEFAULT '',
+    meta_json             JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_as_run_date_chan
+    ON as_run_events (broadcast_date DESC, channel_code, started_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_as_run_commercial
+    ON as_run_events (broadcast_date DESC, channel_code, is_commercial);
+
+-- 8. Overlay Events (Bant Reklam, Logo, Saat, İmsakiye, Altyazı + Hangi Klipte Girdi)
+CREATE TABLE IF NOT EXISTS overlay_events (
+    id                    BIGSERIAL PRIMARY KEY,
+    broadcast_date        DATE NOT NULL,
+    channel_code          TEXT NOT NULL DEFAULT 'Semerkand_HD',
+    device_id             TEXT NOT NULL DEFAULT 'playout-206-master',
+    overlay_type          TEXT NOT NULL,                    -- 'BANNER' | 'LOGO' | 'CLOCK' | 'IMSAKIYE' | 'SUBTITLE'
+    asset_name            TEXT NOT NULL DEFAULT '',
+    started_at            TIMESTAMPTZ NOT NULL,
+    ended_at              TIMESTAMPTZ NOT NULL,
+    duration_sec          DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    during_clip_title     TEXT NOT NULL DEFAULT '',
+    during_clip_file_id   TEXT NOT NULL DEFAULT '',
+    during_clip_tc        TEXT NOT NULL DEFAULT '',
+    triggered_by          TEXT NOT NULL DEFAULT 'OPERATOR', -- 'AUTO_RULE' | 'OPERATOR' | 'SCHEDULE'
+    status                TEXT NOT NULL DEFAULT 'OK',       -- 'OK' | 'ERROR'
+    error_message         TEXT NOT NULL DEFAULT '',
+    meta_json             JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_overlay_date_type
+    ON overlay_events (broadcast_date DESC, channel_code, overlay_type, started_at DESC);
+
+-- 9. Technical Quality & Hardware Events (Drop, Sessizlik, Kayma, Genlock, SDI, Decoder)
+CREATE TABLE IF NOT EXISTS technical_events (
+    id                    BIGSERIAL PRIMARY KEY,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    broadcast_date        DATE NOT NULL,
+    channel_code          TEXT NOT NULL DEFAULT 'Semerkand_HD',
+    device_id             TEXT NOT NULL DEFAULT 'playout-206-master',
+    event_type            TEXT NOT NULL,                    -- 'FRAME_DROP' | 'AUDIO_SILENCE' | 'SYNC_JITTER' | 'GENLOCK_UNLOCK' | 'SDI_INPUT_LOST' | 'BYPASS_RELAY' | 'DECODER_ERROR' | 'FILE_MISSING' | 'DISK_LOW' | 'CPU_HIGH'
+    severity              TEXT NOT NULL DEFAULT 'WARN',     -- 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL'
+    during_clip_title     TEXT NOT NULL DEFAULT '',
+    during_clip_file_id   TEXT NOT NULL DEFAULT '',
+    duration_sec          DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    metric_value          DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    message               TEXT NOT NULL,
+    details_json          JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE INDEX IF NOT EXISTS idx_technical_date_type
+    ON technical_events (broadcast_date DESC, channel_code, event_type, created_at DESC);
+
+-- 10. System, Controller & Service Health Events
+CREATE TABLE IF NOT EXISTS system_events (
+    id                    BIGSERIAL PRIMARY KEY,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    broadcast_date        DATE NOT NULL,
+    device_id             TEXT NOT NULL DEFAULT '',
+    component             TEXT NOT NULL DEFAULT 'SYSTEM',   -- 'CONTROLLER' | 'TRANSFER_SERVICE' | 'ENGINE' | 'ORCHESTRATOR' | 'SMB' | 'MAM_DB'
+    severity              TEXT NOT NULL DEFAULT 'INFO',     -- 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL'
+    event_type            TEXT NOT NULL DEFAULT 'STATUS',
+    actor_user            TEXT NOT NULL DEFAULT '',
+    message               TEXT NOT NULL,
+    details_json          JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE INDEX IF NOT EXISTS idx_system_events_date
+    ON system_events (broadcast_date DESC, component, created_at DESC);

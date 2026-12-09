@@ -349,5 +349,26 @@ public sealed class OrchestratorApiService : IDisposable
         catch (Exception ex) { return (false, ex.Message); }
     }
 
+    public async Task PostSystemEventAsync(string severity, string component, string eventType, string message, object? details = null)
+    {
+        if (!IsConfigured) return;
+        try
+        {
+            var payload = new
+            {
+                broadcast_date = DateTime.Today.ToString("yyyy-MM-dd"),
+                device_id = _settings.ControllerDeviceId,
+                component,
+                severity,
+                event_type = eventType,
+                actor_user = Environment.UserName,
+                message,
+                details_json = details ?? new { }
+            };
+            using var _ = await _http.PostAsJsonAsync("api/v1/system-events", payload);
+        }
+        catch { }
+    }
+
     public void Dispose() => _http.Dispose();
 }

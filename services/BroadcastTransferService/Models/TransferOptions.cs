@@ -17,6 +17,9 @@ public sealed class TransferServiceOptions
     // Configurable media storage roots (checked at startup & editable in Web Config UI)
     public string MamHighResRoot { get; set; } = @"\\192.168.3.70\tv_mam\HighRes";
     public string ArchiveRoot { get; set; } = @"\\172.30.6.70\tv_yayin_arsiv";
+    public string SharedLogRootUnc { get; set; } = @"\\172.30.6.70\tv_it\Sem-Otomasyon-Log";
+    public double AudioSilenceThresholdDbfs { get; set; } = -52.0;
+    public double AudioSilenceAlertSeconds { get; set; } = 3.0;
 
     public int MaxConcurrentTransfers { get; set; } = 2;
     public double MaxBandwidthMBps { get; set; } = 60.0;
