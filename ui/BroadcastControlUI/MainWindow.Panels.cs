@@ -75,8 +75,8 @@ public partial class MainWindow
             await ExecuteBannerSearchAsync();
         };
 
-        // Program Monitor runs at ~8 fps ONLY when user clicks "Yayın Ekranını Aç" (0% overhead when closed!)
-        _programMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(125) };
+        // Program Monitor runs at ~5 fps ONLY when user clicks "Yayın Ekranını Aç" (0% overhead when closed!)
+        _programMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _programMonitorTimer.Tick += ProgramMonitorTimer_Tick;
 
         ClipPlayerCtrl.SaveTrimRequested += ClipPlayerCtrl_SaveTrimRequested;
@@ -166,7 +166,8 @@ public partial class MainWindow
             ulong seq = resp.Result.TryGetProperty("seq", out var sEl) ? sEl.GetUInt64() : 0;
             if (seq > 0 && seq == _lastMonitorSeq) return;
 
-            if (resp.Result.TryGetProperty("program_jpeg_b64", out var b64El))
+            if (resp.Result.TryGetProperty("program_jpeg", out var b64El) ||
+                resp.Result.TryGetProperty("program_jpeg_b64", out b64El))
             {
                 string? b64 = b64El.GetString();
                 if (!string.IsNullOrEmpty(b64))
