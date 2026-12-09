@@ -552,9 +552,40 @@ public sealed class PlaylistItemDto
         {
             if (State == "ON_AIR") return "▶";
             if (State == "CUED") return "▼";
-            if (FileMissing || State == "ERROR") return "●";
-            if (HasWarning) return "▲";
-            return "●";
+            if (HasWarning && !FileMissing && State != "ERROR") return "▲";
+            return "";
+        }
+    }
+
+    [JsonIgnore]
+    public System.Windows.Visibility P1DotVisibility =>
+        string.IsNullOrEmpty(P1Symbol) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+    [JsonIgnore]
+    public System.Windows.Visibility P1SymbolVisibility =>
+        string.IsNullOrEmpty(P1Symbol) ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+
+    [JsonIgnore]
+    public string P1DotFill
+    {
+        get
+        {
+            if (State == "ERROR" || FileMissing) return "#EF4444";
+            if (IsLiveRow) return "#EF4444";
+            if (State == "DONE") return "#64748B";
+            // HAZIR (Ready): büyük canlı yayın yeşili
+            return IsLightTheme ? "#16A34A" : "#22C55E";
+        }
+    }
+
+    [JsonIgnore]
+    public string P1DotStroke
+    {
+        get
+        {
+            if (State == "ERROR" || FileMissing || IsLiveRow) return "#991B1B";
+            if (State == "DONE") return "#475569";
+            return IsLightTheme ? "#14532D" : "#86EFAC";
         }
     }
 
@@ -563,22 +594,18 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (State == "ON_AIR") return "#5EEAD4";
-            if (State == "CUED") return "#FEF08A";
-            if (State == "ERROR") return "#FF3B30";
-            if (FileMissing) return "#F43F5E";
-            if (HasWarning) return "#FACC15";
-            if (State == "DONE") return "#64748B";
-            if (IsLiveRow) return "#1B4375";
-            return "#007A87";
+            if (State == "ON_AIR") return "#FFFFFF";
+            if (State == "CUED") return IsLightTheme ? "#14532D" : "#86EFAC";
+            if (HasWarning) return "#F59E0B";
+            return "#22C55E";
         }
     }
 
     [JsonIgnore]
-    public string P1BoxBorder => State == "ON_AIR" ? "#5EEAD4" : (State == "CUED" ? "#FDE68A" : (IsLiveRow ? "#3B82F6" : "Transparent"));
+    public string P1BoxBorder => State == "ON_AIR" ? "#4ADE80" : (State == "CUED" ? "#4ADE80" : (IsLiveRow ? "#EF4444" : "Transparent"));
 
     [JsonIgnore]
-    public string P1BoxBg => State == "ON_AIR" ? "#004D56" : (State == "CUED" ? "#664A12" : (IsLiveRow ? (IsLightTheme ? "#C7D8EE" : "#15294A") : "Transparent"));
+    public string P1BoxBg => State == "ON_AIR" ? "#16A34A" : (State == "CUED" ? (IsLightTheme ? "#A7D9B7" : "#1B4332") : (IsLiveRow ? (IsLightTheme ? "#F4B8C0" : "#5C1922") : "Transparent"));
 
     [JsonIgnore]
     public string SeeText
@@ -609,21 +636,20 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            // Semerkand TV Kurumsal Renkleri:
-            // - Yayında (ON-AIR): Semerkand Turkuazı (#007A87)
-            // - Kafaya Alınan / Sıradaki (CUED): Semerkand Kurumsal Altın (#A87C28)
-            // - Canlı (LIVE): Kurumsal Lacivert Tonu
-            // - Hata / Bulunmayan: Kırmızı / Bordo
-            if (State == "ON_AIR") return "#007A87";
-            if (State == "CUED") return "#A87C28";
-            if (State == "ERROR") return "#991B1B";
-            if (FileMissing) return "#7F1D48";
-            if (IsLiveRow) return IsLightTheme ? "#CCD9EB" : "#1B2D4A";
+            // Profesyonel Broadcast Playout (Cinegy / Grass Valley iTX) Renk Standardı:
+            // - Yayında (ON-AIR): Canlı Yayın Yeşili
+            // - Kafadaki / Sıradaki (CUED): Soluk Yeşil
+            // - Canlı Yayın (LIVE) / Acil / Hata / Bulunmayan: Yayın Kırmızısı
+            // - Normal satırlar: Nötr Studio Antrasit (Koyu / Açık)
+            if (State == "ON_AIR") return IsLightTheme ? "#15803D" : "#14532D";
+            if (State == "CUED") return IsLightTheme ? "#BFE4CA" : "#1E3A2B";
+            if (State == "ERROR") return IsLightTheme ? "#F5B7BC" : "#7F1D1D";
+            if (FileMissing) return IsLightTheme ? "#F3C6CB" : "#5C1B26";
+            if (IsLiveRow) return IsLightTheme ? "#F8C8CE" : "#4C161D";
 
-            // Normal satırlar (HAZIR, BİTTİ): Açık Antrasit (Light) / Koyu Antrasit (Dark)
             if (IsLightTheme)
-                return (RowNumber % 2 == 0) ? "#DCE1E8" : "#E6EAEF";
-            return (RowNumber % 2 == 0) ? "#191F2C" : "#141923";
+                return (RowNumber % 2 == 0) ? "#D8DDE5" : "#E2E6EC";
+            return (RowNumber % 2 == 0) ? "#1F2329" : "#191C21";
         }
     }
 
@@ -633,26 +659,27 @@ public sealed class PlaylistItemDto
         get
         {
             if (State == "ON_AIR") return "#FFFFFF";
-            if (State == "CUED") return "#FFFDF5";
-            if (State == "ERROR") return "#FEE2E2";
-            if (FileMissing) return "#FCE7F3";
-            if (IsLiveRow) return IsLightTheme ? "#122B4A" : "#DBEAFE";
-            if (State == "DONE") return IsLightTheme ? "#64748B" : "#64748B";
-            return IsLightTheme ? "#18202B" : "#E2E8F0";
+            if (State == "CUED") return IsLightTheme ? "#143B24" : "#D1FAE5";
+            if (State == "ERROR") return IsLightTheme ? "#7F1D1D" : "#FEE2E2";
+            if (FileMissing) return IsLightTheme ? "#7F1D1D" : "#FECDD3";
+            if (IsLiveRow) return IsLightTheme ? "#7F1D1D" : "#FECACA";
+            if (State == "DONE") return IsLightTheme ? "#6B7280" : "#6B7280";
+            return IsLightTheme ? "#161A20" : "#E6EAEF";
         }
     }
 
     [JsonIgnore]
-    public bool IsHighlightedRow => State == "ON_AIR" || State == "CUED" || State == "ERROR" || FileMissing;
+    public bool IsHighlightedRow => State == "ON_AIR" || State == "ERROR" || FileMissing;
 
     [JsonIgnore]
     public string LogoFgBrush
     {
         get
         {
-            if (IsHighlightedRow) return "#FEF08A";
-            if (IsLiveRow) return IsLightTheme ? "#9A3412" : "#FDE047";
-            return IsLightTheme ? "#8C6214" : "#FCD34D";
+            if (State == "ON_AIR") return "#FEF08A";
+            if (State == "CUED") return IsLightTheme ? "#14532D" : "#A7F3D0";
+            if (IsLiveRow || State == "ERROR" || FileMissing) return IsLightTheme ? "#991B1B" : "#FCA5A5";
+            return IsLightTheme ? "#854D0E" : "#E2B957";
         }
     }
 
@@ -661,8 +688,10 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (IsHighlightedRow) return "#E0F2FE";
-            return IsLightTheme ? "#006470" : "#38BDF8";
+            if (State == "ON_AIR") return "#DCFCE7";
+            if (State == "CUED") return IsLightTheme ? "#166534" : "#86EFAC";
+            if (IsLiveRow || State == "ERROR" || FileMissing) return IsLightTheme ? "#991B1B" : "#FCA5A5";
+            return IsLightTheme ? "#15803D" : "#4ADE80";
         }
     }
 }
@@ -750,4 +779,124 @@ public sealed class LogEntryDto
             "WARN" => "#2B2414",
             _ => "Transparent"
         };
+}
+
+public sealed class TransferMonitorItemDto
+{
+    public long JobId { get; set; }
+    public string TargetFileName { get; set; } = "";
+    public string Status { get; set; } = "";
+    public double ProgressPct { get; set; }
+    public double SpeedMbps { get; set; }
+    public long BytesCopied { get; set; }
+    public long TotalBytes { get; set; }
+    public double ElapsedSeconds { get; set; }
+    public double? EtaSeconds { get; set; }
+    public string ErrorText { get; set; } = "";
+    public string BroadcastDate { get; set; } = "";
+
+    public bool IsActive => Status is "COPYING" or "VERIFYING" or "CLAIMED";
+    public bool IsQueued => Status is "QUEUED" or "DEFERRED_ON_AIR";
+    public bool IsDone => Status == "COMPLETED";
+    public bool IsError => Status is "FAILED_RETRY" or "DEAD_LETTER";
+
+    public string StatusBadge => Status switch
+    {
+        "COPYING" => "AKTARILIYOR",
+        "VERIFYING" => "DOĞRULAMA",
+        "CLAIMED" => "BAŞLIYOR",
+        "QUEUED" => "SIRADA",
+        "DEFERRED_ON_AIR" => "ERTELENDİ",
+        "COMPLETED" => "TAMAMLANDI",
+        "FAILED_RETRY" => "TEKRAR",
+        "DEAD_LETTER" => "HATA",
+        _ => Status
+    };
+
+    public string ProgressLabel => Status switch
+    {
+        "COMPLETED" => "100% ✓",
+        "COPYING" => $"{ProgressPct:F0}%",
+        "VERIFYING" => "Doğrulanıyor",
+        "CLAIMED" => "Başlıyor...",
+        "QUEUED" => "Sırada",
+        "DEFERRED_ON_AIR" => "60s Bekle",
+        "FAILED_RETRY" or "DEAD_LETTER" => "HATA",
+        _ => $"{ProgressPct:F0}%"
+    };
+
+    public double BarValue => Status == "COMPLETED" ? 100.0 : Math.Clamp(ProgressPct, 0.0, 100.0);
+
+    public string SizeText
+    {
+        get
+        {
+            if (TotalBytes <= 0 && BytesCopied <= 0) return "--";
+            if (Status == "COMPLETED" && TotalBytes > 0) return FormatBytes(TotalBytes);
+            if (TotalBytes > 0) return $"{FormatBytes(BytesCopied)} / {FormatBytes(TotalBytes)}";
+            return FormatBytes(BytesCopied);
+        }
+    }
+
+    public string SpeedText => SpeedMbps >= 0.1 ? $"{SpeedMbps:F1} MB/s" : (IsDone && ElapsedSeconds > 0.2 && TotalBytes > 0 ? $"{(TotalBytes / (1024.0 * 1024.0)) / ElapsedSeconds:F1} MB/s" : "--");
+
+    public string TimeEtaText
+    {
+        get
+        {
+            if (IsDone) return ElapsedSeconds > 0 ? FormatDuration(ElapsedSeconds) : "Bitti";
+            if (IsError) return "Hata";
+            string el = ElapsedSeconds > 0 ? FormatDuration(ElapsedSeconds) : "0s";
+            if (EtaSeconds.HasValue && EtaSeconds.Value > 0)
+                return $"{el} / ~{FormatDuration(EtaSeconds.Value)}";
+            return IsQueued ? "Bekliyor" : el;
+        }
+    }
+
+    public string StatusBrush => PlaylistItemDto.IsLightTheme
+        ? Status switch
+        {
+            "COMPLETED" => "#15803D",
+            "COPYING" or "VERIFYING" or "CLAIMED" => "#166534",
+            "QUEUED" or "DEFERRED_ON_AIR" => "#B45309",
+            "FAILED_RETRY" or "DEAD_LETTER" => "#B91C1C",
+            _ => "#475569"
+        }
+        : Status switch
+        {
+            "COMPLETED" => "#4ADE80",
+            "COPYING" or "VERIFYING" or "CLAIMED" => "#22C55E",
+            "QUEUED" or "DEFERRED_ON_AIR" => "#F59E0B",
+            "FAILED_RETRY" or "DEAD_LETTER" => "#F87171",
+            _ => "#94A3B8"
+        };
+
+    public string BarBrush => Status switch
+    {
+        "COMPLETED" => "#16A34A",
+        "COPYING" or "VERIFYING" or "CLAIMED" => "#22C55E",
+        "QUEUED" or "DEFERRED_ON_AIR" => "#D97706",
+        "FAILED_RETRY" or "DEAD_LETTER" => "#DC2626",
+        _ => "#64748B"
+    };
+
+    public string TooltipText => string.IsNullOrWhiteSpace(ErrorText)
+        ? $"{TargetFileName}\nDurum: {StatusBadge} | Boyut: {SizeText} | Hız: {SpeedText} | Süre: {TimeEtaText}"
+        : $"{TargetFileName}\nHATA: {ErrorText}";
+
+    public static string FormatBytes(long bytes)
+    {
+        if (bytes >= 1024L * 1024L * 1024L) return $"{bytes / (1024.0 * 1024.0 * 1024.0):F2} GB";
+        if (bytes >= 1024L * 1024L) return $"{bytes / (1024.0 * 1024.0):F0} MB";
+        if (bytes >= 1024L) return $"{bytes / 1024.0:F0} KB";
+        return $"{bytes} B";
+    }
+
+    public static string FormatDuration(double sec)
+    {
+        int s = Math.Max(0, (int)Math.Round(sec));
+        if (s < 60) return $"{s}s";
+        if (s < 3600) return $"{s / 60}d {s % 60:D2}s";
+        return $"{s / 3600}sa {(s % 3600) / 60:D2}d";
+    }
 }

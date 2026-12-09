@@ -563,12 +563,14 @@ public partial class MainWindow
         _ctrlLog.Info("Transfer", msg);
         DailySyncSummaryText.Text = msg;
         await RefreshDailyTransferStatusesAsync();
+        await RefreshTransferMonitorAsync();
     }
 
     private async void DailyRefreshTransfersBtn_Click(object sender, RoutedEventArgs e)
     {
         await CheckDailyRowsAgainstEngineAsync();
         await RefreshDailyTransferStatusesAsync();
+        await RefreshTransferMonitorAsync();
     }
 
     private async Task RefreshDailyTransferStatusesAsync()

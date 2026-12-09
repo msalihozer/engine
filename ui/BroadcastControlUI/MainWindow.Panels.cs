@@ -21,6 +21,13 @@ public partial class MainWindow
     private readonly ObservableCollection<ScheduledBannerDto> _scheduledBanners = new();
     private readonly ObservableCollection<ClockPresetDto> _clockPresets = new();
     private readonly ObservableCollection<ImsakiyePresetDto> _imsakiyePresets = new();
+    private readonly ObservableCollection<TransferMonitorItemDto> _transferMonitorItems = new();
+    private DispatcherTimer? _transferPollTimer;
+    private DispatcherTimer? _transferAnimTimer;
+    private bool _transferMonitorBusy;
+    private int _transferAnimPhase;
+    private readonly Dictionary<long, string> _loggedTransferStates = new();
+    private bool _transferInitialSeedDone;
 
     private DispatcherTimer? _searchDebounceTimer;
     private CancellationTokenSource? _searchCts;
@@ -51,6 +58,8 @@ public partial class MainWindow
         ScheduledBannersGrid.ItemsSource = _scheduledBanners;
         ClockPresetsListBox.ItemsSource = _clockPresets;
         ImsakiyePresetsListBox.ItemsSource = _imsakiyePresets;
+        TransferQueueGrid.ItemsSource = _transferMonitorItems;
+        InitializeTransferMonitor();
 
         _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
         _searchDebounceTimer.Tick += async (_, _) =>
@@ -81,6 +90,8 @@ public partial class MainWindow
     private void ShutdownExtendedPanels()
     {
         StopProgramMonitor();
+        _transferPollTimer?.Stop();
+        _transferAnimTimer?.Stop();
         _searchDebounceTimer?.Stop();
         _bannerSearchDebounceTimer?.Stop();
         try { _searchCts?.Cancel(); } catch { }
@@ -904,6 +915,35 @@ public partial class MainWindow
         await LoadPlaylistItemIntoPlayerAsync(it, autoPlay: true);
     }
 
+    private void PlaylistContextMenu_Opening(object sender, RoutedEventArgs e)
+    {
+        var clips = PlaylistGrid.SelectedItems
+            .OfType<PlaylistItemDto>()
+            .Where(x => x.Type != "LIVE" && !string.IsNullOrWhiteSpace(x.FilePath))
+            .ToList();
+
+        if (clips.Count == 0)
+        {
+            CtxTransferClip.IsEnabled = false;
+            CtxTransferClip.Header = IsEnglish ? "🚀 Transfer File (Select a clip)" : "🚀 Dosyayı Transfer Et (Klip seçin)";
+            return;
+        }
+
+        int missingCount = clips.Count(x => x.FileMissing);
+        if (missingCount == 0)
+        {
+            CtxTransferClip.IsEnabled = false;
+            CtxTransferClip.Header = IsEnglish ? "✓ File Already on Server (No Transfer Needed)" : "✓ Dosya Sunucuda Mevcut (Transfer Gerekmez)";
+        }
+        else
+        {
+            CtxTransferClip.IsEnabled = true;
+            CtxTransferClip.Header = missingCount == 1
+                ? (IsEnglish ? "🚀 Transfer File to 206" : "🚀 Dosyayı Transfer Et")
+                : (IsEnglish ? $"🚀 Transfer Missing Files ({missingCount})" : $"🚀 Eksik Dosyaları Transfer Et ({missingCount})");
+        }
+    }
+
     private async void TransferSelectedPlaylistItems_Click(object sender, RoutedEventArgs e)
     {
         var selected = PlaylistGrid.SelectedItems
@@ -913,8 +953,7 @@ public partial class MainWindow
 
         if (selected.Count == 0)
         {
-            MessageBox.Show("Transfer etmek için yayın listesinden en az bir klip satırı seçin (CANLI satırları hariç).",
-                "Transfer İşlemi", MessageBoxButton.OK, MessageBoxImage.Information);
+            BottomStatusLeft.Text = "Transfer için yayın listesinden bir klip seçin (CANLI satırları hariç).";
             return;
         }
 
@@ -925,24 +964,12 @@ public partial class MainWindow
             return;
         }
 
-        var missing = selected.Where(x => x.FileMissing).ToList();
-        List<PlaylistItemDto> targets;
-        if (missing.Count > 0)
+        // Dosya 206 sunucusunda zaten var ise transfer yapma!
+        var targets = selected.Where(x => x.FileMissing).ToList();
+        if (targets.Count == 0)
         {
-            targets = missing;
-        }
-        else
-        {
-            var confirm = MessageBox.Show(
-                selected.Count == 1
-                    ? $"'{selected[0].NameText}' dosyası 206 yayın sunucusunda zaten mevcut görünüyor.\nYine de 202 servisi üzerinden yeniden transfer edilsin mi?"
-                    : $"Seçili {selected.Count} klip 206 yayın sunucusunda zaten mevcut görünüyor.\nYine de yeniden transfer edilsin mi?",
-                "Yeniden Transfer Onayı",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question,
-                MessageBoxResult.No);
-            if (confirm != MessageBoxResult.Yes) return;
-            targets = selected;
+            BottomStatusLeft.Text = "✓ Seçili dosya(lar) 206 yayın sunucusunda zaten mevcut — transfer yapılmadı.";
+            return;
         }
 
         BottomStatusLeft.Text = $"🚀 Transfer hazırlanıyor ({targets.Count} klip için kaynak yol çözülüyor)...";
@@ -1088,9 +1115,270 @@ public partial class MainWindow
         if (IsToolWindowOpen("DAILYSYNC"))
             _ = RefreshDailyTransferStatusesAsync();
 
+        _ = RefreshTransferMonitorAsync();
         var trackedNames = rows.Select(r => r.TargetFileName).Distinct(StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var trackedIds = jobs.Select(j => j.Id).ToHashSet();
         _ = TrackManualTransfersAsync(bDate, channel, trackedIds, trackedNames);
+    }
+
+    // =========================================================================
+    // 11. ANIMATED LIVE TRANSFER MONITOR PANEL + BOTTOM PILL + AUDIT LOGGING
+    // =========================================================================
+
+    private void InitializeTransferMonitor()
+    {
+        _transferAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        _transferAnimTimer.Tick += (_, _) =>
+        {
+            _transferAnimPhase = (_transferAnimPhase + 1) % 6;
+            double op = _transferAnimPhase switch
+            {
+                0 => 1.0,
+                1 => 0.85,
+                2 => 0.55,
+                3 => 0.35,
+                4 => 0.55,
+                _ => 0.85
+            };
+            TransferAnimDot.Opacity = op;
+            BottomTransferAnimDot.Opacity = op;
+        };
+
+        _transferPollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        _transferPollTimer.Tick += async (_, _) => await RefreshTransferMonitorAsync();
+        _transferPollTimer.Start();
+    }
+
+    private async void BottomTransferPill_Click(object sender, MouseButtonEventArgs e)
+    {
+        await OpenToolWindowAsync("DAILYSYNC");
+        await RefreshTransferMonitorAsync();
+    }
+
+    private async Task RefreshTransferMonitorAsync()
+    {
+        if (_orch == null || !_orch.IsConfigured || _transferMonitorBusy) return;
+        _transferMonitorBusy = true;
+        try
+        {
+            string channel = _currentManifest?.ChannelCode ?? _settings.PlaylistChannelCode;
+            var rawJobs = await _orch.GetRecentTransfersAsync(channel, limit: 150);
+
+            // Sadece fiilen transfer edilen / kuyruktaki / hatalı işleri listele (ALREADY_EXISTS ve CANCELLED hariç!)
+            var transferredOnly = rawJobs
+                .Where(j => !string.Equals(j.Status, "ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(j.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))
+                .GroupBy(j => $"{j.BroadcastDate}|{j.TargetFileName}", StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderByDescending(x => x.Id).First())
+                .ToList();
+
+            var items = new List<TransferMonitorItemDto>(transferredOnly.Count);
+            var completedDurations = new List<double>();
+            var activeSpeeds = new List<double>();
+            bool anyNewlyCompleted = false;
+
+            DateTime nowUtc = DateTime.UtcNow;
+
+            foreach (var j in transferredOnly)
+            {
+                long totalBytes = j.TotalBytes > 0 ? j.TotalBytes : j.ExpectedSizeBytes;
+                long copiedBytes = j.Status == "COMPLETED" && totalBytes > 0
+                    ? totalBytes
+                    : (j.BytesCopied > 0 ? j.BytesCopied : (totalBytes > 0 ? (long)(totalBytes * (j.ProgressPct / 100.0)) : 0));
+
+                double elapsedSec = ComputeJobElapsedSeconds(j, nowUtc);
+                if (j.Status == "COMPLETED" && elapsedSec > 0.2)
+                    completedDurations.Add(elapsedSec);
+                if (j.Status == "COPYING" && j.SpeedMbps >= 0.1)
+                    activeSpeeds.Add(j.SpeedMbps);
+
+                double? etaSec = null;
+                if (j.Status == "COPYING" && j.SpeedMbps >= 0.1 && totalBytes > copiedBytes)
+                {
+                    double remMb = (totalBytes - copiedBytes) / (1024.0 * 1024.0);
+                    etaSec = remMb / j.SpeedMbps;
+                }
+
+                var dto = new TransferMonitorItemDto
+                {
+                    JobId = j.Id,
+                    TargetFileName = j.TargetFileName,
+                    Status = j.Status,
+                    ProgressPct = j.ProgressPct,
+                    SpeedMbps = j.SpeedMbps,
+                    BytesCopied = copiedBytes,
+                    TotalBytes = totalBytes,
+                    ElapsedSeconds = elapsedSec,
+                    EtaSeconds = etaSec,
+                    ErrorText = TranslateErrorToTurkish(j.LastError),
+                    BroadcastDate = j.BroadcastDate
+                };
+                items.Add(dto);
+
+                // Audit logging on state transitions
+                if (!_transferInitialSeedDone)
+                {
+                    _loggedTransferStates[j.Id] = j.Status;
+                }
+                else
+                {
+                    _loggedTransferStates.TryGetValue(j.Id, out string? prev);
+                    if (!string.Equals(prev, j.Status, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _loggedTransferStates[j.Id] = j.Status;
+                        if (j.Status == "COPYING")
+                        {
+                            _ctrlLog.Info("Transfer", $"⏳ Aktarım başladı: {dto.TargetFileName} ({dto.SizeText})");
+                        }
+                        else if (j.Status == "COMPLETED")
+                        {
+                            anyNewlyCompleted = true;
+                            _ctrlLog.Info("Transfer", $"✅ Aktarım tamamlandı: {dto.TargetFileName} ({dto.SizeText} | Süre: {dto.TimeEtaText} | Ort. Hız: {dto.SpeedText})");
+                        }
+                        else if (j.Status is "DEAD_LETTER" or "FAILED_RETRY")
+                        {
+                            _ctrlLog.Warn("Transfer", $"✖ Aktarım hatası: {dto.TargetFileName} — {dto.ErrorText}");
+                        }
+                    }
+                }
+            }
+            _transferInitialSeedDone = true;
+
+            // Sort: Active copying first -> Queued -> Errors -> Recently Completed
+            var ordered = items
+                .OrderBy(i => i.IsActive ? 0 : (i.IsQueued ? 1 : (i.IsError ? 2 : 3)))
+                .ThenByDescending(i => i.JobId)
+                .Take(60)
+                .ToList();
+
+            double avgDurationSec = completedDurations.Count > 0 ? completedDurations.Average() : 0.0;
+            double avgSpeedMbps = activeSpeeds.Count > 0
+                ? activeSpeeds.Average()
+                : ordered.Where(i => i.IsDone && i.ElapsedSeconds > 0.2 && i.TotalBytes > 0)
+                         .Select(i => (i.TotalBytes / (1024.0 * 1024.0)) / i.ElapsedSeconds)
+                         .DefaultIfEmpty(0.0)
+                         .Average();
+
+            int activeCount = ordered.Count(i => i.IsActive);
+            int queuedCount = ordered.Count(i => i.IsQueued);
+            int doneCount = ordered.Count(i => i.IsDone);
+            int errCount = ordered.Count(i => i.IsError);
+            bool anyRunning = activeCount > 0 || queuedCount > 0;
+
+            // Overall byte / job progress & remaining ETA
+            long sumTotalBytes = ordered.Where(i => i.IsActive || i.IsQueued || i.IsDone).Sum(i => i.TotalBytes);
+            long sumCopiedBytes = ordered.Where(i => i.IsActive || i.IsQueued || i.IsDone).Sum(i => i.BytesCopied);
+            double overallPct = sumTotalBytes > 0
+                ? Math.Clamp((sumCopiedBytes * 100.0) / sumTotalBytes, 0.0, 100.0)
+                : (ordered.Count > 0 ? Math.Clamp((doneCount * 100.0) / ordered.Count, 0.0, 100.0) : 0.0);
+
+            double totalEtaSec = 0;
+            if (anyRunning)
+            {
+                long remBytes = Math.Max(0, sumTotalBytes - sumCopiedBytes);
+                if (remBytes > 0 && avgSpeedMbps >= 0.5)
+                    totalEtaSec = (remBytes / (1024.0 * 1024.0)) / avgSpeedMbps;
+                else if (avgDurationSec > 0)
+                    totalEtaSec = (activeCount + queuedCount) * avgDurationSec;
+            }
+
+            // Update ObservableCollection smoothly
+            _transferMonitorItems.Clear();
+            foreach (var item in ordered) _transferMonitorItems.Add(item);
+
+            TransferCountsText.Text = errCount > 0
+                ? $"Aktif: {activeCount} • Kuyruk: {queuedCount} • Biten: {doneCount} • Hata: {errCount}"
+                : $"Aktif: {activeCount} • Kuyruk: {queuedCount} • Biten: {doneCount}";
+
+            if (anyRunning)
+            {
+                var cur = ordered.FirstOrDefault(i => i.IsActive) ?? ordered.FirstOrDefault(i => i.IsQueued);
+                bool indeterminate = cur != null && (cur.Status is "CLAIMED" or "VERIFYING" || (cur.Status == "COPYING" && cur.ProgressPct <= 0.5));
+                TransferOverallProgressBar.IsIndeterminate = indeterminate;
+                if (!indeterminate) TransferOverallProgressBar.Value = overallPct;
+                TransferAnimDot.Fill = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+                if (_transferAnimTimer != null && !_transferAnimTimer.IsEnabled) _transferAnimTimer.Start();
+
+                string speedPart = avgSpeedMbps >= 0.1 ? $"Hız: {avgSpeedMbps:F1} MB/s" : "Hız: hesaplanıyor...";
+                string avgPart = avgDurationSec > 0 ? $"Ort. Süre: {TransferMonitorItemDto.FormatDuration(avgDurationSec)}" : "Ort. Süre: --";
+                string etaPart = totalEtaSec > 0 ? $"Kalan: ~{TransferMonitorItemDto.FormatDuration(totalEtaSec)}" : "Kalan: --";
+                string bytesPart = sumTotalBytes > 0 ? $"{TransferMonitorItemDto.FormatBytes(sumCopiedBytes)} / {TransferMonitorItemDto.FormatBytes(sumTotalBytes)}" : "";
+                TransferMetricsSummaryText.Text = string.IsNullOrEmpty(bytesPart)
+                    ? $"⚡ {speedPart}  •  {avgPart}  •  {etaPart}"
+                    : $"⚡ {speedPart}  •  {avgPart}  •  {etaPart}  •  {bytesPart}";
+
+                // Bottom animated pill
+                BottomTransferPill.Visibility = Visibility.Visible;
+                BottomTransferProgressBar.IsIndeterminate = indeterminate;
+                if (!indeterminate) BottomTransferProgressBar.Value = cur?.BarValue ?? overallPct;
+                string curName = cur != null ? (cur.TargetFileName.Length > 24 ? cur.TargetFileName.Substring(0, 24) + "…" : cur.TargetFileName) : "";
+                string curEta = cur?.EtaSeconds is > 0 ? $" • ~{TransferMonitorItemDto.FormatDuration(cur.EtaSeconds.Value)}" : "";
+                string curSpd = cur is { SpeedMbps: >= 0.1 } ? $" • {cur.SpeedMbps:F0} MB/s" : "";
+                BottomTransferPillText.Text = cur != null
+                    ? $"Aktarılıyor ({activeCount + queuedCount}): {curName} %{cur.BarValue:F0}{curSpd}{curEta}"
+                    : $"Aktarılıyor ({activeCount + queuedCount})...";
+            }
+            else
+            {
+                _transferAnimTimer?.Stop();
+                TransferAnimDot.Opacity = 1.0;
+                TransferAnimDot.Fill = errCount > 0
+                    ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
+                    : (doneCount > 0 ? new SolidColorBrush(Color.FromRgb(34, 197, 94)) : new SolidColorBrush(Color.FromRgb(100, 116, 139)));
+                TransferOverallProgressBar.IsIndeterminate = false;
+                TransferOverallProgressBar.Value = doneCount > 0 ? 100.0 : 0.0;
+                BottomTransferPill.Visibility = Visibility.Collapsed;
+
+                if (ordered.Count == 0)
+                {
+                    TransferMetricsSummaryText.Text = "Aktif veya harici transfer kaydı yok — sağ tık 'Dosyayı Transfer Et' veya 'Eksikleri Aktar' ile gönderilen dosyalar burada listelenir.";
+                }
+                else
+                {
+                    string avgPart = avgDurationSec > 0 ? $"Ort. Süre: {TransferMonitorItemDto.FormatDuration(avgDurationSec)}" : "Ort. Süre: --";
+                    string spdPart = avgSpeedMbps >= 0.1 ? $"Ort. Hız: {avgSpeedMbps:F1} MB/s" : "";
+                    string totalPart = sumTotalBytes > 0 ? $"Toplam Aktarılan: {TransferMonitorItemDto.FormatBytes(sumTotalBytes)}" : "";
+                    TransferMetricsSummaryText.Text = string.Join("  •  ", new[] { $"✓ {doneCount} dosya aktarıldı", avgPart, spdPart, totalPart }.Where(s => !string.IsNullOrEmpty(s)));
+                }
+            }
+
+            // Adaptive polling interval: 2s when active or Liste open, 6s when idle (near-zero overhead!)
+            if (_transferPollTimer != null)
+            {
+                var targetInterval = (anyRunning || IsToolWindowOpen("DAILYSYNC"))
+                    ? TimeSpan.FromSeconds(2)
+                    : TimeSpan.FromSeconds(6);
+                if (_transferPollTimer.Interval != targetInterval)
+                    _transferPollTimer.Interval = targetInterval;
+            }
+
+            if (anyNewlyCompleted && _rpc.IsConnected)
+            {
+                await _rpc.CallAsync("playlist.verify_files");
+                await RefreshPlaylistAsync();
+                if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
+            }
+        }
+        catch { }
+        finally
+        {
+            _transferMonitorBusy = false;
+        }
+    }
+
+    private static double ComputeJobElapsedSeconds(OrchestratorTransferJobDto j, DateTime nowUtc)
+    {
+        if (!DateTimeOffset.TryParse(j.StartedAt, out var start))
+        {
+            if (!DateTimeOffset.TryParse(j.CreatedAt, out start)) return 0;
+        }
+        DateTimeOffset end = nowUtc;
+        if (j.Status == "COMPLETED" && DateTimeOffset.TryParse(j.CompletedAt, out var comp))
+            end = comp;
+        else if (j.Status is "DEAD_LETTER" or "FAILED_RETRY" && DateTimeOffset.TryParse(j.UpdatedAt, out var upd))
+            end = upd;
+        double diff = (end - start).TotalSeconds;
+        return diff > 0 && diff < 86400 ? diff : 0;
     }
 
     private async Task TrackManualTransfersAsync(string broadcastDate, string channelCode, HashSet<long> jobIds, HashSet<string> fileNames)

@@ -30,10 +30,17 @@ public sealed class OrchestratorTransferJobDto
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("progress_pct")] public double ProgressPct { get; set; }
     [JsonPropertyName("speed_mbps")] public double SpeedMbps { get; set; }
+    [JsonPropertyName("bytes_copied")] public long BytesCopied { get; set; }
+    [JsonPropertyName("total_bytes")] public long TotalBytes { get; set; }
+    [JsonPropertyName("expected_size_bytes")] public long ExpectedSizeBytes { get; set; }
     [JsonPropertyName("attempt_count")] public int AttemptCount { get; set; }
     [JsonPropertyName("max_attempts")] public int MaxAttempts { get; set; }
     [JsonPropertyName("worker_node")] public string WorkerNode { get; set; } = "";
     [JsonPropertyName("last_error")] public string LastError { get; set; } = "";
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("completed_at")] public string? CompletedAt { get; set; }
+    [JsonPropertyName("updated_at")] public string? UpdatedAt { get; set; }
 }
 
 public sealed class OrchestratorSyncResult
@@ -287,6 +294,26 @@ public sealed class OrchestratorApiService : IDisposable
         {
             using var resp = await _http.GetAsync(
                 $"api/v1/transfers?broadcast_date={Uri.EscapeDataString(broadcastDate)}&channel_code={Uri.EscapeDataString(channelCode)}&limit=500");
+            if (!resp.IsSuccessStatusCode) return new();
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            if (doc.RootElement.TryGetProperty("jobs", out var jEl))
+            {
+                return JsonSerializer.Deserialize<List<OrchestratorTransferJobDto>>(jEl.GetRawText()) ?? new();
+            }
+        }
+        catch { }
+        return new();
+    }
+
+    public async Task<List<OrchestratorTransferJobDto>> GetRecentTransfersAsync(string channelCode, int limit = 150)
+    {
+        if (!IsConfigured) return new();
+        try
+        {
+            string url = string.IsNullOrWhiteSpace(channelCode)
+                ? $"api/v1/transfers?limit={limit}"
+                : $"api/v1/transfers?channel_code={Uri.EscapeDataString(channelCode)}&limit={limit}";
+            using var resp = await _http.GetAsync(url);
             if (!resp.IsSuccessStatusCode) return new();
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             if (doc.RootElement.TryGetProperty("jobs", out var jEl))

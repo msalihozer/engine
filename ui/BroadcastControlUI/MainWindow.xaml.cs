@@ -158,7 +158,7 @@ public partial class MainWindow : Window
         "SEARCH"     => (WinSearch, HostSearch, BodySearch, RailSearchBtn, "🔍 Medya Arama (MAM • Yayın Arşivi • Disk)", 560, 680),
         "CLOCK"      => (WinClock, HostClock, BodyClock, RailClockBtn, "🕐 Canlı Saat", 440, 540),
         "IMSAKIYE"   => (WinImsakiye, HostImsakiye, BodyImsakiye, RailImsakiyeBtn, "🕌 İmsakiye / HTML Overlay (CEF)", 460, 520),
-        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Klip Oynatıcı & Trim (In / Out)", 820, 680),
+        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Port 1 — Klip Ön İzleme & Trim (In / Out)", 820, 680),
         "PROPERTIES" => (WinProperties, HostProperties, BodyProperties, RailPropsBtn, "📋 Klip Özellikleri", 450, 420),
         "SETTINGS"   => (WinSettings, HostSettings, BodySettings, RailSettingsBtn, "🔓 Yönetici Ayarları", 560, 700),
         _            => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "Panel", 420, 380)
@@ -307,6 +307,7 @@ public partial class MainWindow : Window
         {
             await RunAllSystemChecksAsync();
             await RefreshDailyTransferStatusesAsync();
+            await RefreshTransferMonitorAsync();
         }
         else if (key == "SETTINGS" && _rpc.IsConnected)
         {
@@ -513,28 +514,28 @@ public partial class MainWindow : Window
         // Top Tally Badge
         if (st.EmergencySlate)
         {
-            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(183, 28, 28));
-            TopTallyText.Text = "EMERGENCY SLATE";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(185, 28, 28)); // Broadcast Tally Red
+            TopTallyText.Text = "ACİL DURUM (SLATE)";
         }
         else if (st.LiveOverride || st.ActiveSource == "LIVE_SDI")
         {
-            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(230, 81, 0));
-            TopTallyText.Text = "ON AIR — LIVE SDI";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(220, 38, 38)); // Broadcast Tally Red
+            TopTallyText.Text = "● CANLI YAYIN (LIVE SDI)";
         }
         else if (st.TransportState == "PLAYING")
         {
-            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(0, 122, 135)); // Semerkand Turkuazı
-            TopTallyText.Text = "ON AIR";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(22, 163, 74)); // Broadcast Green
+            TopTallyText.Text = "● YAYINDA (ON AIR)";
         }
         else if (st.TransportState == "PAUSED")
         {
-            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(168, 124, 40)); // Semerkand Altını
-            TopTallyText.Text = "HOLD / PAUSED";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(217, 119, 6)); // Broadcast Amber
+            TopTallyText.Text = "DURAKLATILDI (HOLD)";
         }
         else
         {
-            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(55, 71, 79));
-            TopTallyText.Text = "STANDBY";
+            TopTallyBadge.Background = new SolidColorBrush(Color.FromRgb(63, 71, 84));
+            TopTallyText.Text = "HAZIR (STANDBY)";
         }
 
         // Reference / Genlock compact badge
@@ -568,13 +569,13 @@ public partial class MainWindow : Window
         else
             TileRemainingText.Foreground = (Brush)Application.Current.Resources["TileRemainingFg"];
 
-        // Live & Slate button highlights
+        // Live & Slate button highlights (Unified Broadcast Tally Red)
         LiveOverrideBtn.Background = _liveOverrideActive
-            ? new SolidColorBrush(Color.FromRgb(230, 81, 0))
-            : new SolidColorBrush(Color.FromRgb(78, 52, 46));
+            ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
+            : new SolidColorBrush(Color.FromRgb(127, 29, 29));
         EmergencySlateBtn.Background = _emergencySlateActive
-            ? new SolidColorBrush(Color.FromRgb(211, 47, 47))
-            : new SolidColorBrush(Color.FromRgb(74, 28, 28));
+            ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
+            : new SolidColorBrush(Color.FromRgb(127, 29, 29));
 
         if (st.Graphics != null) UpdateCgTallyButtons(st.Graphics);
         UpdateProgramMonitorTelemetry(st);

@@ -221,15 +221,15 @@
                         <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                             <Border Background="{DynamicResource BgCapsule}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="4" Margin="0,0,6,0">
                                 <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="LiveOverrideBtn" Content="LIVE" Style="{StaticResource McrButton}"
-                                            Background="#5A3318" Foreground="White" BorderBrush="#FB8C00" Padding="10,6" Margin="0,0,4,0" Click="LiveOverrideBtn_Click"/>
-                                    <Button x:Name="EmergencySlateBtn" Content="SLATE" Style="{StaticResource McrButton}"
-                                            Background="#521C1C" Foreground="White" BorderBrush="#E53935" Padding="10,6" Click="EmergencySlateBtn_Click"/>
+                                    <Button x:Name="LiveOverrideBtn" Content="CANLI" Style="{StaticResource McrButton}"
+                                            Background="#7F1D1D" Foreground="White" BorderBrush="#EF4444" Padding="10,6" Margin="0,0,4,0" Click="LiveOverrideBtn_Click"/>
+                                    <Button x:Name="EmergencySlateBtn" Content="ACİL" Style="{StaticResource McrButton}"
+                                            Background="#7F1D1D" Foreground="White" BorderBrush="#EF4444" Padding="10,6" Click="EmergencySlateBtn_Click"/>
                                 </StackPanel>
                             </Border>
                             <Border Background="{DynamicResource BgCapsule}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="4">
                                 <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="BtnLoadPlaylist" Content="📂 Liste Yükle" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#3B82F6" Padding="10,6" Margin="0,0,4,0" Click="LoadPlaylistBtn_Click"/>
+                                    <Button x:Name="BtnLoadPlaylist" Content="📂 Liste Yükle" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="LoadPlaylistBtn_Click"/>
                                     <Button x:Name="BtnVerifyFiles" Content="✓ Kontrol Et" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="VerifyFilesBtn_Click"/>
                                     <Button x:Name="BtnColumns" Content="⚙ Sütunlar" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="ColumnChooserBtn_Click" ToolTip="Gösterilecek liste başlıklarını seç"/>
                                     <Button x:Name="BtnClearPlaylist" Content="🗑 Temizle" Style="{StaticResource McrButton}" Background="#7F1D1D" Foreground="White" BorderBrush="#DC2626" Padding="10,6" Click="ClearPlaylistBtn_Click"/>
@@ -242,7 +242,7 @@
                             <Border Background="{DynamicResource BgCapsule}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="4,3" Margin="0,0,8,0">
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="BtnTransportCue" Content="▼" Style="{StaticResource TransportIconBtn}" Click="CueSelectedBtn_Click"/>
-                                    <Button x:Name="BtnTransportPlay" Content="▶" Style="{StaticResource TransportIconBtn}" Background="#166534" Foreground="White" BorderBrush="#22C55E" Click="PlayBtn_Click"/>
+                                    <Button x:Name="BtnTransportPlay" Content="▶" Style="{StaticResource TransportIconBtn}" Background="#15803D" Foreground="White" BorderBrush="#22C55E" Click="PlayBtn_Click"/>
                                     <Button x:Name="BtnTransportPause" Content="⏸" Style="{StaticResource TransportIconBtn}" Click="PauseBtn_Click"/>
                                     <Button x:Name="BtnTransportNext" Content="➡" Style="{StaticResource TransportIconBtn}" Click="TakeNextBtn_Click"/>
                                     <Button x:Name="BtnTransportJump" Content="↪" Style="{StaticResource TransportIconBtn}" Click="JumpSelectedBtn_Click"/>
@@ -255,8 +255,8 @@
                                     <Button x:Name="BtnCut" Content="✂ Kes" Style="{StaticResource McrButton}" Padding="9,6" Margin="0,0,4,0" Click="CutSelectedBtn_Click"/>
                                     <Button x:Name="BtnCopy" Content="📋 Kopyala" Style="{StaticResource McrButton}" Padding="9,6" Margin="0,0,4,0" Click="CopySelectedBtn_Click"/>
                                     <Button x:Name="BtnPaste" Content="📌 Yapıştır" Style="{StaticResource McrButton}" Padding="9,6" Margin="0,0,6,0" Click="PasteBelowBtn_Click"/>
-                                    <Button x:Name="BtnInsertLive" Content="📡 Canlı Ekle" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#38BDF8" Padding="9,6" Margin="0,0,4,0" Click="InsertLiveBelowBtn_Click"/>
-                                    <Button x:Name="BtnGoToOnAir" Content="🎯 Yayına Git" Style="{StaticResource McrButton}" Background="#007A87" Foreground="White" BorderBrush="#26B5C4" Padding="9,6" Click="GoToOnAirBtn_Click"/>
+                                    <Button x:Name="BtnInsertLive" Content="🔴 Canlı Ekle" Style="{StaticResource McrButton}" Background="#991B1B" Foreground="White" BorderBrush="#EF4444" Padding="9,6" Margin="0,0,4,0" Click="InsertLiveBelowBtn_Click"/>
+                                    <Button x:Name="BtnGoToOnAir" Content="🎯 Yayına Git" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#22C55E" Padding="9,6" Click="GoToOnAirBtn_Click"/>
                                 </StackPanel>
                             </Border>
                         </WrapPanel>
@@ -275,31 +275,34 @@
                           SelectionChanged="PlaylistGrid_SelectionChanged"
                           MouseDoubleClick="PlaylistGrid_MouseDoubleClick">
                     <DataGrid.ContextMenu>
-                        <ContextMenu Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderSubtle}">
-                            <MenuItem x:Name="CtxGoToOnAir" Header="🎯 Yayındaki Öğeye Git (Ctrl+G)" Click="GoToOnAirBtn_Click"/>
+                        <ContextMenu Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderSubtle}"
+                                     Opened="PlaylistContextMenu_Opening">
+                            <MenuItem x:Name="CtxGoToOnAir" Header="🎯 Oynayan Klibe Git (Ctrl+G)" FontWeight="SemiBold" Click="GoToOnAirBtn_Click"/>
                             <Separator/>
-                            <MenuItem x:Name="CtxCue" Header="▼ Sıradaki Olarak CUE Et (Kafaya Al)" Click="CueSelectedBtn_Click"/>
-                            <MenuItem x:Name="CtxJump" Header="↪ Bu Satıra JUMP (Hemen Yayına Al)" Click="JumpSelectedBtn_Click"/>
-                            <MenuItem x:Name="CtxInsertLive" Header="📡 Altına Canlı Yayın (LIVE) Ekle" Click="InsertLiveBelowBtn_Click"/>
-                            <Separator/>
-                            <MenuItem x:Name="CtxTransferClip" Header="🚀 Transfer İşlemi Yap (206'ya Aktar)" FontWeight="Bold" Click="TransferSelectedPlaylistItems_Click"/>
-                            <MenuItem x:Name="CtxPreviewClip" Header="🎬 Oynatıcıda Ön İzle &amp; Trim Yap" Click="PreviewSelectedPlaylistItem_Click"/>
-                            <MenuItem x:Name="CtxProps" Header="📋 Özellikleri Aç" Click="OpenPropsForSelected_Click"/>
-                            <Separator/>
-                            <MenuItem x:Name="CtxCut" Header="✂ Kes (Ctrl+X)" Click="CutSelectedBtn_Click"/>
                             <MenuItem x:Name="CtxCopy" Header="📋 Kopyala (Ctrl+C)" Click="CopySelectedBtn_Click"/>
-                            <MenuItem x:Name="CtxPaste" Header="📌 Altına Yapıştır (Ctrl+V)" Click="PasteBelowBtn_Click"/>
+                            <MenuItem x:Name="CtxPaste" Header="📌 Yapıştır (Ctrl+V)" Click="PasteBelowBtn_Click"/>
+                            <MenuItem x:Name="CtxDelete" Header="🗑 Sil (Del)" Click="RemoveItemBtn_Click"/>
                             <Separator/>
-                            <MenuItem x:Name="CtxLogoNormal" Header="🖼 Logo Ata: NORMAL" Tag="Semerkand_Tv_Logo_Corner_HD.mov" Click="AssignRowLogoMenu_Click"/>
-                            <MenuItem x:Name="CtxLogoCanli" Header="🖼 Logo Ata: CANLI" Tag="Semerkand_Tv_Logo_Corner_HD_Canli.mov" Click="AssignRowLogoMenu_Click"/>
-                            <MenuItem x:Name="CtxLogoReklam" Header="🖼 Logo Ata: REKLAM" Tag="Semerkand_Tv_Logo_Corner_HD_Reklam.png" Click="AssignRowLogoMenu_Click"/>
-                            <MenuItem x:Name="CtxLogoTekrar" Header="🖼 Logo Ata: TEKRAR" Tag="Semerkand_Tv_Logo_Corner_HD_Tekrar.mov" Click="AssignRowLogoMenu_Click"/>
-                            <MenuItem x:Name="CtxLogoOff" Header="🚫 Logo Kapat (OFF)" Tag="OFF" Click="AssignRowLogoMenu_Click"/>
-                            <MenuItem x:Name="CtxLogoClear" Header="↺ Logo Kuralını Temizle" Tag="" Click="AssignRowLogoMenu_Click"/>
+                            <MenuItem x:Name="CtxInsertLive" Header="🔴 Canlı Yayın (LIVE) Ekle"
+                                      Background="#991B1B" Foreground="#FFFFFF" FontWeight="Bold" Click="InsertLiveBelowBtn_Click"/>
+                            <MenuItem x:Name="CtxTransferClip" Header="🚀 Dosyayı Transfer Et" FontWeight="SemiBold" Click="TransferSelectedPlaylistItems_Click"/>
                             <Separator/>
-                            <MenuItem x:Name="CtxMoveUp" Header="▲ Yukarı Taşı" Click="MoveUpBtn_Click"/>
-                            <MenuItem x:Name="CtxMoveDown" Header="▼ Aşağı Taşı" Click="MoveDownBtn_Click"/>
-                            <MenuItem x:Name="CtxDelete" Header="🗑 Seçili Satırı Sil (Del)" Click="RemoveItemBtn_Click"/>
+                            <MenuItem x:Name="CtxPreviewClip" Header="🎬 Port 1'de Ön İzle &amp; Trim Yap" Click="PreviewSelectedPlaylistItem_Click"/>
+                            <MenuItem x:Name="CtxProps" Header="📋 Özellikleri Aç" Click="OpenPropsForSelected_Click"/>
+                            <MenuItem Header="⚙ Yayın &amp; Logo İşlemleri">
+                                <MenuItem x:Name="CtxCue" Header="▼ Sıradaki Olarak CUE Et (Kafaya Al)" Click="CueSelectedBtn_Click"/>
+                                <MenuItem x:Name="CtxJump" Header="↪ Bu Satıra JUMP (Hemen Yayına Al)" Click="JumpSelectedBtn_Click"/>
+                                <MenuItem x:Name="CtxCut" Header="✂ Kes (Ctrl+X)" Click="CutSelectedBtn_Click"/>
+                                <MenuItem x:Name="CtxMoveUp" Header="▲ Yukarı Taşı" Click="MoveUpBtn_Click"/>
+                                <MenuItem x:Name="CtxMoveDown" Header="▼ Aşağı Taşı" Click="MoveDownBtn_Click"/>
+                                <Separator/>
+                                <MenuItem x:Name="CtxLogoNormal" Header="🖼 Logo Ata: NORMAL" Tag="Semerkand_Tv_Logo_Corner_HD.mov" Click="AssignRowLogoMenu_Click"/>
+                                <MenuItem x:Name="CtxLogoCanli" Header="🖼 Logo Ata: CANLI" Tag="Semerkand_Tv_Logo_Corner_HD_Canli.mov" Click="AssignRowLogoMenu_Click"/>
+                                <MenuItem x:Name="CtxLogoReklam" Header="🖼 Logo Ata: REKLAM" Tag="Semerkand_Tv_Logo_Corner_HD_Reklam.png" Click="AssignRowLogoMenu_Click"/>
+                                <MenuItem x:Name="CtxLogoTekrar" Header="🖼 Logo Ata: TEKRAR" Tag="Semerkand_Tv_Logo_Corner_HD_Tekrar.mov" Click="AssignRowLogoMenu_Click"/>
+                                <MenuItem x:Name="CtxLogoOff" Header="🚫 Logo Kapat (OFF)" Tag="OFF" Click="AssignRowLogoMenu_Click"/>
+                                <MenuItem x:Name="CtxLogoClear" Header="↺ Logo Kuralını Temizle" Tag="" Click="AssignRowLogoMenu_Click"/>
+                            </MenuItem>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
 
@@ -324,8 +327,8 @@
                             <Setter Property="Foreground" Value="{Binding RowFgBrush}"/>
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#1B4375"/>
-                                    <Setter Property="BorderBrush" Value="#5EEAD4"/>
+                                    <Setter Property="Background" Value="#2E4A6D"/>
+                                    <Setter Property="BorderBrush" Value="#94A3B8"/>
                                     <Setter Property="BorderThickness" Value="0,1.5,0,1.5"/>
                                 </Trigger>
                             </Style.Triggers>
@@ -340,7 +343,7 @@
                             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#1B4375"/>
+                                    <Setter Property="Background" Value="#2E4A6D"/>
                                     <Setter Property="Foreground" Value="#FFFFFF"/>
                                 </Trigger>
                             </Style.Triggers>
@@ -383,14 +386,21 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTemplateColumn x:Name="ColP1" Header="Oynatıcı 1" Width="88" MinWidth="72">
+                        <DataGridTemplateColumn x:Name="ColP1" Header="Port 1" Width="82" MinWidth="68">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Width="34" Height="26" CornerRadius="4"
                                             Background="{Binding P1BoxBg}" BorderBrush="{Binding P1BoxBorder}" BorderThickness="1.5"
                                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding P1Symbol}" Foreground="{Binding P1Brush}"
-                                                   FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Grid>
+                                            <Ellipse Width="15" Height="15"
+                                                     Fill="{Binding P1DotFill}" Stroke="{Binding P1DotStroke}" StrokeThickness="1.5"
+                                                     Visibility="{Binding P1DotVisibility}"
+                                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding P1Symbol}" Foreground="{Binding P1Brush}"
+                                                       Visibility="{Binding P1SymbolVisibility}"
+                                                       FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
                                     </Border>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -547,7 +557,8 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
-                                            <RowDefinition x:Name="DailyGridRowDef" Height="360" MinHeight="200"/>
+                                            <RowDefinition x:Name="DailyGridRowDef" Height="300" MinHeight="180"/>
+                                            <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
@@ -744,8 +755,111 @@
                                             </Thumb.Template>
                                         </Thumb>
 
+                                        <!-- CANLI YÜKLEME / TRANSFER TAKİP ALANI (SADECE ATILANLAR + ANİMASYON + ORTALAMA SÜRE) -->
+                                        <Border x:Name="DailyTransferMonitorCard" Grid.Row="6" Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,4">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="TransferAnimDot" Width="10" Height="10" Fill="#64748B" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                        <TextBlock x:Name="TransferPanelTitleText" Text="📦 YÜKLEME / TRANSFER TAKİBİ (Sadece Atılanlar)" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TransferCountsText" DockPanel.Dock="Right" Text="Aktif: 0 • Kuyruk: 0 • Biten: 0" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </DockPanel>
+
+                                                <ProgressBar x:Name="TransferOverallProgressBar" Height="8" Minimum="0" Maximum="100" Value="0"
+                                                             Background="{DynamicResource BgHeader}" Foreground="#22C55E" BorderThickness="0" Margin="0,0,0,4"/>
+
+                                                <TextBlock x:Name="TransferMetricsSummaryText" Text="Aktif transfer yok — sağ tıkla veya 'Eksikleri Aktar' ile gönderilen dosyalar burada listelenir."
+                                                           FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+
+                                                <DataGrid x:Name="TransferQueueGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                                          SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                                          MaxHeight="175" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                                          Background="{DynamicResource BgGrid}" Foreground="{DynamicResource TextPrimary}"
+                                                          RowBackground="{DynamicResource BgGrid}" AlternatingRowBackground="{DynamicResource BgGridAlt}"
+                                                          BorderBrush="{DynamicResource BorderSubtle}" HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
+                                                          FontSize="11" RowHeight="26">
+                                                    <DataGrid.ColumnHeaderStyle>
+                                                        <Style TargetType="DataGridColumnHeader">
+                                                            <Setter Property="Background" Value="{DynamicResource BgHeader}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource GridLineBrush}"/>
+                                                            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                                            <Setter Property="Padding" Value="5,4"/>
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            <Setter Property="FontSize" Value="10"/>
+                                                        </Style>
+                                                    </DataGrid.ColumnHeaderStyle>
+                                                    <DataGrid.RowStyle>
+                                                        <Style TargetType="DataGridRow">
+                                                            <Setter Property="ToolTip" Value="{Binding TooltipText}"/>
+                                                        </Style>
+                                                    </DataGrid.RowStyle>
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Aktarılan Dosya" Binding="{Binding TargetFileName}" Width="*">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                                                    <Setter Property="Padding" Value="4,0"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                        <DataGridTemplateColumn Header="Yükleme" Width="96">
+                                                            <DataGridTemplateColumn.CellTemplate>
+                                                                <DataTemplate>
+                                                                    <Grid Margin="4,4">
+                                                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding BarValue, Mode=OneWay}"
+                                                                                     Height="14" Background="{DynamicResource BgHeader}"
+                                                                                     Foreground="{Binding BarBrush}" BorderThickness="0"/>
+                                                                        <TextBlock Text="{Binding ProgressLabel}" FontFamily="Consolas" FontSize="9" FontWeight="Bold"
+                                                                                   Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </DataGridTemplateColumn.CellTemplate>
+                                                        </DataGridTemplateColumn>
+                                                        <DataGridTextColumn Header="Boyut" Binding="{Binding SizeText}" Width="92">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                                    <Setter Property="FontSize" Value="10"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                                                    <Setter Property="Padding" Value="0,0,4,0"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                        <DataGridTextColumn Header="Hız" Binding="{Binding SpeedText}" Width="66">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                                    <Setter Property="FontSize" Value="10"/>
+                                                                    <Setter Property="Foreground" Value="{Binding StatusBrush}"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                                                    <Setter Property="Padding" Value="0,0,4,0"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                        <DataGridTextColumn Header="Süre / Kalan" Binding="{Binding TimeEtaText}" Width="78">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                                    <Setter Property="FontSize" Value="10"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </StackPanel>
+                                        </Border>
+
                                         <!-- VARSAYILAN KAPALI: HATA / SATIR DÜZENLEME & KURTARMA -->
-                                        <Expander x:Name="DailyEditExpander" Grid.Row="6" IsExpanded="False"
+                                        <Expander x:Name="DailyEditExpander" Grid.Row="7" IsExpanded="False"
                                                   Header="🔧 Seçili Satır Düzenleme &amp; Hata Kurtarma"
                                                   Foreground="{DynamicResource TextAccentWarm}" FontSize="11" FontWeight="SemiBold"
                                                   Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Padding="4">
@@ -1484,7 +1598,7 @@
                                 </Grid.RowDefinitions>
                                 <Border Grid.Row="0" Background="{DynamicResource BgCardHeader}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" CornerRadius="3,3,0,0" Padding="8,0">
                                     <DockPanel>
-                                        <TextBlock Text="🎬 Klip Oynatıcı &amp; Trim (In / Out)" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="🎬 Port 1 — Klip Ön İzleme &amp; Trim (In / Out)" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center"/>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                                             <Button Content="❐" Tag="CLIPPLAYER" Style="{StaticResource WinChromeBtn}" Click="FloatToolWindowBtn_Click" ToolTip="Harici Pencerede Aç"/>
                                             <Button Content="✕" Tag="CLIPPLAYER" Style="{StaticResource WinChromeBtn}" Click="CloseToolWindowBtn_Click" ToolTip="Pencereyi Kapat"/>
@@ -1891,10 +2005,10 @@
                                 </StackPanel>
                             </Grid>
                         </Button>
-                        <Button x:Name="RailClipPlayerBtn" Tag="CLIPPLAYER" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Klip Oynatıcı &amp; Trim (In / Out)">
+                        <Button x:Name="RailClipPlayerBtn" Tag="CLIPPLAYER" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Port 1 — Klip Ön İzleme &amp; Trim (In / Out)">
                             <StackPanel HorizontalAlignment="Center">
                                 <TextBlock Text="🎬" FontSize="16" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="LblRailClipPlayer" Text="Oynatıcı" FontSize="10" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="LblRailClipPlayer" Text="Port 1" FontSize="10" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="RailPropsBtn" Tag="PROPERTIES" Style="{StaticResource RailButton}" Click="RailPanelBtn_Click" ToolTip="Klip Özellikleri">
@@ -1944,23 +2058,33 @@
             </Border>
         </Grid>
 
-        <!-- BOTTOM COMPACT BROADCAST TELEMETRY & ROW-COLOR LEGEND BAR -->
+        <!-- BOTTOM COMPACT BROADCAST TELEMETRY, LIVE TRANSFER ANIMATION & ROW-COLOR LEGEND BAR -->
         <Border Grid.Row="2" Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,0">
             <DockPanel>
-                <TextBlock x:Name="BottomStatusLeft" DockPanel.Dock="Left" Text="Hazır" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock x:Name="BottomStatusLeft" Text="Hazır" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <!-- Animated Active Transfer Pill (clickable -> opens Liste panel) -->
+                    <Border x:Name="BottomTransferPill" Visibility="Collapsed" Background="#143D24" BorderBrush="#22C55E" BorderThickness="1" CornerRadius="4" Padding="7,1" Cursor="Hand"
+                            MouseLeftButtonUp="BottomTransferPill_Click" ToolTip="Transfer detaylarını görmek için tıklayın">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="BottomTransferAnimDot" Width="8" Height="8" Fill="#4ADE80" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <ProgressBar x:Name="BottomTransferProgressBar" Width="64" Height="7" Minimum="0" Maximum="100" Value="0"
+                                         Background="#0D2617" Foreground="#4ADE80" BorderThickness="0" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="BottomTransferPillText" Text="Aktarılıyor..." FontFamily="Consolas" FontSize="10" FontWeight="Bold" Foreground="#DCFCE7" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
                 <TextBlock x:Name="BottomStatusRight" DockPanel.Dock="Right" Text="DROP: 0 | AUD: 0 | CPU: 0.0% | RAM: 0 MB"
                            FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextHeaderAccent}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Border Background="#007A87" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <Border Background="#16A34A" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
                     <TextBlock x:Name="LegOnAir" Text="Yayında" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Border Background="#A87C28" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
-                    <TextBlock x:Name="LegCued" Text="Sıradaki" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Border Background="#1B4375" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
-                    <TextBlock x:Name="LegLive" Text="Canlı (LIVE)" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Border Background="#991B1B" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
-                    <TextBlock x:Name="LegError" Text="Hata" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Border Background="#7F1D48" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
-                    <TextBlock x:Name="LegMissing" Text="Bulunmayan" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <Border Background="#6EE7B7" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegCued" Text="Sıradaki (Kafa)" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Border Background="#DC2626" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegLive" Text="Canlı (LIVE) / Acil" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Border Background="#7F1D1D" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="LegError" Text="Hata / Eksik" FontSize="10" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                 </StackPanel>
             </DockPanel>
         </Border>

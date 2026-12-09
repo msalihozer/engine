@@ -3,49 +3,49 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- Full Dynamic Theme Palette (switched live between DARK and LIGHT modes) -->
-        <SolidColorBrush x:Key="BgDeep" Color="#0F1218"/>
-        <SolidColorBrush x:Key="BgTopBar" Color="#131722"/>
-        <SolidColorBrush x:Key="BgToolbar" Color="#141923"/>
-        <SolidColorBrush x:Key="BgCapsule" Color="#1B2230"/>
-        <SolidColorBrush x:Key="BgGrid" Color="#121620"/>
-        <SolidColorBrush x:Key="BgGridAlt" Color="#171C28"/>
-        <SolidColorBrush x:Key="BgHeader" Color="#1E2636"/>
-        <SolidColorBrush x:Key="GridLineBrush" Color="#2B374D"/>
-        <SolidColorBrush x:Key="BgPanel" Color="#171C26"/>
-        <SolidColorBrush x:Key="BgTile" Color="#07090D"/>
-        <SolidColorBrush x:Key="BgRail" Color="#131720"/>
-        <SolidColorBrush x:Key="BgDrawer" Color="#13161E"/>
-        <SolidColorBrush x:Key="BgCard" Color="#1B1F27"/>
-        <SolidColorBrush x:Key="BgCardHeader" Color="#222938"/>
-        <SolidColorBrush x:Key="BgCardSub" Color="#12161F"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#283142"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#94A3B8"/>
-        <SolidColorBrush x:Key="TextHeaderAccent" Color="#93C5FD"/>
-        <SolidColorBrush x:Key="TextAccentWarm" Color="#FCD34D"/>
-        <SolidColorBrush x:Key="AccentLogoBrush" Color="#FCD34D"/>
-        <SolidColorBrush x:Key="AccentTrimBrush" Color="#38BDF8"/>
-        <SolidColorBrush x:Key="TileElapsedFg" Color="#00E676"/>
-        <SolidColorBrush x:Key="TileElapsedSubFg" Color="#4ADE80"/>
-        <SolidColorBrush x:Key="TileElapsedBorder" Color="#1F3A2A"/>
-        <SolidColorBrush x:Key="TileRemainingFg" Color="#38BDF8"/>
-        <SolidColorBrush x:Key="TileRemainingSubFg" Color="#7DD3FC"/>
-        <SolidColorBrush x:Key="TileRemainingBorder" Color="#1E3A5F"/>
+        <!-- Broadcast Studio Anthracite Theme Palette (Cinegy Air / Grass Valley iTX inspired) -->
+        <SolidColorBrush x:Key="BgDeep" Color="#16181C"/>
+        <SolidColorBrush x:Key="BgTopBar" Color="#1C1F24"/>
+        <SolidColorBrush x:Key="BgToolbar" Color="#1E2127"/>
+        <SolidColorBrush x:Key="BgCapsule" Color="#252930"/>
+        <SolidColorBrush x:Key="BgGrid" Color="#191C21"/>
+        <SolidColorBrush x:Key="BgGridAlt" Color="#1F2329"/>
+        <SolidColorBrush x:Key="BgHeader" Color="#262B33"/>
+        <SolidColorBrush x:Key="GridLineBrush" Color="#303640"/>
+        <SolidColorBrush x:Key="BgPanel" Color="#1D2026"/>
+        <SolidColorBrush x:Key="BgTile" Color="#111317"/>
+        <SolidColorBrush x:Key="BgRail" Color="#1A1D22"/>
+        <SolidColorBrush x:Key="BgDrawer" Color="#1A1D22"/>
+        <SolidColorBrush x:Key="BgCard" Color="#20242B"/>
+        <SolidColorBrush x:Key="BgCardHeader" Color="#272C35"/>
+        <SolidColorBrush x:Key="BgCardSub" Color="#171A1F"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#323842"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#E6EAEF"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#98A2B3"/>
+        <SolidColorBrush x:Key="TextHeaderAccent" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="TextAccentWarm" Color="#F59E0B"/>
+        <SolidColorBrush x:Key="AccentLogoBrush" Color="#E2B957"/>
+        <SolidColorBrush x:Key="AccentTrimBrush" Color="#4ADE80"/>
+        <SolidColorBrush x:Key="TileElapsedFg" Color="#22C55E"/>
+        <SolidColorBrush x:Key="TileElapsedSubFg" Color="#86EFAC"/>
+        <SolidColorBrush x:Key="TileElapsedBorder" Color="#1F4D33"/>
+        <SolidColorBrush x:Key="TileRemainingFg" Color="#E2E8F0"/>
+        <SolidColorBrush x:Key="TileRemainingSubFg" Color="#A3B1C2"/>
+        <SolidColorBrush x:Key="TileRemainingBorder" Color="#38414F"/>
         <SolidColorBrush x:Key="TileNeutralFg" Color="#E2E8F0"/>
         <SolidColorBrush x:Key="TileMissingFg" Color="#EF4444"/>
-        <SolidColorBrush x:Key="TileMissingBorder" Color="#4C1D24"/>
-        <SolidColorBrush x:Key="TileWarnFg" Color="#EAB308"/>
-        <SolidColorBrush x:Key="TileWarnBorder" Color="#4A3F13"/>
-        <SolidColorBrush x:Key="BannerWarnBg" Color="#3A2D0C"/>
-        <SolidColorBrush x:Key="BannerWarnBorder" Color="#FFB300"/>
-        <SolidColorBrush x:Key="BannerWarnFg" Color="#FFE082"/>
-        <SolidColorBrush x:Key="StatusOkFg" Color="#86EFAC"/>
-        <SolidColorBrush x:Key="StatusErrFg" Color="#FCA5A5"/>
-        <SolidColorBrush x:Key="BtnBg" Color="#222938"/>
-        <SolidColorBrush x:Key="BtnBorder" Color="#364156"/>
-        <SolidColorBrush x:Key="BtnHoverBg" Color="#303B50"/>
-        <SolidColorBrush x:Key="InputBg" Color="#0B0E14"/>
+        <SolidColorBrush x:Key="TileMissingBorder" Color="#5C2327"/>
+        <SolidColorBrush x:Key="TileWarnFg" Color="#F59E0B"/>
+        <SolidColorBrush x:Key="TileWarnBorder" Color="#5A4618"/>
+        <SolidColorBrush x:Key="BannerWarnBg" Color="#382B10"/>
+        <SolidColorBrush x:Key="BannerWarnBorder" Color="#D97706"/>
+        <SolidColorBrush x:Key="BannerWarnFg" Color="#FDE68A"/>
+        <SolidColorBrush x:Key="StatusOkFg" Color="#4ADE80"/>
+        <SolidColorBrush x:Key="StatusErrFg" Color="#F87171"/>
+        <SolidColorBrush x:Key="BtnBg" Color="#2A2F38"/>
+        <SolidColorBrush x:Key="BtnBorder" Color="#3D4552"/>
+        <SolidColorBrush x:Key="BtnHoverBg" Color="#363D49"/>
+        <SolidColorBrush x:Key="InputBg" Color="#12151A"/>
 
         <Style TargetType="Button" x:Key="McrButton">
             <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
