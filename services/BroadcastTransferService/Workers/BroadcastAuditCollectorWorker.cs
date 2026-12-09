@@ -95,6 +95,8 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
     private DateTime _lastDiskAlarmUtc = DateTime.MinValue;
     private DateTime _lastCpuAlarmUtc = DateTime.MinValue;
     private DateTime _lastEngineLookupUtc = DateTime.MinValue;
+    private DateTime _lastRolloverCheckUtc = DateTime.MinValue;
+    private readonly Dictionary<long, DateTime> _boundaryReachedAtUtc = new();
     private string _engineDeviceId = "playout-206-master";
     private string _engineHost = "192.168.3.206";
     private int _enginePort = 9550;
@@ -443,6 +445,84 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
             await EmitTechnicalEventAsync(nowLocal, channel, "WARN", "CPU_HIGH",
                 ctxTitle, ctxFile, 0, cpuPct,
                 $"206 yayın motoru CPU kullanımı yüksek: %{cpuPct:F1}", ct);
+        }
+
+        // 4. LIST-BASED BROADCAST ROLLOVER AUTO-PURGE
+        // Only purges previous day's DONE items AFTER the newly appended day's list has actually gone ON-AIR stably!
+        if (isPlaying && !string.IsNullOrWhiteSpace(activeItemId) &&
+            (DateTime.UtcNow - _lastRolloverCheckUtc).TotalSeconds >= 10)
+        {
+            _lastRolloverCheckUtc = DateTime.UtcNow;
+            await CheckAndExecuteListRolloverPurgeAsync(channel, activeItemId, ct);
+        }
+    }
+
+    private async Task CheckAndExecuteListRolloverPurgeAsync(string channel, string activeItemId, CancellationToken ct)
+    {
+        var pending = await _orch.GetPendingRolloverBoundariesAsync(channel, ct);
+        if (pending.Count == 0) return;
+
+        using var doc = await _rpc.CallRawAsync(_engineHost, _enginePort, "playlist.get", new { }, 3000, ct);
+        if (doc == null || !GetBool(doc.RootElement, "ok")) return;
+        if (!doc.RootElement.TryGetProperty("result", out var res) || !res.TryGetProperty("items", out var itemsEl)) return;
+
+        var orderedItems = new List<(string Id, string State)>();
+        foreach (var it in itemsEl.EnumerateArray())
+            orderedItems.Add((GetString(it, "id"), GetString(it, "state")));
+
+        int activeIdx = orderedItems.FindIndex(x => string.Equals(x.Id, activeItemId, StringComparison.OrdinalIgnoreCase));
+        if (activeIdx < 0) return;
+
+        foreach (var b in pending)
+        {
+            int boundIdx = orderedItems.FindIndex(x => string.Equals(x.Id, b.FirstItemId, StringComparison.OrdinalIgnoreCase));
+            if (boundIdx < 0)
+            {
+                // Boundary item no longer exists in playlist (manually deleted or cleared)
+                if ((DateTimeOffset.UtcNow - b.CreatedAt).TotalHours >= 2)
+                {
+                    await _orch.CompleteRolloverBoundaryAsync(b.Id, "EXPIRED", 0, ct);
+                    _boundaryReachedAtUtc.Remove(b.Id);
+                }
+                continue;
+            }
+
+            if (activeIdx < boundIdx)
+            {
+                // Previous day's list is STILL airing (even if past midnight!) -> DO NOT TOUCH ANYTHING!
+                _boundaryReachedAtUtc.Remove(b.Id);
+                continue;
+            }
+
+            // Active item is AT or PAST the new list's first item -> require 15s stable playback before purging
+            if (!_boundaryReachedAtUtc.TryGetValue(b.Id, out var reachedAt))
+            {
+                _boundaryReachedAtUtc[b.Id] = DateTime.UtcNow;
+                continue;
+            }
+            if ((DateTime.UtcNow - reachedAt).TotalSeconds < 15) continue;
+
+            // Safely remove ONLY State == "DONE" items strictly above the new list's boundary index
+            int removed = 0;
+            for (int i = 0; i < boundIdx; i++)
+            {
+                if (!string.Equals(orderedItems[i].State, "DONE", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                using var rmDoc = await _rpc.CallRawAsync(_engineHost, _enginePort, "playlist.remove", new { item_id = orderedItems[i].Id }, 2000, ct);
+                if (rmDoc != null && GetBool(rmDoc.RootElement, "ok"))
+                    removed++;
+            }
+
+            await _orch.CompleteRolloverBoundaryAsync(b.Id, "COMPLETED", removed, ct);
+            _boundaryReachedAtUtc.Remove(b.Id);
+
+            string label = string.IsNullOrWhiteSpace(b.ListLabel) ? b.BroadcastDate : b.ListLabel;
+            await EmitSystemEventAsync("INFO", "PLAYLIST", _engineDeviceId, "svc-transfer", "LIST_ROLLOVER_PURGE",
+                $"Yeni yayın listesine geçildi ({label}) — önceki güne ait {removed} BİTTİ satırı otomatik temizlendi.", ct);
+            _audit.Info("Rollover", $"Liste geçiş temizliği tamamlandı ({label}): {removed} geçmiş BİTTİ satırı silindi.");
+
+            // Refresh once and exit loop so indices stay consistent
+            break;
         }
     }
 

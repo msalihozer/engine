@@ -232,6 +232,7 @@
                                     <Button x:Name="BtnLoadPlaylist" Content="📂 Liste Yükle" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="LoadPlaylistBtn_Click"/>
                                     <Button x:Name="BtnVerifyFiles" Content="✓ Kontrol Et" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="VerifyFilesBtn_Click"/>
                                     <Button x:Name="BtnColumns" Content="⚙ Sütunlar" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="ColumnChooserBtn_Click" ToolTip="Gösterilecek liste başlıklarını seç"/>
+                                    <Button x:Name="BtnClearDone" Content="🧹 Bitenleri Temizle" Style="{StaticResource McrButton}" Padding="10,6" Margin="0,0,4,0" Click="ClearDoneItemsBtn_Click" ToolTip="Yalnızca geçmişte oynayıp BİTTİ olmuş satırları temizler"/>
                                     <Button x:Name="BtnClearPlaylist" Content="🗑 Temizle" Style="{StaticResource McrButton}" Background="#7F1D1D" Foreground="White" BorderBrush="#DC2626" Padding="10,6" Click="ClearPlaylistBtn_Click"/>
                                 </StackPanel>
                             </Border>

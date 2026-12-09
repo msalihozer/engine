@@ -127,6 +127,21 @@ CREATE TABLE IF NOT EXISTS system_events (
 );
 CREATE INDEX IF NOT EXISTS idx_system_events_date
     ON system_events (broadcast_date DESC, component, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS playlist_rollover_boundaries (
+    id              BIGSERIAL PRIMARY KEY,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    channel_code    TEXT NOT NULL DEFAULT 'Semerkand_HD',
+    broadcast_date  TEXT NOT NULL DEFAULT '',
+    list_label      TEXT NOT NULL DEFAULT '',
+    first_item_id   TEXT NOT NULL,
+    item_count      INTEGER NOT NULL DEFAULT 0,
+    status          TEXT NOT NULL DEFAULT 'PENDING', -- 'PENDING' | 'COMPLETED' | 'EXPIRED'
+    purged_count    INTEGER NOT NULL DEFAULT 0,
+    completed_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_rollover_pending
+    ON playlist_rollover_boundaries (channel_code, status, id);
 """
 
 
@@ -246,6 +261,19 @@ class UserPatchIn(BaseModel):
     role: Optional[str] = Field(default=None, pattern="^(ADMIN|MCR_OPERATOR|VIEWER)$")
     password: Optional[str] = Field(default=None, max_length=128)
     active: Optional[bool] = None
+
+
+class RolloverBoundaryIn(BaseModel):
+    channel_code: str = Field(default="Semerkand_HD", max_length=64)
+    broadcast_date: str = Field(default="", max_length=32)
+    list_label: str = Field(default="", max_length=256)
+    first_item_id: str = Field(..., min_length=1, max_length=128)
+    item_count: int = 0
+
+
+class RolloverCompleteIn(BaseModel):
+    status: str = Field(default="COMPLETED", pattern="^(COMPLETED|EXPIRED)$")
+    purged_count: int = 0
 
 
 def _fmt_hhmmss(dt_val: Any) -> str:
@@ -763,3 +791,65 @@ def register_v2_routes(
             if not row:
                 raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
         return {"user": row_to_dict(row)}
+
+    # ======================== LIST-BASED ROLLOVER AUTO-PURGE ========================
+
+    @app.post("/api/v1/playlists/rollover-boundary", tags=["Playlists"])
+    async def create_rollover_boundary(
+        body: RolloverBoundaryIn,
+        _auth: Any = require_roles("admin", "controller", "transfer"),
+    ):
+        pool = get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO playlist_rollover_boundaries (
+                    channel_code, broadcast_date, list_label, first_item_id, item_count, status
+                )
+                VALUES ($1,$2,$3,$4,$5,'PENDING')
+                RETURNING *
+                """,
+                body.channel_code, body.broadcast_date, body.list_label,
+                body.first_item_id.strip(), body.item_count,
+            )
+        return {"boundary": row_to_dict(row)}
+
+    @app.get("/api/v1/playlists/rollover-boundaries", tags=["Playlists"])
+    async def list_rollover_boundaries(
+        channel_code: str = Query(default="Semerkand_HD"),
+        status_filter: str = Query(default="PENDING", alias="status"),
+        _auth: Any = require_roles("admin", "controller", "transfer", "web"),
+    ):
+        pool = get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT * FROM playlist_rollover_boundaries
+                WHERE channel_code = $1 AND status = $2
+                ORDER BY id ASC
+                LIMIT 50
+                """,
+                channel_code, status_filter.upper(),
+            )
+        return {"boundaries": [row_to_dict(r) for r in rows]}
+
+    @app.post("/api/v1/playlists/rollover-boundaries/{boundary_id}/complete", tags=["Playlists"])
+    async def complete_rollover_boundary(
+        boundary_id: int,
+        body: RolloverCompleteIn,
+        _auth: Any = require_roles("admin", "controller", "transfer"),
+    ):
+        pool = get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                UPDATE playlist_rollover_boundaries
+                SET status = $1, purged_count = $2, completed_at = NOW()
+                WHERE id = $3
+                RETURNING *
+                """,
+                body.status, body.purged_count, boundary_id,
+            )
+            if not row:
+                raise HTTPException(status_code=404, detail="Rollover boundary not found")
+        return {"boundary": row_to_dict(row)}

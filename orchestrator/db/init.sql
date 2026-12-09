@@ -277,3 +277,20 @@ CREATE TABLE IF NOT EXISTS system_events (
 
 CREATE INDEX IF NOT EXISTS idx_system_events_date
     ON system_events (broadcast_date DESC, component, created_at DESC);
+
+-- 11. List-Based Broadcast Rollover Boundaries (Auto-purge previous day's DONE items only AFTER new list starts airing!)
+CREATE TABLE IF NOT EXISTS playlist_rollover_boundaries (
+    id              BIGSERIAL PRIMARY KEY,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    channel_code    TEXT NOT NULL DEFAULT 'Semerkand_HD',
+    broadcast_date  TEXT NOT NULL DEFAULT '',
+    list_label      TEXT NOT NULL DEFAULT '',
+    first_item_id   TEXT NOT NULL,
+    item_count      INTEGER NOT NULL DEFAULT 0,
+    status          TEXT NOT NULL DEFAULT 'PENDING',
+    purged_count    INTEGER NOT NULL DEFAULT 0,
+    completed_at    TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_rollover_pending
+    ON playlist_rollover_boundaries (channel_code, status, id);

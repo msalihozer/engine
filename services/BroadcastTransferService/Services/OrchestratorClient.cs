@@ -277,4 +277,41 @@ public sealed class OrchestratorClient : IDisposable
         }
         catch { return false; }
     }
+
+    public sealed record RolloverBoundaryDto(long Id, string ChannelCode, string BroadcastDate, string ListLabel, string FirstItemId, DateTimeOffset CreatedAt);
+
+    public async Task<List<RolloverBoundaryDto>> GetPendingRolloverBoundariesAsync(string channelCode, CancellationToken ct = default)
+    {
+        var list = new List<RolloverBoundaryDto>();
+        try
+        {
+            using var resp = await Client.GetAsync($"api/v1/playlists/rollover-boundaries?channel_code={Uri.EscapeDataString(channelCode)}&status=PENDING", ct);
+            if (!resp.IsSuccessStatusCode) return list;
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+            if (!doc.RootElement.TryGetProperty("boundaries", out var arr) || arr.ValueKind != JsonValueKind.Array) return list;
+            foreach (var b in arr.EnumerateArray())
+            {
+                long id = b.TryGetProperty("id", out var idEl) && idEl.TryGetInt64(out long lid) ? lid : 0;
+                string ch = b.TryGetProperty("channel_code", out var cEl) ? (cEl.GetString() ?? "") : "";
+                string bd = b.TryGetProperty("broadcast_date", out var dEl) ? (dEl.GetString() ?? "") : "";
+                string lbl = b.TryGetProperty("list_label", out var lEl) ? (lEl.GetString() ?? "") : "";
+                string fid = b.TryGetProperty("first_item_id", out var fEl) ? (fEl.GetString() ?? "") : "";
+                DateTimeOffset created = b.TryGetProperty("created_at", out var crEl) && DateTimeOffset.TryParse(crEl.GetString(), out var dt) ? dt : DateTimeOffset.UtcNow;
+                if (id > 0 && !string.IsNullOrWhiteSpace(fid))
+                    list.Add(new RolloverBoundaryDto(id, ch, bd, lbl, fid, created));
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    public async Task CompleteRolloverBoundaryAsync(long boundaryId, string status, int purgedCount, CancellationToken ct = default)
+    {
+        try
+        {
+            using var _ = await Client.PostAsJsonAsync($"api/v1/playlists/rollover-boundaries/{boundaryId}/complete",
+                new { status, purged_count = purgedCount }, ct);
+        }
+        catch { }
+    }
 }

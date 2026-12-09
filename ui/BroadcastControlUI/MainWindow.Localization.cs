@@ -281,6 +281,7 @@ public partial class MainWindow
         BtnLoadPlaylist.Content = en ? "📂 Load List" : "📂 Liste Yükle";
         BtnVerifyFiles.Content = en ? "✓ Check" : "✓ Kontrol Et";
         BtnColumns.Content = en ? "⚙ Columns" : "⚙ Sütunlar";
+        BtnClearDone.Content = en ? "🧹 Clear Done" : "🧹 Bitenleri Temizle";
         BtnClearPlaylist.Content = en ? "🗑 Clear" : "🗑 Temizle";
 
         // Rundown DataGrid Column Headers (NO ABBREVIATIONS!)

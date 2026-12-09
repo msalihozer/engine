@@ -687,6 +687,8 @@ public partial class MainWindow
 
         // Emit logo_file ONLY when logo changes (e.g., entering Reklam or returning to Program).
         // The 206 Engine automatically turns on & keeps the previous logo active when logo_file is "".
+        bool hadExistingItems = _playlist.Count > 0;
+        string firstAddedItemId = "";
         string lastEffectiveLogo = "";
         int added = 0;
 
@@ -725,7 +727,23 @@ public partial class MainWindow
                 allow_missing = true,
                 expected_duration_frames = (long)row.DurationSec * 25L
             });
-            if (r.Ok) added++;
+            if (r.Ok)
+            {
+                added++;
+                if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var idEl))
+                    firstAddedItemId = idEl.GetString() ?? "";
+            }
+        }
+
+        if (hadExistingItems && !string.IsNullOrEmpty(firstAddedItemId) && _orch != null && _orch.IsConfigured)
+        {
+            await _orch.RegisterRolloverBoundaryAsync(
+                _currentManifest.ChannelCode,
+                _currentManifest.BroadcastDate,
+                $"{_currentManifest.BroadcastDate} ({_currentManifest.ManifestFileName})",
+                firstAddedItemId,
+                added);
+            _ctrlLog.Info("DailySync", $"Yeni liste sınırı kaydedildi: {_currentManifest.BroadcastDate} (İlk satır: {firstAddedItemId}) — bu liste yayına girince önceki günün BİTTİ satırları otomatik temizlenecek.");
         }
 
         _lastAddedManifestKey = CurrentManifestKey;

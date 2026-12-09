@@ -1120,6 +1120,31 @@ public partial class MainWindow : Window
         _ctrlLog.Info("Operator", "Yayın listesi temizlendi.");
     }
 
+    private async void ClearDoneItemsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        var doneItems = _playlist.Where(x => x.State == "DONE").ToList();
+        if (doneItems.Count == 0)
+        {
+            BottomStatusLeft.Text = "Temizlenecek geçmiş (BİTTİ) satır bulunmuyor.";
+            return;
+        }
+        if (MessageBox.Show(
+                $"Geçmişte oynayıp tamamlanan {doneItems.Count} adet BİTTİ satırı listeden temizlensin mi?\n\n(Yayındaki, kafadaki ve gelecek satırlara dokunulmaz; rapor ve log kayıtları silinmez.)",
+                "Bitenleri Temizle", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        int removed = 0;
+        foreach (var it in doneItems)
+        {
+            var r = await _rpc.CallAsync("playlist.remove", new { item_id = it.Id });
+            if (r.Ok) removed++;
+        }
+        await RefreshPlaylistAsync();
+        BottomStatusLeft.Text = $"🧹 {removed} adet geçmiş (BİTTİ) satır temizlendi.";
+        _ctrlLog.Info("Operator", $"Geçmiş BİTTİ satırları manuel temizlendi ({removed} satır).");
+    }
+
     private async void VerifyFilesBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected) return;
@@ -1158,13 +1183,20 @@ public partial class MainWindow : Window
                 return;
             }
 
+            bool hadExistingItems = _playlist.Count > 0;
+            string firstAddedItemId = "";
             int added = 0;
             foreach (var ent in entries)
             {
                 if (ent.IsLive)
                 {
-                    await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames });
-                    added++;
+                    var r = await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames });
+                    if (r.Ok)
+                    {
+                        added++;
+                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var lid))
+                            firstAddedItemId = lid.GetString() ?? "";
+                    }
                 }
                 else
                 {
@@ -1181,8 +1213,22 @@ public partial class MainWindow : Window
                         allow_missing = true,
                         expected_duration_frames = ent.DurationFrames
                     });
-                    if (r.Ok) added++;
+                    if (r.Ok)
+                    {
+                        added++;
+                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var cid))
+                            firstAddedItemId = cid.GetString() ?? "";
+                    }
                 }
+            }
+            if (hadExistingItems && !string.IsNullOrEmpty(firstAddedItemId) && _orch != null && _orch.IsConfigured)
+            {
+                await _orch.RegisterRolloverBoundaryAsync(
+                    _settings.PlaylistChannelCode,
+                    DateTime.Today.ToString("yyyy-MM-dd"),
+                    Path.GetFileName(dlg.FileName),
+                    firstAddedItemId,
+                    added);
             }
             await _rpc.CallAsync("playlist.verify_files");
             await RefreshPlaylistAsync();

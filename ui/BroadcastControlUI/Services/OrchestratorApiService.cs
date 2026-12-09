@@ -370,5 +370,23 @@ public sealed class OrchestratorApiService : IDisposable
         catch { }
     }
 
+    public async Task RegisterRolloverBoundaryAsync(string channelCode, string broadcastDate, string listLabel, string firstItemId, int itemCount)
+    {
+        if (!IsConfigured || string.IsNullOrWhiteSpace(firstItemId)) return;
+        try
+        {
+            var payload = new
+            {
+                channel_code = string.IsNullOrWhiteSpace(channelCode) ? _settings.PlaylistChannelCode : channelCode,
+                broadcast_date = broadcastDate,
+                list_label = listLabel,
+                first_item_id = firstItemId,
+                item_count = itemCount
+            };
+            using var _ = await _http.PostAsJsonAsync("api/v1/playlists/rollover-boundary", payload);
+        }
+        catch { }
+    }
+
     public void Dispose() => _http.Dispose();
 }
