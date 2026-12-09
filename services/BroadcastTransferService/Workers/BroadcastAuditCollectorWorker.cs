@@ -88,6 +88,7 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
     private bool _sdiInWasLocked = true;
     private bool _bypassWasEngaged;
     private long _lastOutputDroppedFrames = -1;
+    private double _lastPeakJitterMs = -1;
     private DateTime _silenceRunStartUtc = DateTime.MinValue;
     private bool _silenceAlertRaisedForRun;
     private DateTime _lastJitterAlarmUtc = DateTime.MinValue;
@@ -209,6 +210,7 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
         bool sdiInLocked = true;
         bool bypassRelay = false;
         double maxJitterMs = 0.0;
+        double avgJitterMs = 0.0;
         if (r.TryGetProperty("hardware", out var hw))
         {
             droppedFrames = GetLong(hw, "output_dropped_frames");
@@ -216,6 +218,7 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
             sdiInLocked = GetBool(hw, "sdi_input_locked", true);
             bypassRelay = GetBool(hw, "bypass_relay_engaged", false);
             maxJitterMs = GetDouble(hw, "max_frame_jitter_ms");
+            avgJitterMs = GetDouble(hw, "avg_frame_jitter_ms");
         }
 
         double cpuPct = 0, diskFreeGb = 999;
@@ -384,12 +387,25 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
         }
         _lastOutputDroppedFrames = droppedFrames;
 
-        if (maxJitterMs > 28.0 && (DateTime.UtcNow - _lastJitterAlarmUtc).TotalSeconds > 60)
+        // Only raise SYNC_JITTER when peak jitter STRICTLY increases (not repeating an old startup high-water mark!)
+        // or when rolling average jitter itself is dangerously high (>15 ms).
+        if (_lastPeakJitterMs < 0)
         {
+            _lastPeakJitterMs = maxJitterMs; // Seed initial baseline without false startup alarm
+        }
+        else if ((maxJitterMs > _lastPeakJitterMs + 1.0 && maxJitterMs > 28.0) ||
+                 (avgJitterMs > 15.0 && (DateTime.UtcNow - _lastJitterAlarmUtc).TotalSeconds > 120))
+        {
+            _lastPeakJitterMs = Math.Max(_lastPeakJitterMs, maxJitterMs);
             _lastJitterAlarmUtc = DateTime.UtcNow;
             await EmitTechnicalEventAsync(nowLocal, channel, "WARN", "SYNC_JITTER",
                 ctxTitle, ctxFile, 0, maxJitterMs,
-                $"Yüksek kare zamanlama sapması (Jitter): {maxJitterMs:F1} ms — Klip: {ctxTitle}", ct);
+                $"Yeni kare zamanlama sapması (Jitter): Tepe {maxJitterMs:F1} ms / Ort {avgJitterMs:F1} ms — Klip: {ctxTitle}", ct);
+        }
+        else if (maxJitterMs < _lastPeakJitterMs)
+        {
+            // Engine restarted and reset counters
+            _lastPeakJitterMs = maxJitterMs;
         }
 
         if (_genlockWasLocked && !genlockLocked)
