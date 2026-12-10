@@ -173,13 +173,15 @@ bool PlaylistEngine::Initialize() {
         return cap - 1;
     };
     size_t playout_cap = actual_ring_cap(static_cast<size_t>(std::max(8, config_.playout_ring_frames)));
+    size_t failsafe_cap = actual_ring_cap(16);
     size_t capture_cap = capture_ring_.Capacity();
-    // 2 decoder rings + capture ring + ingest writer queue + hold/preview headroom
-    size_t pool_size = playout_cap * 2 + capture_cap + 64;
+    // 2 decoder rings + failsafe loop ring + capture ring + ingest writer queue + hold/preview headroom
+    size_t pool_size = playout_cap * 2 + failsafe_cap + capture_cap + 64;
     pool_ = FramePool::Create(config_.format, pool_size);
 
     slots_[0] = std::make_unique<DecoderSlot>(pool_, config_.format, static_cast<size_t>(std::max(8, config_.playout_ring_frames)));
     slots_[1] = std::make_unique<DecoderSlot>(pool_, config_.format, static_cast<size_t>(std::max(8, config_.playout_ring_frames)));
+    failsafe_slot_ = std::make_unique<DecoderSlot>(pool_, config_.format, 16);
 
     preroll_stop_ = false;
     preroll_thread_ = std::thread(&PlaylistEngine::PrerollWorkerLoop, this);
@@ -209,6 +211,7 @@ void PlaylistEngine::Shutdown() {
 
     if (slots_[0]) slots_[0]->Unload();
     if (slots_[1]) slots_[1]->Unload();
+    if (failsafe_slot_) failsafe_slot_->Unload();
     capture_ring_.Clear();
 }
 
@@ -242,22 +245,108 @@ int PlaylistEngine::FindNextRunnableIndexLocked(int after_index) const {
     return -1;
 }
 
+void PlaylistEngine::RequestFailsafeSlotLoad() {
+    if (config_.failsafe_clip_path.empty() || !failsafe_slot_ || failsafe_slot_->IsLoaded()) return;
+    int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::steady_clock::now().time_since_epoch())
+                         .count();
+    std::unique_lock<std::mutex> lock(preroll_mutex_, std::try_to_lock);
+    if (!lock.owns_lock()) return;
+    if (failsafe_load_pending_) return;
+    if (last_failsafe_retry_ms_ != 0 && (now_ms - last_failsafe_retry_ms_) < 15000) return;
+    last_failsafe_retry_ms_ = now_ms;
+    failsafe_unload_pending_ = false;
+    failsafe_load_pending_ = true;
+    preroll_cv_.notify_one();
+}
+
+void PlaylistEngine::RequestFailsafeSlotUnload() {
+    failsafe_loop_active_.store(false, std::memory_order_relaxed);
+    if (!failsafe_slot_ || !failsafe_slot_->IsLoaded()) return;
+    std::unique_lock<std::mutex> lock(preroll_mutex_, std::try_to_lock);
+    if (!lock.owns_lock()) return;
+    failsafe_load_pending_ = false;
+    failsafe_unload_pending_ = true;
+    preroll_cv_.notify_one();
+}
+
+void PlaylistEngine::ResetWatchdogCounters() {
+    consecutive_silent_frames_.store(0, std::memory_order_relaxed);
+    silence_alarm_active_.store(false, std::memory_order_relaxed);
+    consecutive_black_frames_.store(0, std::memory_order_relaxed);
+    black_alarm_active_.store(false, std::memory_order_relaxed);
+    consecutive_frozen_frames_.store(0, std::memory_order_relaxed);
+    freeze_alarm_active_.store(false, std::memory_order_relaxed);
+    consecutive_underrun_frames_.store(0, std::memory_order_relaxed);
+    decode_stall_alarm_active_.store(false, std::memory_order_relaxed);
+    has_prev_luma_samples_ = false;
+}
+
 void PlaylistEngine::PrerollWorkerLoop() {
     while (true) {
         PlaylistItem target;
         int slot_idx = 1;
+        bool do_preroll = false;
+        bool do_fs_load = false;
+        bool do_fs_unload = false;
         {
             std::unique_lock<std::mutex> lock(preroll_mutex_);
-            preroll_cv_.wait(lock, [this] { return preroll_stop_ || preroll_pending_; });
+            preroll_cv_.wait(lock, [this] {
+                return preroll_stop_ || preroll_pending_ || failsafe_load_pending_ || failsafe_unload_pending_;
+            });
             if (preroll_stop_) break;
-            target = preroll_target_item_;
-            slot_idx = preroll_target_slot_;
-            preroll_pending_ = false;
+            if (failsafe_unload_pending_) {
+                do_fs_unload = true;
+                failsafe_unload_pending_ = false;
+            }
+            if (failsafe_load_pending_) {
+                do_fs_load = true;
+                failsafe_load_pending_ = false;
+            }
+            if (preroll_pending_) {
+                target = preroll_target_item_;
+                slot_idx = preroll_target_slot_;
+                preroll_pending_ = false;
+                do_preroll = true;
+            }
         }
 
-        if (target.type == PlaylistItemType::Clip) {
+        if (do_fs_unload && failsafe_slot_) {
+            failsafe_slot_->Unload();
+            failsafe_loop_active_.store(false, std::memory_order_relaxed);
+            BC_LOG_INFO("Failsafe", "Failsafe intro loop slot unloaded.");
+        }
+
+        if (do_fs_load && failsafe_slot_ && !failsafe_slot_->IsLoaded() && !config_.failsafe_clip_path.empty()) {
+            std::string fs_path = config_.failsafe_clip_path;
+            std::filesystem::path fp(fs_path);
+            if (!fp.is_absolute() && !config_.clips_directory.empty()) {
+                fs_path = (std::filesystem::path(config_.clips_directory) / fp).string();
+            }
+            std::error_code ec;
+            if (std::filesystem::exists(fs_path, ec)) {
+                PlaylistItem fs_item;
+                fs_item.id = "__FAILSAFE_INTRO__";
+                fs_item.type = PlaylistItemType::Clip;
+                fs_item.title = "FAILSAFE INTRO";
+                fs_item.file_path = fs_path;
+                fs_item.in_frame = 0;
+                fs_item.out_frame = -1;
+                fs_item.loop = true;
+                std::string err;
+                if (failsafe_slot_->Load(fs_item, &err)) {
+                    BC_LOG_WARN("Failsafe", "FAILSAFE_INTRO_LOADED looping clip=" + fs_path);
+                } else {
+                    BC_LOG_WARN("Failsafe", "Failsafe intro clip failed to open (" + fs_path + "): " + err);
+                }
+            } else {
+                BC_LOG_WARN("Failsafe", "Failsafe intro clip not found on disk: " + fs_path + " (using fallback slate)");
+            }
+        }
+
+        if (do_preroll && target.type == PlaylistItemType::Clip) {
             std::string err;
-            BC_LOG_INFO("PlaylistEngine", "Pre-rolling next clip into standby slot: " + target.title);
+            BC_LOG_INFO("PlaylistEngine", "Pre-rolling next clip into slot " + std::to_string(slot_idx) + ": " + target.title);
             if (!slots_[slot_idx]->Load(target, &err)) {
                 BC_LOG_ERROR("PlaylistEngine", "Pre-roll failed for " + target.title + ": " + err);
                 std::lock_guard<std::mutex> sl(state_mutex_);
@@ -265,6 +354,11 @@ void PlaylistEngine::PrerollWorkerLoop() {
                 if (idx >= 0) {
                     playlist_[idx].state = PlaylistItemState::Error;
                     playlist_[idx].error_message = err;
+                    std::error_code ec;
+                    playlist_[idx].file_missing = !std::filesystem::exists(playlist_[idx].file_path, ec);
+                    if (cued_index_ == idx) {
+                        cued_index_ = -1;
+                    }
                 }
             }
         }
@@ -709,6 +803,7 @@ bool PlaylistEngine::Play(std::string* error_out) {
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         transport_state_ = TransportState::Playing;
+        rundown_exhausted_failsafe_ = false;
         active_clip_played_frames_ = 0;
         active_live_elapsed_frames_ = 0;
         if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
@@ -717,6 +812,8 @@ bool PlaylistEngine::Play(std::string* error_out) {
         TriggerPrerollNextLocked();
     }
 
+    ResetWatchdogCounters();
+    RequestFailsafeSlotUnload();
     SaveState();
     ApplyItemLogoIfConfigured(to_load);
     BC_LOG_INFO("PlaylistEngine", "ON AIR: " + to_load.title);
@@ -727,6 +824,7 @@ void PlaylistEngine::Pause() {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (transport_state_ == TransportState::Playing) {
         transport_state_ = TransportState::Paused;
+        ResetWatchdogCounters();
         BC_LOG_INFO("PlaylistEngine", "Transport PAUSED (frame hold).");
     }
 }
@@ -735,6 +833,7 @@ void PlaylistEngine::Stop() {
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         transport_state_ = TransportState::Stopped;
+        rundown_exhausted_failsafe_ = false;
         paused_hold_frame_.reset();
         if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
             playlist_[active_index_].state = PlaylistItemState::Ready;
@@ -743,53 +842,101 @@ void PlaylistEngine::Stop() {
         active_live_elapsed_frames_ = 0;
         cued_index_ = -1;
     }
+    ResetWatchdogCounters();
+    RequestFailsafeSlotUnload();
     slots_[0]->Unload();
     slots_[1]->Unload();
     BC_LOG_INFO("PlaylistEngine", "Transport STOPPED.");
 }
 
-void PlaylistEngine::AdvanceToNextOnAir() {
+void PlaylistEngine::AdvanceToNextOnAir(bool from_fault, const std::string& fault_reason) {
     PlaylistItem on_air_copy;
+    bool enter_failsafe_loop = false;
+    bool need_async_active_load = false;
+    PlaylistItem async_active_item;
+    int async_active_slot = 0;
+
+    ResetWatchdogCounters();
+
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
-            playlist_[active_index_].state = PlaylistItemState::Done;
-            BC_LOG_INFO("ClipAudit",
-                        "FINISHED clip=" + playlist_[active_index_].title +
-                        " played_frames=" + std::to_string(active_clip_played_frames_) +
-                        " underruns=" + std::to_string(underrun_frames_.load(std::memory_order_relaxed)) +
-                        " audio_shortfalls=" + std::to_string(audio_shortfall_frames_.load(std::memory_order_relaxed)) +
-                        " silence_frames=" + std::to_string(audio_silence_frames_.load(std::memory_order_relaxed)));
+            if (from_fault) {
+                playlist_[active_index_].state = PlaylistItemState::Error;
+                playlist_[active_index_].error_message = fault_reason.empty() ? "Broadcast fault auto-skip" : fault_reason;
+                BC_LOG_ERROR("VideoHealth",
+                             "AUTO_SKIP_RECOVERY failed_clip=" + playlist_[active_index_].title +
+                             " reason=" + playlist_[active_index_].error_message +
+                             " played_frames=" + std::to_string(active_clip_played_frames_));
+            } else {
+                playlist_[active_index_].state = PlaylistItemState::Done;
+                BC_LOG_INFO("ClipAudit",
+                            "FINISHED clip=" + playlist_[active_index_].title +
+                            " played_frames=" + std::to_string(active_clip_played_frames_) +
+                            " underruns=" + std::to_string(underrun_frames_.load(std::memory_order_relaxed)) +
+                            " audio_shortfalls=" + std::to_string(audio_shortfall_frames_.load(std::memory_order_relaxed)) +
+                            " silence_frames=" + std::to_string(audio_silence_frames_.load(std::memory_order_relaxed)));
+            }
         }
 
-        int next_idx = (cued_index_ >= 0 && cued_index_ < static_cast<int>(playlist_.size()))
-                           ? cued_index_
-                           : FindNextRunnableIndexLocked(active_index_);
+        int next_idx = -1;
+        if (cued_index_ >= 0 && cued_index_ < static_cast<int>(playlist_.size()) &&
+            playlist_[cued_index_].state != PlaylistItemState::Error) {
+            next_idx = cued_index_;
+        } else {
+            next_idx = FindNextRunnableIndexLocked(active_index_);
+        }
 
         if (next_idx < 0) {
-            BC_LOG_INFO("PlaylistEngine", "End of rundown reached; switching to failsafe/black.");
+            BC_LOG_WARN("PlaylistEngine", "End of rundown / no playable items left -> engaging FAILSAFE INTRO LOOP.");
             transport_state_ = TransportState::Stopped;
+            rundown_exhausted_failsafe_ = true;
             active_index_ = -1;
             cued_index_ = -1;
-            return;
+            enter_failsafe_loop = true;
+        } else {
+            active_index_ = next_idx;
+            cued_index_ = -1;
+            active_clip_played_frames_ = 0;
+            active_live_elapsed_frames_ = 0;
+            rundown_exhausted_failsafe_ = false;
+            playlist_[active_index_].state = PlaylistItemState::OnAir;
+            on_air_copy = playlist_[active_index_];
+
+            if (playlist_[active_index_].type == PlaylistItemType::Clip) {
+                bool standby_matches = slots_[standby_slot_idx_]->IsLoaded() &&
+                                       slots_[standby_slot_idx_]->ItemId() == playlist_[active_index_].id;
+                // Atomic O(1) swap of active and standby decoder slots -> ZERO dropped frames!
+                std::swap(active_slot_idx_, standby_slot_idx_);
+                gapless_switches_.fetch_add(1, std::memory_order_relaxed);
+                if (!standby_matches) {
+                    need_async_active_load = true;
+                    async_active_item = playlist_[active_index_];
+                    async_active_slot = active_slot_idx_;
+                }
+            }
+
+            BC_LOG_INFO("PlaylistEngine", std::string(from_fault ? "FAULT RECOVERY SWITCH -> ON AIR: " : "GAPLESS SWITCH -> ON AIR: ") +
+                                          playlist_[active_index_].title);
+            if (!need_async_active_load) {
+                TriggerPrerollNextLocked();
+            }
         }
-
-        active_index_ = next_idx;
-        cued_index_ = -1;
-        active_clip_played_frames_ = 0;
-        active_live_elapsed_frames_ = 0;
-        playlist_[active_index_].state = PlaylistItemState::OnAir;
-        on_air_copy = playlist_[active_index_];
-
-        if (playlist_[active_index_].type == PlaylistItemType::Clip) {
-            // Atomic O(1) swap of active and standby decoder slots -> ZERO dropped frames!
-            std::swap(active_slot_idx_, standby_slot_idx_);
-            gapless_switches_.fetch_add(1, std::memory_order_relaxed);
-        }
-
-        BC_LOG_INFO("PlaylistEngine", "GAPLESS SWITCH -> ON AIR: " + playlist_[active_index_].title);
-        TriggerPrerollNextLocked();
     }
+
+    if (enter_failsafe_loop) {
+        RequestFailsafeSlotLoad();
+        return;
+    }
+
+    if (need_async_active_load) {
+        std::lock_guard<std::mutex> pl(preroll_mutex_);
+        preroll_target_item_ = async_active_item;
+        preroll_target_slot_ = async_active_slot;
+        preroll_pending_ = true;
+        preroll_cv_.notify_one();
+    }
+
     ApplyItemLogoIfConfigured(on_air_copy);
 }
 
@@ -840,6 +987,7 @@ bool PlaylistEngine::JumpToItem(const std::string& item_id, std::string* error_o
         active_live_elapsed_frames_ = 0;
         paused_hold_frame_.reset();
         transport_state_ = TransportState::Playing;
+        rundown_exhausted_failsafe_ = false;
         playlist_[active_index_].state = PlaylistItemState::OnAir;
         playlist_[active_index_].file_missing = false;
         playlist_[active_index_].error_message.clear();
@@ -850,6 +998,8 @@ bool PlaylistEngine::JumpToItem(const std::string& item_id, std::string* error_o
         TriggerPrerollNextLocked();
     }
 
+    ResetWatchdogCounters();
+    RequestFailsafeSlotUnload();
     SaveState();
     ApplyItemLogoIfConfigured(target);
     BC_LOG_INFO("PlaylistEngine", "JUMP -> ON AIR: " + target.title);
@@ -897,8 +1047,17 @@ void PlaylistEngine::SetLiveOverride(bool enabled) {
 }
 
 void PlaylistEngine::SetEmergencySlate(bool enabled) {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    emergency_slate_ = enabled;
+    bool still_exhausted = false;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        emergency_slate_ = enabled;
+        still_exhausted = rundown_exhausted_failsafe_;
+    }
+    if (enabled) {
+        RequestFailsafeSlotLoad();
+    } else if (!still_exhausted) {
+        RequestFailsafeSlotUnload();
+    }
     BC_LOG_WARN("PlaylistEngine", std::string("EMERGENCY SLATE: ") + (enabled ? "ENGAGED" : "RELEASED"));
 }
 
@@ -948,9 +1107,27 @@ void PlaylistEngine::PushCapturedFrame(MediaFramePtr frame) {
     }
 }
 
-MediaFramePtr PlaylistEngine::MakeFailsafeFrame(int64_t output_seq, const std::string& reason) {
+MediaFramePtr PlaylistEngine::MakeFailsafeFrame(int64_t output_seq, const std::string& reason, bool allow_failsafe_clip) {
+    const int fps = std::max(1, config_.format.fps_num / std::max(1, config_.format.fps_den));
+
+    if (allow_failsafe_clip && !config_.failsafe_clip_path.empty() && failsafe_slot_) {
+        if (failsafe_slot_->IsLoaded()) {
+            MediaFramePtr fs_frame;
+            if (failsafe_slot_->TryPopFrame(fs_frame) && fs_frame) {
+                fs_frame->timecode = Timecode::FromFrameCount(output_seq, fps);
+                fs_frame->frame_index = output_seq;
+                fs_frame->source = FrameSource::FailsafeSlate;
+                fs_frame->source_label = "FAILSAFE INTRO (" + reason + ")";
+                failsafe_loop_active_.store(true, std::memory_order_relaxed);
+                return fs_frame;
+            }
+        } else {
+            RequestFailsafeSlotLoad();
+        }
+    }
+
     auto f = pool_->Acquire();
-    f->timecode = Timecode::FromFrameCount(output_seq, config_.format.fps_num / std::max(1, config_.format.fps_den));
+    f->timecode = Timecode::FromFrameCount(output_seq, fps);
     f->frame_index = output_seq;
 
     if (config_.failsafe_mode == "black") {
@@ -961,7 +1138,120 @@ MediaFramePtr PlaylistEngine::MakeFailsafeFrame(int64_t output_seq, const std::s
         FailsafeGenerator::FillEbuColorBars(*f, config_.failsafe_tone_enabled, output_seq, reason + " " + f->timecode.ToString());
     }
     f->source_label = reason;
+    if (allow_failsafe_clip) {
+        failsafe_loop_active_.store(true, std::memory_order_relaxed);
+    } else {
+        failsafe_loop_active_.store(false, std::memory_order_relaxed);
+    }
     return f;
+}
+
+void PlaylistEngine::AnalyzeVideoWatchdog(const MediaFramePtr& frame, bool is_playing_clip, bool is_playing_live,
+                                          bool is_underrun_hold, bool& trigger_autoskip_out,
+                                          std::string& skip_reason_out) {
+    trigger_autoskip_out = false;
+    skip_reason_out.clear();
+
+    if (!frame || is_underrun_hold || (!is_playing_clip && !is_playing_live)) {
+        return;
+    }
+    if (frame->format.pixel_format != PixelFormat::UYVY_8BIT || frame->video_data.empty()) {
+        return;
+    }
+
+    const int w = frame->format.width;
+    const int h = frame->format.height;
+    const size_t stride = frame->format.video_line_stride();
+    if (w < 64 || h < 64 || frame->video_data.size() < stride * static_cast<size_t>(h)) {
+        return;
+    }
+
+    // Ultra-light 16x9 interior grid (144 Y bytes, ~0.003 ms, avoids corner logos/clock/bottom ticker)
+    constexpr int kCols = 16;
+    constexpr int kRows = 9;
+    std::array<uint8_t, 144> cur_samples{};
+    uint32_t sum_y = 0;
+    uint8_t max_y = 0;
+    int idx = 0;
+    const uint8_t* data = frame->video_data.data();
+
+    for (int r = 0; r < kRows; ++r) {
+        int y = (h * (15 + r * 70 / (kRows - 1))) / 100;
+        const uint8_t* row_ptr = data + static_cast<size_t>(y) * stride;
+        for (int c = 0; c < kCols; ++c) {
+            int x = ((w * (12 + c * 76 / (kCols - 1))) / 100) & ~1;
+            uint8_t luma = row_ptr[static_cast<size_t>(x) * 2 + 1];
+            cur_samples[idx++] = luma;
+            sum_y += luma;
+            if (luma > max_y) max_y = luma;
+        }
+    }
+
+    const int fps = std::max(1, config_.format.fps_num / std::max(1, config_.format.fps_den));
+    const uint64_t black_alarm_frames = static_cast<uint64_t>(std::max(1, config_.black_alarm_sec) * fps);
+    const uint64_t black_skip_frames = static_cast<uint64_t>(std::max(config_.black_alarm_sec + 1, config_.black_autoskip_sec) * fps);
+    const uint64_t freeze_alarm_frames = static_cast<uint64_t>(std::max(1, config_.freeze_alarm_sec) * fps);
+    const uint64_t freeze_skip_frames = static_cast<uint64_t>(std::max(config_.freeze_alarm_sec + 1, config_.freeze_autoskip_sec) * fps);
+
+    // 1) Black screen check (Rec.709 limited-range black Y=16, full-range Y=0, noise margin <= 25)
+    const bool is_black = (sum_y <= 144u * 19u) && (max_y <= 25u);
+    if (is_black) {
+        uint64_t bc = consecutive_black_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+        // Clear freeze counter while black so black doesn't double-report as freeze
+        consecutive_frozen_frames_.store(0, std::memory_order_relaxed);
+        freeze_alarm_active_.store(false, std::memory_order_relaxed);
+
+        if (bc == black_alarm_frames && !black_alarm_active_.load(std::memory_order_relaxed)) {
+            black_alarm_active_.store(true, std::memory_order_relaxed);
+            BC_LOG_WARN("VideoHealth", "BLACK_SCREEN_DETECTED (>" + std::to_string(config_.black_alarm_sec) +
+                                       "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+        }
+        if (is_playing_clip && config_.auto_skip_on_fault && bc >= black_skip_frames) {
+            trigger_autoskip_out = true;
+            skip_reason_out = "Siyah ekran (" + std::to_string(config_.black_autoskip_sec) + " sn) — otomatik atlandi";
+            BC_LOG_ERROR("VideoHealth", "BLACK_SCREEN_AUTO_SKIP (>" + std::to_string(config_.black_autoskip_sec) +
+                                        "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+        }
+    } else {
+        if (black_alarm_active_.exchange(false, std::memory_order_relaxed)) {
+            BC_LOG_INFO("VideoHealth", "BLACK_SCREEN_CLEARED clip=" + frame->source_label);
+        }
+        consecutive_black_frames_.store(0, std::memory_order_relaxed);
+
+        // 2) Freeze frame check (only on non-black active video)
+        if (has_prev_luma_samples_) {
+            int changed_pts = 0;
+            int max_diff = 0;
+            for (int i = 0; i < 144; ++i) {
+                int diff = std::abs(static_cast<int>(cur_samples[i]) - static_cast<int>(prev_luma_samples_[i]));
+                if (diff > max_diff) max_diff = diff;
+                if (diff > 3) changed_pts++;
+            }
+            const bool is_frozen = (changed_pts <= 2 && max_diff <= 6);
+            if (is_frozen) {
+                uint64_t fc = consecutive_frozen_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+                if (fc == freeze_alarm_frames && !freeze_alarm_active_.load(std::memory_order_relaxed)) {
+                    freeze_alarm_active_.store(true, std::memory_order_relaxed);
+                    BC_LOG_WARN("VideoHealth", "FREEZE_FRAME_DETECTED (>" + std::to_string(config_.freeze_alarm_sec) +
+                                               "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+                }
+                if (is_playing_clip && config_.auto_skip_on_fault && fc >= freeze_skip_frames) {
+                    trigger_autoskip_out = true;
+                    skip_reason_out = "Goruntu donmasi (" + std::to_string(config_.freeze_autoskip_sec) + " sn) — otomatik atlandi";
+                    BC_LOG_ERROR("VideoHealth", "FREEZE_FRAME_AUTO_SKIP (>" + std::to_string(config_.freeze_autoskip_sec) +
+                                                "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+                }
+            } else {
+                if (freeze_alarm_active_.exchange(false, std::memory_order_relaxed)) {
+                    BC_LOG_INFO("VideoHealth", "FREEZE_FRAME_CLEARED clip=" + frame->source_label);
+                }
+                consecutive_frozen_frames_.store(0, std::memory_order_relaxed);
+            }
+        }
+    }
+
+    prev_luma_samples_ = cur_samples;
+    has_prev_luma_samples_ = true;
 }
 
 MediaFramePtr PlaylistEngine::MakeHoldOrBlackFrame(int64_t output_seq, const MediaFramePtr& hold_src, const std::string& reason) {
@@ -988,14 +1278,19 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
 
     bool is_emergency = false;
     bool is_live_override = false;
+    bool is_rundown_failsafe = false;
     TransportState tstate = TransportState::Stopped;
     bool current_is_live_item = false;
     int64_t current_live_dur = 0;
+    bool is_underrun_hold = false;
+    bool trigger_fault_autoskip = false;
+    std::string fault_autoskip_reason;
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         is_emergency = emergency_slate_;
         is_live_override = live_override_;
+        is_rundown_failsafe = rundown_exhausted_failsafe_;
         tstate = transport_state_;
         if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
             current_is_live_item = (playlist_[active_index_].type == PlaylistItemType::LiveSdi);
@@ -1004,7 +1299,7 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
     }
 
     if (is_emergency) {
-        out_frame = MakeFailsafeFrame(output_seq, "EMERGENCY SLATE");
+        out_frame = MakeFailsafeFrame(output_seq, "EMERGENCY SLATE", true);
     } else if (is_live_override || (tstate == TransportState::Playing && current_is_live_item)) {
         MediaFramePtr cap;
         if (!capture_ring_.TryPop(cap)) {
@@ -1014,8 +1309,9 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
         if (cap) {
             out_frame = cap;
             out_frame->source = FrameSource::LiveSdi;
+            failsafe_loop_active_.store(false, std::memory_order_relaxed);
         } else {
-            out_frame = MakeFailsafeFrame(output_seq, "NO SDI INPUT SIGNAL");
+            out_frame = MakeFailsafeFrame(output_seq, "NO SDI INPUT SIGNAL", true);
         }
 
         if (!is_live_override && current_is_live_item && current_live_dur > 0) {
@@ -1033,10 +1329,16 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
             std::lock_guard<std::mutex> lock(state_mutex_);
             hold = paused_hold_frame_;
         }
+        failsafe_loop_active_.store(false, std::memory_order_relaxed);
         out_frame = MakeHoldOrBlackFrame(output_seq, hold, "PAUSED");
     } else if (tstate == TransportState::Playing) {
+        failsafe_loop_active_.store(false, std::memory_order_relaxed);
         DecoderSlot* active = slots_[active_slot_idx_].get();
         if (active->TryPopFrame(out_frame)) {
+            if (decode_stall_alarm_active_.exchange(false, std::memory_order_relaxed)) {
+                BC_LOG_INFO("VideoHealth", "DECODE_STALL_CLEARED clip=" + out_frame->source_label);
+            }
+            consecutive_underrun_frames_.store(0, std::memory_order_relaxed);
             {
                 std::lock_guard<std::mutex> lock(state_mutex_);
                 active_clip_played_frames_++;
@@ -1061,7 +1363,7 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
                 hold = paused_hold_frame_;
             }
             if (!still_playing) {
-                out_frame = MakeFailsafeFrame(output_seq, "RUNDOWN STANDBY");
+                out_frame = MakeFailsafeFrame(output_seq, "RUNDOWN STANDBY", true);
             } else if (next_is_live) {
                 MediaFramePtr cap;
                 if (!capture_ring_.TryPop(cap)) {
@@ -1082,12 +1384,30 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
             }
         } else {
             // Brief decode stall / underrun protection: never freeze hardware DMA and NEVER flash color bars!
+            is_underrun_hold = true;
             uint64_t ucount = underrun_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+            uint64_t cur_stall = consecutive_underrun_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+            const int fps = std::max(1, config_.format.fps_num / std::max(1, config_.format.fps_den));
+            const uint64_t stall_alarm_frames = static_cast<uint64_t>(std::max(5, (config_.decode_stall_alarm_ms * fps) / 1000));
+            const uint64_t stall_skip_frames = static_cast<uint64_t>(std::max(static_cast<int>(stall_alarm_frames) + 5,
+                                                                              (config_.decode_stall_autoskip_ms * fps) / 1000));
+
             if (ucount <= 10 || (ucount % 25) == 0) {
                 BC_LOG_WARN("VideoHealth", "PLAYOUT_UNDERRUN total=" + std::to_string(ucount) +
+                                           " consec=" + std::to_string(cur_stall) +
                                            " buf=" + std::to_string(active->BufferDepth()) + "/" +
                                            std::to_string(active->BufferCapacity()));
             }
+            if (cur_stall == stall_alarm_frames && !decode_stall_alarm_active_.load(std::memory_order_relaxed)) {
+                decode_stall_alarm_active_.store(true, std::memory_order_relaxed);
+                BC_LOG_WARN("VideoHealth", "DECODE_STALL_DETECTED consec_frames=" + std::to_string(cur_stall));
+            }
+            if (config_.auto_skip_on_fault && cur_stall >= stall_skip_frames) {
+                trigger_fault_autoskip = true;
+                fault_autoskip_reason = "Dekoder kilitlendi (" + std::to_string(config_.decode_stall_autoskip_ms) + " ms) — otomatik atlandi";
+                BC_LOG_ERROR("VideoHealth", "DECODE_STALL_AUTO_SKIP consec_frames=" + std::to_string(cur_stall));
+            }
+
             MediaFramePtr hold;
             {
                 std::lock_guard<std::mutex> lock(state_mutex_);
@@ -1095,14 +1415,38 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
             }
             out_frame = MakeHoldOrBlackFrame(output_seq, hold, "BUFFER UNDERRUN HOLD");
         }
+    } else if (is_rundown_failsafe) {
+        out_frame = MakeFailsafeFrame(output_seq, "RUNDOWN FAILSAFE INTRO", true);
     } else {
-        out_frame = MakeFailsafeFrame(output_seq, "STANDBY");
+        out_frame = MakeFailsafeFrame(output_seq, "STANDBY", false);
     }
 
     total_program_frames_.fetch_add(1, std::memory_order_relaxed);
 
+    // Real-time video watchdog (Black Screen & Freeze Frame — < 0.005 ms, zero allocations)
+    if (!trigger_fault_autoskip && !is_emergency && tstate == TransportState::Playing) {
+        bool video_skip = false;
+        std::string video_skip_reason;
+        AnalyzeVideoWatchdog(out_frame,
+                             out_frame->source == FrameSource::FileClip,
+                             out_frame->source == FrameSource::LiveSdi,
+                             is_underrun_hold,
+                             video_skip,
+                             video_skip_reason);
+        if (video_skip) {
+            trigger_fault_autoskip = true;
+            fault_autoskip_reason = video_skip_reason;
+        }
+    }
+
+    // Execute Self-Healing Auto-Skip if faulty FileClip exceeded threshold
+    if (trigger_fault_autoskip) {
+        auto_skip_count_.fetch_add(1, std::memory_order_relaxed);
+        AdvanceToNextOnAir(true, fault_autoskip_reason);
+    }
+
     // Real-time audio & decode health auditing (zero allocations)
-    if (out_frame->source == FrameSource::FileClip) {
+    if (out_frame->source == FrameSource::FileClip && !is_underrun_hold) {
         if (out_frame->audio_shortfall) {
             uint64_t sc = audio_shortfall_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
             if (sc <= 10 || (sc % 25) == 0) {
@@ -1119,20 +1463,22 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
         if (max_db >= -0.5f) {
             audio_clip_frames_.fetch_add(1, std::memory_order_relaxed);
         }
+        const int fps = std::max(1, config_.format.fps_num / std::max(1, config_.format.fps_den));
+        const uint64_t silence_alarm_frames = static_cast<uint64_t>(std::max(1, config_.silence_alarm_sec) * fps);
         if (max_db < -72.0f) {
             audio_silence_frames_.fetch_add(1, std::memory_order_relaxed);
-            consecutive_silent_frames_++;
-            if (consecutive_silent_frames_ == 50 && !silence_alarm_active_) {
-                silence_alarm_active_ = true;
-                BC_LOG_WARN("AudioHealth", "AUDIO_SILENCE_DETECTED (>2.0s below -72 dBFS) clip=" +
+            uint64_t sc = consecutive_silent_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (sc == silence_alarm_frames && !silence_alarm_active_.load(std::memory_order_relaxed)) {
+                silence_alarm_active_.store(true, std::memory_order_relaxed);
+                BC_LOG_WARN("AudioHealth", "AUDIO_SILENCE_DETECTED (>" + std::to_string(config_.silence_alarm_sec) +
+                                           "s below -72 dBFS) clip=" +
                                            out_frame->source_label + " tc=" + out_frame->timecode.ToString());
             }
         } else {
-            if (silence_alarm_active_) {
-                silence_alarm_active_ = false;
+            if (silence_alarm_active_.exchange(false, std::memory_order_relaxed)) {
                 BC_LOG_INFO("AudioHealth", "AUDIO_SILENCE_CLEARED peak=" + std::to_string(static_cast<int>(max_db)) + " dBFS");
             }
-            consecutive_silent_frames_ = 0;
+            consecutive_silent_frames_.store(0, std::memory_order_relaxed);
         }
     }
 
@@ -1264,6 +1610,38 @@ EngineTelemetry PlaylistEngine::GetTelemetry() const {
         t.frame_pool_overflows = pool_->OverflowAllocations();
     }
     t.ingest = mxf_writer_.GetStatus();
+
+    const double fps = static_cast<double>(std::max(1, config_.format.fps_num)) /
+                       static_cast<double>(std::max(1, config_.format.fps_den));
+    t.black_alarm_active = black_alarm_active_.load(std::memory_order_relaxed);
+    t.black_screen_sec = static_cast<double>(consecutive_black_frames_.load(std::memory_order_relaxed)) / fps;
+    t.freeze_alarm_active = freeze_alarm_active_.load(std::memory_order_relaxed);
+    t.freeze_frame_sec = static_cast<double>(consecutive_frozen_frames_.load(std::memory_order_relaxed)) / fps;
+    t.decode_stall_alarm_active = decode_stall_alarm_active_.load(std::memory_order_relaxed);
+    t.decode_stall_sec = static_cast<double>(consecutive_underrun_frames_.load(std::memory_order_relaxed)) / fps;
+    t.silence_alarm_active = silence_alarm_active_.load(std::memory_order_relaxed);
+    t.audio_silence_sec = static_cast<double>(consecutive_silent_frames_.load(std::memory_order_relaxed)) / fps;
+    t.failsafe_loop_active = failsafe_loop_active_.load(std::memory_order_relaxed);
+    t.failsafe_clip_path = config_.failsafe_clip_path;
+    t.auto_skip_count = auto_skip_count_.load(std::memory_order_relaxed);
+
+    if (t.decode_stall_alarm_active) {
+        t.active_alarm_code = "DECODE_STALL";
+        t.active_alarm_message = "DEKODER KILITLENMESI / BUFFER DURDU";
+    } else if (t.black_alarm_active) {
+        t.active_alarm_code = "BLACK_SCREEN";
+        t.active_alarm_message = "YAYINDA SIYAH EKRAN ALGILANDI";
+    } else if (t.freeze_alarm_active) {
+        t.active_alarm_code = "FREEZE_FRAME";
+        t.active_alarm_message = "YAYIN GORUNTUSU DONDU";
+    } else if (t.failsafe_loop_active) {
+        t.active_alarm_code = "FAILSAFE_LOOP";
+        t.active_alarm_message = "ACIL DOLGU (INTRO) YAYINDA";
+    } else if (t.silence_alarm_active) {
+        t.active_alarm_code = "AUDIO_SILENCE";
+        t.active_alarm_message = "YAYIN SESI KESILDI (SESSIZLIK)";
+    }
+
     return t;
 }
 
@@ -1273,8 +1651,8 @@ void PlaylistEngine::ResetHealthCounters() {
     audio_shortfall_frames_.store(0, std::memory_order_relaxed);
     audio_silence_frames_.store(0, std::memory_order_relaxed);
     audio_clip_frames_.store(0, std::memory_order_relaxed);
-    consecutive_silent_frames_ = 0;
-    silence_alarm_active_ = false;
+    auto_skip_count_.store(0, std::memory_order_relaxed);
+    ResetWatchdogCounters();
     {
         std::lock_guard<std::mutex> tl(telemetry_mutex_);
         decode_ms_sum_ = 0.0;

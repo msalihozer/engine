@@ -87,6 +87,11 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
     private bool _genlockWasLocked = true;
     private bool _sdiInWasLocked = true;
     private bool _bypassWasEngaged;
+    private bool _blackAlarmWasActive;
+    private bool _freezeAlarmWasActive;
+    private bool _decodeStallWasActive;
+    private bool _failsafeLoopWasActive;
+    private long _lastAutoSkipCount = -1;
     private long _lastOutputDroppedFrames = -1;
     private double _lastPeakJitterMs = -1;
     private DateTime _silenceRunStartUtc = DateTime.MinValue;
@@ -124,7 +129,7 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
 
         // Log service startup into system_events + sistem_log CSV
         await EmitSystemEventAsync("INFO", "TRANSFER_SERVICE", _cfg.Current.NodeId, "svc-transfer", "SERVICE_START",
-            "BroadcastTransferService v2.0 (As-Run, Grafik, Teknik ve Sistem Log Toplayıcı) başlatıldı.", stoppingToken);
+            "BroadcastTransferService v2.0.3 (As-Run, Grafik, Watchdog Teknik ve Sistem Log Toplayıcı) başlatıldı.", stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -199,6 +204,14 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
         bool liveOverride = GetBool(r, "live_override");
         bool emergencySlate = GetBool(r, "emergency_slate");
         long clipDurFrames = GetLong(r, "clip_duration_frames");
+        bool blackAlarmActive = GetBool(r, "black_alarm_active");
+        double blackScreenSec = GetDouble(r, "black_screen_sec");
+        bool freezeAlarmActive = GetBool(r, "freeze_alarm_active");
+        double freezeFrameSec = GetDouble(r, "freeze_frame_sec");
+        bool decodeStallActive = GetBool(r, "decode_stall_alarm_active");
+        double decodeStallSec = GetDouble(r, "decode_stall_sec");
+        bool failsafeLoopActive = GetBool(r, "failsafe_loop_active");
+        long autoSkipCount = GetLong(r, "auto_skip_count");
 
         double vuL = -96.0, vuR = -96.0;
         if (r.TryGetProperty("program_vu_dbfs", out var vuEl) && vuEl.ValueKind == JsonValueKind.Array && vuEl.GetArrayLength() >= 2)
@@ -430,6 +443,56 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
                 ctxTitle, ctxFile, 0, 1, "Donanım Bypass Rölesi devreye girdi!", ct);
         }
         _bypassWasEngaged = bypassRelay;
+
+        // Self-Healing Video Watchdog & Failsafe Intro Alarms (v1.5.3 Engine)
+        if (!_blackAlarmWasActive && blackAlarmActive)
+        {
+            await EmitTechnicalEventAsync(nowLocal, channel, "CRITICAL", "BLACK_SCREEN",
+                ctxTitle, ctxFile, blackScreenSec, blackScreenSec,
+                $"Yayında siyah ekran algılandı ({blackScreenSec:F1} sn) — Klip: {ctxTitle}", ct);
+        }
+        _blackAlarmWasActive = blackAlarmActive;
+
+        if (!_freezeAlarmWasActive && freezeAlarmActive)
+        {
+            await EmitTechnicalEventAsync(nowLocal, channel, "CRITICAL", "FREEZE_FRAME",
+                ctxTitle, ctxFile, freezeFrameSec, freezeFrameSec,
+                $"Yayın görüntüsü dondu ({freezeFrameSec:F1} sn) — Klip: {ctxTitle}", ct);
+        }
+        _freezeAlarmWasActive = freezeAlarmActive;
+
+        if (!_decodeStallWasActive && decodeStallActive)
+        {
+            await EmitTechnicalEventAsync(nowLocal, channel, "CRITICAL", "DECODE_STALL",
+                ctxTitle, ctxFile, decodeStallSec, decodeStallSec,
+                $"Dekoder kilitlenmesi / buffer durması algılandı ({decodeStallSec:F1} sn) — Klip: {ctxTitle}", ct);
+        }
+        _decodeStallWasActive = decodeStallActive;
+
+        if (_lastAutoSkipCount < 0)
+        {
+            _lastAutoSkipCount = autoSkipCount;
+        }
+        else if (autoSkipCount > _lastAutoSkipCount)
+        {
+            long skippedDelta = autoSkipCount - _lastAutoSkipCount;
+            _lastAutoSkipCount = autoSkipCount;
+            await EmitTechnicalEventAsync(nowLocal, channel, "CRITICAL", "AUTO_SKIP_RECOVERY",
+                ctxTitle, ctxFile, 0, skippedDelta,
+                $"Otomatik kurtarma: Sorunlu klip atlandı (+{skippedDelta}), sıradaki yayına geçildi — Aktif: {ctxTitle}", ct);
+        }
+        else if (autoSkipCount < _lastAutoSkipCount)
+        {
+            _lastAutoSkipCount = autoSkipCount;
+        }
+
+        if (!_failsafeLoopWasActive && failsafeLoopActive)
+        {
+            await EmitTechnicalEventAsync(nowLocal, channel, "CRITICAL", "FAILSAFE_INTRO_ACTIVE",
+                ctxTitle, ctxFile, 0, 1,
+                $"Acil dolgu (Semerkand Intro döngüsü) yayına girdi! Kaynak: {activeSource}", ct);
+        }
+        _failsafeLoopWasActive = failsafeLoopActive;
 
         if (diskFreeGb < _cfg.Current.MinTargetFreeSpaceGb && (DateTime.UtcNow - _lastDiskAlarmUtc).TotalMinutes > 10)
         {

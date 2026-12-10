@@ -96,6 +96,21 @@ struct EngineTelemetry {
     std::array<float, kMaxAudioChannels> program_vu_dbfs{};
     std::array<float, kMaxAudioChannels> sdi_in_vu_dbfs{};
     IngestStatus ingest;
+
+    // Self-Healing Broadcast Watchdog & Failsafe Loop Telemetry
+    bool black_alarm_active = false;
+    double black_screen_sec = 0.0;
+    bool freeze_alarm_active = false;
+    double freeze_frame_sec = 0.0;
+    bool decode_stall_alarm_active = false;
+    double decode_stall_sec = 0.0;
+    bool silence_alarm_active = false;
+    double audio_silence_sec = 0.0;
+    bool failsafe_loop_active = false;
+    std::string failsafe_clip_path;
+    uint64_t auto_skip_count = 0;
+    std::string active_alarm_code;
+    std::string active_alarm_message;
 };
 
 // Dedicated background decoder slot feeding a wait-free SPSC ring buffer.
@@ -203,10 +218,15 @@ private:
     int FindItemIndexLocked(const std::string& item_id) const;
     int FindNextRunnableIndexLocked(int after_index) const;
     void TriggerPrerollNextLocked();
+    void RequestFailsafeSlotLoad();
+    void RequestFailsafeSlotUnload();
     void PrerollWorkerLoop();
-    void AdvanceToNextOnAir();
+    void AdvanceToNextOnAir(bool from_fault = false, const std::string& fault_reason = "");
+    void ResetWatchdogCounters();
+    void AnalyzeVideoWatchdog(const MediaFramePtr& frame, bool is_playing_clip, bool is_playing_live, bool is_underrun_hold,
+                              bool& trigger_autoskip_out, std::string& skip_reason_out);
     void ApplyItemLogoIfConfigured(const PlaylistItem& item);
-    MediaFramePtr MakeFailsafeFrame(int64_t output_seq, const std::string& reason);
+    MediaFramePtr MakeFailsafeFrame(int64_t output_seq, const std::string& reason, bool allow_failsafe_clip = false);
     MediaFramePtr MakeHoldOrBlackFrame(int64_t output_seq, const MediaFramePtr& hold_src, const std::string& reason);
     std::string GenerateItemId();
 
@@ -214,6 +234,7 @@ private:
     std::shared_ptr<FramePool> pool_;
 
     std::unique_ptr<DecoderSlot> slots_[2];
+    std::unique_ptr<DecoderSlot> failsafe_slot_;
     int active_slot_idx_ = 0;
     int standby_slot_idx_ = 1;
 
@@ -233,20 +254,25 @@ private:
     TransportState transport_state_ = TransportState::Stopped;
     bool live_override_ = false;
     bool emergency_slate_ = false;
+    bool rundown_exhausted_failsafe_ = false;
     int64_t active_live_elapsed_frames_ = 0;
     int64_t active_clip_played_frames_ = 0;
     MediaFramePtr paused_hold_frame_;
 
-    // Background preroll thread (so real-time audio/video output thread NEVER touches disk!)
+    // Background preroll & failsafe-loader thread (real-time SDI thread NEVER touches disk!)
     std::mutex preroll_mutex_;
     std::condition_variable preroll_cv_;
     bool preroll_stop_ = false;
     bool preroll_pending_ = false;
     PlaylistItem preroll_target_item_;
     int preroll_target_slot_ = 1;
+    bool failsafe_load_pending_ = false;
+    bool failsafe_unload_pending_ = false;
+    std::atomic<bool> failsafe_loop_active_{false};
+    int64_t last_failsafe_retry_ms_ = 0;
     std::thread preroll_thread_;
 
-    // Telemetry counters
+    // Telemetry & Watchdog counters
     std::atomic<uint64_t> total_program_frames_{0};
     std::atomic<uint64_t> total_capture_frames_{0};
     std::atomic<uint64_t> underrun_frames_{0};
@@ -254,8 +280,17 @@ private:
     std::atomic<uint64_t> audio_shortfall_frames_{0};
     std::atomic<uint64_t> audio_silence_frames_{0};
     std::atomic<uint64_t> audio_clip_frames_{0};
-    uint64_t consecutive_silent_frames_ = 0;
-    bool silence_alarm_active_ = false;
+    std::atomic<uint64_t> auto_skip_count_{0};
+    std::atomic<uint64_t> consecutive_silent_frames_{0};
+    std::atomic<bool> silence_alarm_active_{false};
+    std::atomic<uint64_t> consecutive_black_frames_{0};
+    std::atomic<bool> black_alarm_active_{false};
+    std::atomic<uint64_t> consecutive_frozen_frames_{0};
+    std::atomic<bool> freeze_alarm_active_{false};
+    std::atomic<uint64_t> consecutive_underrun_frames_{0};
+    std::atomic<bool> decode_stall_alarm_active_{false};
+    std::array<uint8_t, 144> prev_luma_samples_{};
+    bool has_prev_luma_samples_ = false;
     double decode_ms_sum_ = 0.0;
     uint64_t decode_ms_count_ = 0;
     double max_decode_ms_ = 0.0;

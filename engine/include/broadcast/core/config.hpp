@@ -41,11 +41,20 @@ struct EngineConfig {
     int ingest_segment_minutes = 60;
     std::string ingest_default_source = "sdi_in"; // "sdi_in" | "program"
 
-    // Failsafe
+    // Failsafe & Self-Healing Broadcast Watchdog
     std::string failsafe_mode = "ebu_bars"; // "ebu_bars" | "black" | "slate"
+    std::string failsafe_clip_path = "D:\\Clips\\SEMERKAND_intro_v3_2014.mxf";
     bool failsafe_tone_enabled = false;
     bool auto_resume_state = true;
     int decode_timeout_ms = 200;
+    int black_alarm_sec = 5;
+    int black_autoskip_sec = 15;
+    int freeze_alarm_sec = 8;
+    int freeze_autoskip_sec = 15;
+    int decode_stall_alarm_ms = 1500;
+    int decode_stall_autoskip_ms = 3000;
+    int silence_alarm_sec = 5;
+    bool auto_skip_on_fault = true;
 
     // IPC
     std::string ipc_bind_address = "127.0.0.1";

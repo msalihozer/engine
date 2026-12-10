@@ -70,6 +70,7 @@ public sealed class ControllerSettings
     public string SmbUsername { get; set; } = @"merkez\tv.admin";
     public string SmbPasswordDpapi { get; set; } = "";
     public bool AutoCheckOnStartup { get; set; } = true;
+    public bool AlarmSoundEnabled { get; set; } = true;
     public List<string> HiddenPlaylistColumns { get; set; } = new();
     public List<ClockPresetDto> ClockPresets { get; set; } = new();
     public List<ImsakiyePresetDto> ImsakiyePresets { get; set; } = new();

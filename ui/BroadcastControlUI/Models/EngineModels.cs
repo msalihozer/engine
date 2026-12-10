@@ -44,6 +44,20 @@ public sealed class EngineStatusDto
     [JsonPropertyName("frame_pool_in_use")] public int FramePoolInUse { get; set; }
     [JsonPropertyName("frame_pool_capacity")] public int FramePoolCapacity { get; set; }
 
+    [JsonPropertyName("black_alarm_active")] public bool BlackAlarmActive { get; set; }
+    [JsonPropertyName("black_screen_sec")] public double BlackScreenSec { get; set; }
+    [JsonPropertyName("freeze_alarm_active")] public bool FreezeAlarmActive { get; set; }
+    [JsonPropertyName("freeze_frame_sec")] public double FreezeFrameSec { get; set; }
+    [JsonPropertyName("decode_stall_alarm_active")] public bool DecodeStallAlarmActive { get; set; }
+    [JsonPropertyName("decode_stall_sec")] public double DecodeStallSec { get; set; }
+    [JsonPropertyName("silence_alarm_active")] public bool SilenceAlarmActive { get; set; }
+    [JsonPropertyName("audio_silence_sec")] public double AudioSilenceSec { get; set; }
+    [JsonPropertyName("failsafe_loop_active")] public bool FailsafeLoopActive { get; set; }
+    [JsonPropertyName("failsafe_clip_path")] public string FailsafeClipPath { get; set; } = "";
+    [JsonPropertyName("auto_skip_count")] public long AutoSkipCount { get; set; }
+    [JsonPropertyName("active_alarm_code")] public string ActiveAlarmCode { get; set; } = "";
+    [JsonPropertyName("active_alarm_message")] public string ActiveAlarmMessage { get; set; } = "";
+
     [JsonPropertyName("program_vu_dbfs")] public double[] ProgramVuDbfs { get; set; } = new double[8];
     [JsonPropertyName("sdi_in_vu_dbfs")] public double[] SdiInVuDbfs { get; set; } = new double[8];
 

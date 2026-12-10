@@ -16,44 +16,71 @@
             <RowDefinition Height="26"/>
         </Grid.RowDefinitions>
 
-        <!-- TOP CHANNEL TITLE, THEME (DARK/LIGHT) & LANGUAGE (TR/EN) STRIP -->
-        <Border Grid.Row="0" Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="10,5">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                    <!-- Dark / Light Theme Toggle Pill -->
-                    <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ThemeDarkBtn" Content="🌙" Tag="DARK" Width="30" Height="22" Padding="0" FontSize="11"
-                                    Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" BorderThickness="0" Click="ThemeSwitchBtn_Click" ToolTip="Koyu Tema (Dark Mode)"/>
-                            <Button x:Name="ThemeLightBtn" Content="☀" Tag="LIGHT" Width="30" Height="22" Padding="0" FontSize="12"
-                                    Style="{StaticResource McrButton}" Background="Transparent" BorderThickness="0" Click="ThemeSwitchBtn_Click" ToolTip="Açık Tema (Light Mode)"/>
-                        </StackPanel>
-                    </Border>
-                    <!-- TR / EN Language Toggle Pill -->
-                    <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="LangTrBtn" Content="TR" Tag="TR" Width="32" Height="22" Padding="0" FontSize="11" FontWeight="Bold"
-                                    Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" BorderThickness="0" Click="LanguageSwitchBtn_Click" ToolTip="Türkçe Arayüz"/>
-                            <Button x:Name="LangEnBtn" Content="EN" Tag="EN" Width="32" Height="22" Padding="0" FontSize="11" FontWeight="Bold"
-                                    Style="{StaticResource McrButton}" Background="Transparent" BorderThickness="0" Click="LanguageSwitchBtn_Click" ToolTip="English UI"/>
-                        </StackPanel>
-                    </Border>
-                    <TextBlock x:Name="ChannelTitleText" Text="Semerkand-TV" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                </StackPanel>
+        <!-- TOP CHANNEL TITLE, THEME (DARK/LIGHT), LANGUAGE (TR/EN) & FLASHING BROADCAST ALARM BANNER -->
+        <StackPanel Grid.Row="0">
+            <Border Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="10,5">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <!-- Audible Alarm Armed / Muted Toggle Pill -->
+                        <Button x:Name="BtnTopAlarmSound" Content="🔊 Alarm Sesi" Height="26" Padding="8,0" FontSize="11" FontWeight="SemiBold" Margin="0,0,8,0"
+                                Style="{StaticResource McrButton}" Click="ToggleAlarmSoundBtn_Click" ToolTip="Siyah ekran / donma / sessizlik / acil dolgu alarmlarında sesli uyarıyı aç/kapat"/>
+                        <!-- Dark / Light Theme Toggle Pill -->
+                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="ThemeDarkBtn" Content="🌙" Tag="DARK" Width="30" Height="22" Padding="0" FontSize="11"
+                                        Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" BorderThickness="0" Click="ThemeSwitchBtn_Click" ToolTip="Koyu Tema (Dark Mode)"/>
+                                <Button x:Name="ThemeLightBtn" Content="☀" Tag="LIGHT" Width="30" Height="22" Padding="0" FontSize="12"
+                                        Style="{StaticResource McrButton}" Background="Transparent" BorderThickness="0" Click="ThemeSwitchBtn_Click" ToolTip="Açık Tema (Light Mode)"/>
+                            </StackPanel>
+                        </Border>
+                        <!-- TR / EN Language Toggle Pill -->
+                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="LangTrBtn" Content="TR" Tag="TR" Width="32" Height="22" Padding="0" FontSize="11" FontWeight="Bold"
+                                        Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" BorderThickness="0" Click="LanguageSwitchBtn_Click" ToolTip="Türkçe Arayüz"/>
+                                <Button x:Name="LangEnBtn" Content="EN" Tag="EN" Width="32" Height="22" Padding="0" FontSize="11" FontWeight="Bold"
+                                        Style="{StaticResource McrButton}" Background="Transparent" BorderThickness="0" Click="LanguageSwitchBtn_Click" ToolTip="English UI"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="ChannelTitleText" Text="Semerkand-TV" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    </StackPanel>
 
-                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border x:Name="ConnectionDot" Width="10" Height="10" CornerRadius="5" Background="#E53935" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="TopConnectionLabel" Text="OFFLINE" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource StatusErrFg}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <Border x:Name="TopTallyBadge" Background="#334155" CornerRadius="3" Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="TopTallyText" Text="HAZIR" FontWeight="Bold" FontSize="11" Foreground="White"/>
-                    </Border>
-                    <TextBlock x:Name="TopGenlockText" Text="REF: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <TextBlock x:Name="TopMamBadge" Text="MAM: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <TextBlock x:Name="TopOrchBadge" Text="MERKEZ: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <TextBlock x:Name="TopTransfer202Badge" Text="TRANSFER: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                </WrapPanel>
-            </DockPanel>
-        </Border>
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="ConnectionDot" Width="10" Height="10" CornerRadius="5" Background="#E53935" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TopConnectionLabel" Text="OFFLINE" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource StatusErrFg}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Border x:Name="TopTallyBadge" Background="#334155" CornerRadius="3" Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="TopTallyText" Text="HAZIR" FontWeight="Bold" FontSize="11" Foreground="White"/>
+                        </Border>
+                        <TextBlock x:Name="TopGenlockText" Text="REF: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="TopMamBadge" Text="MAM: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="TopOrchBadge" Text="MERKEZ: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="TopTransfer202Badge" Text="TRANSFER: --" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- FLASHING MCR CRITICAL BROADCAST ALARM BANNER (ZERO CPU WHEN HEALTHY / COLLAPSED) -->
+            <Border x:Name="BroadcastAlarmBanner" Visibility="Collapsed"
+                    Background="#DC2626" BorderBrush="#FCA5A5" BorderThickness="0,0,0,2" Padding="12,7">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button x:Name="BtnAckBroadcastAlarm" Content="🔇 Sesi Sustur / Onayla (ACK)"
+                                Style="{StaticResource McrButton}" Background="#111827" Foreground="White" BorderBrush="#FDE047"
+                                Padding="12,5" FontSize="12" FontWeight="Bold" Margin="0,0,6,0" Click="AckBroadcastAlarmBtn_Click"/>
+                        <Button x:Name="BtnBannerAlarmSound" Content="🔊 Ses: AÇIK"
+                                Style="{StaticResource McrButton}" Background="#374151" Foreground="White" BorderBrush="#D1D5DB"
+                                Padding="9,5" FontSize="11" Click="ToggleAlarmSoundBtn_Click"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="BroadcastAlarmBadge" Background="#111827" BorderBrush="#FDE047" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="BroadcastAlarmBadgeText" Text="🚨 YAYIN ALARMI" Foreground="#FDE047" FontSize="12" FontWeight="ExtraBold"/>
+                        </Border>
+                        <TextBlock x:Name="BroadcastAlarmTitleText" Text="YAYIN HATASI ALGILANDI" Foreground="White" FontSize="14" FontWeight="ExtraBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="BroadcastAlarmDetailText" Text="" Foreground="#FEF2F2" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
 
         <!-- MAIN WORKSPACE: FLEX PLAYOUT DECK + SPLITTER + RIGHT DOCKED TOOL WINDOWS + FAR-RIGHT RAIL -->
         <Grid Grid.Row="1">

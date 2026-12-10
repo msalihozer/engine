@@ -399,6 +399,20 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["frame_pool_in_use"] = static_cast<int64_t>(t.frame_pool_in_use);
         res["frame_pool_capacity"] = static_cast<int64_t>(t.frame_pool_capacity);
 
+        res["black_alarm_active"] = t.black_alarm_active;
+        res["black_screen_sec"] = t.black_screen_sec;
+        res["freeze_alarm_active"] = t.freeze_alarm_active;
+        res["freeze_frame_sec"] = t.freeze_frame_sec;
+        res["decode_stall_alarm_active"] = t.decode_stall_alarm_active;
+        res["decode_stall_sec"] = t.decode_stall_sec;
+        res["silence_alarm_active"] = t.silence_alarm_active;
+        res["audio_silence_sec"] = t.audio_silence_sec;
+        res["failsafe_loop_active"] = t.failsafe_loop_active;
+        res["failsafe_clip_path"] = t.failsafe_clip_path;
+        res["auto_skip_count"] = t.auto_skip_count;
+        res["active_alarm_code"] = t.active_alarm_code;
+        res["active_alarm_message"] = t.active_alarm_message;
+
         JsonValue pvu = JsonValue::MakeArray();
         JsonValue ivu = JsonValue::MakeArray();
         for (int i = 0; i < 8; ++i) {

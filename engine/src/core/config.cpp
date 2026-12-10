@@ -69,9 +69,18 @@ EngineConfig EngineConfig::LoadFromFile(const std::string& path, std::string* er
 
     if (const auto* fs = root.Find("failsafe")) {
         if (auto* v = fs->Find("mode")) cfg.failsafe_mode = v->AsString(cfg.failsafe_mode);
+        if (auto* v = fs->Find("clip_path")) cfg.failsafe_clip_path = v->AsString(cfg.failsafe_clip_path);
         if (auto* v = fs->Find("tone_enabled")) cfg.failsafe_tone_enabled = v->AsBool(cfg.failsafe_tone_enabled);
         if (auto* v = fs->Find("auto_resume_state")) cfg.auto_resume_state = v->AsBool(cfg.auto_resume_state);
         if (auto* v = fs->Find("decode_timeout_ms")) cfg.decode_timeout_ms = static_cast<int>(v->AsInt(cfg.decode_timeout_ms));
+        if (auto* v = fs->Find("black_alarm_sec")) cfg.black_alarm_sec = static_cast<int>(v->AsInt(cfg.black_alarm_sec));
+        if (auto* v = fs->Find("black_autoskip_sec")) cfg.black_autoskip_sec = static_cast<int>(v->AsInt(cfg.black_autoskip_sec));
+        if (auto* v = fs->Find("freeze_alarm_sec")) cfg.freeze_alarm_sec = static_cast<int>(v->AsInt(cfg.freeze_alarm_sec));
+        if (auto* v = fs->Find("freeze_autoskip_sec")) cfg.freeze_autoskip_sec = static_cast<int>(v->AsInt(cfg.freeze_autoskip_sec));
+        if (auto* v = fs->Find("decode_stall_alarm_ms")) cfg.decode_stall_alarm_ms = static_cast<int>(v->AsInt(cfg.decode_stall_alarm_ms));
+        if (auto* v = fs->Find("decode_stall_autoskip_ms")) cfg.decode_stall_autoskip_ms = static_cast<int>(v->AsInt(cfg.decode_stall_autoskip_ms));
+        if (auto* v = fs->Find("silence_alarm_sec")) cfg.silence_alarm_sec = static_cast<int>(v->AsInt(cfg.silence_alarm_sec));
+        if (auto* v = fs->Find("auto_skip_on_fault")) cfg.auto_skip_on_fault = v->AsBool(cfg.auto_skip_on_fault);
     }
 
     if (const auto* ipc = root.Find("ipc")) {
@@ -192,9 +201,18 @@ bool EngineConfig::SaveToFile(const std::string& path, std::string* error_out) c
 
     JsonValue fs = JsonValue::MakeObject();
     fs["mode"] = failsafe_mode;
+    fs["clip_path"] = failsafe_clip_path;
     fs["tone_enabled"] = failsafe_tone_enabled;
     fs["auto_resume_state"] = auto_resume_state;
     fs["decode_timeout_ms"] = decode_timeout_ms;
+    fs["black_alarm_sec"] = black_alarm_sec;
+    fs["black_autoskip_sec"] = black_autoskip_sec;
+    fs["freeze_alarm_sec"] = freeze_alarm_sec;
+    fs["freeze_autoskip_sec"] = freeze_autoskip_sec;
+    fs["decode_stall_alarm_ms"] = decode_stall_alarm_ms;
+    fs["decode_stall_autoskip_ms"] = decode_stall_autoskip_ms;
+    fs["silence_alarm_sec"] = silence_alarm_sec;
+    fs["auto_skip_on_fault"] = auto_skip_on_fault;
     root["failsafe"] = std::move(fs);
 
     JsonValue ipc = JsonValue::MakeObject();

@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         LogsGrid.ItemsSource = _visibleLogs;
 
         InitializeExtendedPanels();
+        InitializeBroadcastAlarmSystem();
         ApplySettingsToUi();
         InitializeDailySyncFeature();
         _ctrlLog.Info("Controller", $"MCR Playout Controller başlatıldı ({_settings.ChannelName}).");
@@ -116,6 +117,7 @@ public partial class MainWindow : Window
         {
             _clockTimer.Stop();
             _telemetryTimer.Stop();
+            ShutdownBroadcastAlarmSystem();
             ShutdownExtendedPanels();
             foreach (var w in _floatingWindows.Values.ToList())
             {
@@ -420,6 +422,7 @@ public partial class MainWindow : Window
             ? $"BAĞLI ({_settings.EngineHost}:{_settings.EnginePort} • SDI {_settings.SdiOutputChannel})"
             : $"OFFLINE ({_settings.EngineHost}:{_settings.EnginePort})";
         TopConnectionLabel.Foreground = connected ? ThemeOkBrush : ThemeErrBrush;
+        if (!connected) UpdateBroadcastAlarmOffline();
     }
 
     private void UpdateWallClockTile()
@@ -581,6 +584,7 @@ public partial class MainWindow : Window
 
         if (st.Graphics != null) UpdateCgTallyButtons(st.Graphics);
         UpdateProgramMonitorTelemetry(st);
+        UpdateBroadcastAlarmState(st);
 
         // Bottom Telemetry & Settings Live KPI Cards
         var up = TimeSpan.FromSeconds(Math.Max(0, st.System.UptimeSeconds));
