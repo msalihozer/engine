@@ -172,8 +172,31 @@
                     </Border>
                 </UniformGrid>
 
-                <!-- ON-DEMAND LIVE PROGRAM MONITOR (ZERO-IMPACT ON SDI 1 — ONLY POLLS WHEN OPENED!) -->
-                <Border Grid.Row="1" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Margin="9,0,9,4">
+                <!-- MARK COUNTDOWN STRIP + ON-DEMAND LIVE PROGRAM MONITOR -->
+                <StackPanel Grid.Row="1" Margin="9,0,9,4">
+                    <!-- MARK (İŞARET) CANLI GERİ SAYIM ŞERİDİ (EN AZ 1 SATIR İŞARETLİ OLUNCA OTOMATİK AÇILIR) -->
+                    <Border x:Name="MarkCountdownBar" Visibility="Collapsed"
+                            Background="{DynamicResource BgTile}" BorderBrush="#D97706" BorderThickness="1,2,1,1"
+                            CornerRadius="5" Padding="10,5" Margin="0,0,0,4">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <TextBlock x:Name="MarkExtraCountText" Text="" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Button x:Name="BtnGoToMark" Content="🎯 İşarete Git" Style="{StaticResource McrButton}" Padding="8,3" FontSize="11" Margin="0,0,4,0" Click="GoToNextMarkBtn_Click" ToolTip="Sıradaki işaretli (MARK) satıra git"/>
+                                <Button x:Name="BtnClearMarks" Content="✕ İşareti Kaldır" Style="{StaticResource McrButton}" Padding="8,3" FontSize="11" Click="ClearAllMarksBtn_Click" ToolTip="Tüm işaretleri (MARK) temizle"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="#D97706" CornerRadius="3" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblMarkCountdownTitle" Text="🔖 İŞARETE KALAN (MARK)" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                </Border>
+                                <TextBlock x:Name="MarkCountdownTimeText" Text="00:00:00" FontFamily="Consolas" FontSize="22" FontWeight="Bold" Foreground="#F59E0B" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBlock x:Name="MarkTargetTitleText" Text="--" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="MarkTargetClockText" Text="" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- ON-DEMAND LIVE PROGRAM MONITOR (ZERO-IMPACT ON SDI 1 — ONLY POLLS WHEN OPENED!) -->
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5">
                     <StackPanel>
                         <DockPanel Margin="8,4">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -212,7 +235,8 @@
                             </Border>
                         </Grid>
                     </StackPanel>
-                </Border>
+                    </Border>
+                </StackPanel>
 
                 <!-- BALANCED FLEX TOOLBAR ABOVE PLAYLIST (3 CLEAN GROUPS, WRAPS ON SMALL SCREENS) -->
                 <Border Grid.Row="2" Background="{DynamicResource BgToolbar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,1" Padding="8,6">
@@ -257,6 +281,7 @@
                                     <Button x:Name="BtnCopy" Content="📋 Kopyala" Style="{StaticResource McrButton}" Padding="9,6" Margin="0,0,4,0" Click="CopySelectedBtn_Click"/>
                                     <Button x:Name="BtnPaste" Content="📌 Yapıştır" Style="{StaticResource McrButton}" Padding="9,6" Margin="0,0,6,0" Click="PasteBelowBtn_Click"/>
                                     <Button x:Name="BtnInsertLive" Content="🔴 Canlı Ekle" Style="{StaticResource McrButton}" Background="#991B1B" Foreground="White" BorderBrush="#EF4444" Padding="9,6" Margin="0,0,4,0" Click="InsertLiveBelowBtn_Click"/>
+                                    <Button x:Name="BtnToggleMark" Content="🔖 İşaretle" Style="{StaticResource McrButton}" Background="#92400E" Foreground="White" BorderBrush="#F59E0B" Padding="9,6" Margin="0,0,4,0" Click="ToggleMarkSelected_Click" ToolTip="Seçili satırı işaretle / işaret kaldır (Ctrl+M) — İşarete kalan süreyi gösterir"/>
                                     <Button x:Name="BtnGoToOnAir" Content="🎯 Yayına Git" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#22C55E" Padding="9,6" Click="GoToOnAirBtn_Click"/>
                                 </StackPanel>
                             </Border>
@@ -279,6 +304,8 @@
                         <ContextMenu Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderSubtle}"
                                      Opened="PlaylistContextMenu_Opening">
                             <MenuItem x:Name="CtxGoToOnAir" Header="🎯 Oynayan Klibe Git (Ctrl+G)" FontWeight="SemiBold" Click="GoToOnAirBtn_Click"/>
+                            <MenuItem x:Name="CtxToggleMark" Header="🔖 İşaretle (Mark / Kalan Süre) — Ctrl+M"
+                                      Background="#92400E" Foreground="#FFFFFF" FontWeight="SemiBold" Click="ToggleMarkSelected_Click"/>
                             <Separator/>
                             <MenuItem x:Name="CtxCopy" Header="📋 Kopyala (Ctrl+C)" Click="CopySelectedBtn_Click"/>
                             <MenuItem x:Name="CtxPaste" Header="📌 Yapıştır (Ctrl+V)" Click="PasteBelowBtn_Click"/>

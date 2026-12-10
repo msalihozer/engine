@@ -398,6 +398,7 @@ public sealed class PlaylistItemDto
     // Computed display fields for Cinegy-style Rundown Grid
     [JsonIgnore] public int RowNumber { get; set; }
     [JsonIgnore] public string StartTimeText { get; set; } = "";
+    [JsonIgnore] public bool IsMarked { get; set; }
 
     [JsonIgnore]
     public string NameText => !string.IsNullOrWhiteSpace(Title)
@@ -501,9 +502,11 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (FileMissing || State == "ERROR") return "✖";
-            if (HasWarning) return "⚠";
-            if (IsLiveRow) return "● LIVE";
+            string prefix = IsMarked ? "🔖 " : "";
+            if (FileMissing || State == "ERROR") return prefix + "✖";
+            if (HasWarning) return prefix + "⚠";
+            if (IsLiveRow) return prefix + "● LIVE";
+            if (IsMarked) return "🔖 MARK";
             if (Loop) return "↻";
             return "";
         }
@@ -517,6 +520,7 @@ public sealed class PlaylistItemDto
             if (FileMissing || State == "ERROR") return "#DC2626";
             if (HasWarning) return "#D97706";
             if (IsLiveRow) return "#DC2626";
+            if (IsMarked) return "#D97706";
             if (Loop) return "#0284C7";
             return "Transparent";
         }
@@ -530,6 +534,7 @@ public sealed class PlaylistItemDto
             if (FileMissing || State == "ERROR") return "#F87171";
             if (HasWarning) return "#FBBF24";
             if (IsLiveRow) return "#FCA5A5";
+            if (IsMarked) return "#FDE68A";
             if (Loop) return "#38BDF8";
             return "Transparent";
         }
@@ -540,7 +545,7 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            if (FileMissing || State == "ERROR" || HasWarning || IsLiveRow || Loop) return "#FFFFFF";
+            if (FileMissing || State == "ERROR" || HasWarning || IsLiveRow || IsMarked || Loop) return "#FFFFFF";
             return "Transparent";
         }
     }

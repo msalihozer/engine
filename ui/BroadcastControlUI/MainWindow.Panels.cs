@@ -916,10 +916,77 @@ public partial class MainWindow
         await LoadPlaylistItemIntoPlayerAsync(it, autoPlay: true);
     }
 
+    private void ToggleMarkSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = PlaylistGrid.SelectedItems.OfType<PlaylistItemDto>().ToList();
+        if (selected.Count == 0)
+        {
+            BottomStatusLeft.Text = IsEnglish
+                ? "Select a row in the playlist to mark."
+                : "İşaretlemek (Mark) için yayın listesinden bir satır seçin.";
+            return;
+        }
+
+        bool allMarked = selected.All(x => _markedItemIds.Contains(x.Id));
+        foreach (var it in selected)
+        {
+            if (allMarked)
+            {
+                _markedItemIds.Remove(it.Id);
+                it.IsMarked = false;
+            }
+            else
+            {
+                _markedItemIds.Add(it.Id);
+                it.IsMarked = true;
+            }
+        }
+
+        PlaylistGrid.Items.Refresh();
+        RecalculateRundownTilesAndStartTimes();
+
+        string actionText = allMarked
+            ? $"✕ İşaret (Mark) kaldırıldı ({selected.Count} satır)."
+            : $"🔖 İşaretlendi (Mark): {selected[0].NameText}" + (selected.Count > 1 ? $" (+{selected.Count - 1})" : "");
+        BottomStatusLeft.Text = actionText;
+    }
+
+    private void GoToNextMarkBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_activeNextMarkItemId)) return;
+        var target = _playlist.FirstOrDefault(x => x.Id == _activeNextMarkItemId);
+        if (target == null) return;
+        PlaylistGrid.SelectedItem = target;
+        PlaylistGrid.ScrollIntoView(target);
+    }
+
+    private void ClearAllMarksBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _markedItemIds.Clear();
+        foreach (var it in _playlist) it.IsMarked = false;
+        PlaylistGrid.Items.Refresh();
+        RecalculateRundownTilesAndStartTimes();
+        BottomStatusLeft.Text = IsEnglish ? "All marks cleared." : "Tüm işaretler (Mark) kaldırıldı.";
+    }
+
     private void PlaylistContextMenu_Opening(object sender, RoutedEventArgs e)
     {
-        var clips = PlaylistGrid.SelectedItems
-            .OfType<PlaylistItemDto>()
+        var selAll = PlaylistGrid.SelectedItems.OfType<PlaylistItemDto>().ToList();
+        if (selAll.Count == 0)
+        {
+            CtxToggleMark.IsEnabled = false;
+            CtxToggleMark.Header = IsEnglish ? "🔖 Mark (Countdown)" : "🔖 İşaretle (Mark / Kalan Süre)";
+        }
+        else
+        {
+            CtxToggleMark.IsEnabled = true;
+            bool allMarked = selAll.All(x => _markedItemIds.Contains(x.Id));
+            CtxToggleMark.Header = allMarked
+                ? (IsEnglish ? "✕ Remove Mark (Ctrl+M)" : "✕ İşareti (Mark) Kaldır — Ctrl+M")
+                : (IsEnglish ? "🔖 Mark for Countdown (Ctrl+M)" : "🔖 İşaretle (Mark / Kalan Süre) — Ctrl+M");
+        }
+
+        var clips = selAll
             .Where(x => x.Type != "LIVE" && !string.IsNullOrWhiteSpace(x.FilePath))
             .ToList();
 

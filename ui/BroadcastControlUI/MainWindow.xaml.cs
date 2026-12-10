@@ -38,6 +38,8 @@ public partial class MainWindow : Window
     private string _selectedLogCategory = "ALL";
     private readonly HashSet<string> _openDockedWindows = new();
     private readonly Dictionary<string, Window> _floatingWindows = new();
+    private readonly HashSet<string> _markedItemIds = new(StringComparer.OrdinalIgnoreCase);
+    private string _activeNextMarkItemId = "";
     private bool _settingsUnlocked;
     private double _lastDockWidth = 430;
     private string _searchSource = "MAM";
@@ -613,6 +615,10 @@ public partial class MainWindow : Window
         long breakRemFrames = -1;
         long nextMissingFrames = -1;
         long nextWarningFrames = -1;
+        long nextMarkFrames = -1;
+        PlaylistItemDto? nextMarkItem = null;
+        PlaylistItemDto? onAirMarkItem = null;
+        int totalUpcomingMarks = 0;
         int missingTotal = 0;
         int warningTotal = 0;
 
@@ -623,8 +629,12 @@ public partial class MainWindow : Window
         for (int i = 0; i < _playlist.Count; i++)
         {
             var it = _playlist[i];
+            it.IsMarked = _markedItemIds.Contains(it.Id);
             if (it.FileMissing || it.State == "ERROR") missingTotal++;
             if (it.HasWarning) warningTotal++;
+
+            if (i == activeIdx && it.IsMarked)
+                onAirMarkItem = it;
 
             if (i < startIdx)
             {
@@ -647,6 +657,15 @@ public partial class MainWindow : Window
                 nextMissingFrames = cursorFrames;
             if (nextWarningFrames < 0 && it.HasWarning)
                 nextWarningFrames = cursorFrames;
+            if (it.IsMarked)
+            {
+                totalUpcomingMarks++;
+                if (nextMarkFrames < 0)
+                {
+                    nextMarkFrames = cursorFrames;
+                    nextMarkItem = it;
+                }
+            }
 
             cursorFrames += Math.Max(0, it.DurationFrames);
         }
@@ -678,6 +697,40 @@ public partial class MainWindow : Window
         // TILE 7: Next Warning
         TileNextWarningText.Text = nextWarningFrames >= 0 ? FramesToHms(nextWarningFrames) : "--:--:--";
 
+        // MARK COUNTDOWN STRIP (LIVE COUNTDOWN TO NEXT MARKED EVENT)
+        if (nextMarkItem != null && nextMarkFrames >= 0)
+        {
+            _activeNextMarkItemId = nextMarkItem.Id;
+            MarkCountdownBar.Visibility = Visibility.Visible;
+            MarkCountdownTimeText.Text = FramesToHms(nextMarkFrames);
+            bool urgent = nextMarkFrames <= 60L * 25L; // < 1 min -> vivid red alert!
+            MarkCountdownTimeText.Foreground = urgent
+                ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
+                : (IsLightTheme ? new SolidColorBrush(Color.FromRgb(180, 83, 9)) : new SolidColorBrush(Color.FromRgb(245, 158, 11)));
+            MarkCountdownBar.BorderBrush = urgent
+                ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
+                : new SolidColorBrush(Color.FromRgb(217, 119, 6));
+            MarkTargetTitleText.Text = $"#{nextMarkItem.RowNumber}  {nextMarkItem.NameText}";
+            MarkTargetClockText.Text = $"@ {nextMarkItem.StartTimeText}";
+            MarkExtraCountText.Text = totalUpcomingMarks > 1 ? $"(+{totalUpcomingMarks - 1} işaret daha)" : "";
+        }
+        else if (onAirMarkItem != null)
+        {
+            _activeNextMarkItemId = onAirMarkItem.Id;
+            MarkCountdownBar.Visibility = Visibility.Visible;
+            MarkCountdownTimeText.Text = IsEnglish ? "● ON AIR" : "● YAYINDA";
+            MarkCountdownTimeText.Foreground = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+            MarkCountdownBar.BorderBrush = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+            MarkTargetTitleText.Text = $"#{onAirMarkItem.RowNumber}  {onAirMarkItem.NameText}";
+            MarkTargetClockText.Text = $"Kalan: {FramesToHms(Math.Max(0, _lastClipRemainingFrames))}";
+            MarkExtraCountText.Text = "";
+        }
+        else
+        {
+            _activeNextMarkItemId = "";
+            MarkCountdownBar.Visibility = Visibility.Collapsed;
+        }
+
         BottomStatusLeft.Text = $"Liste: {_playlist.Count} öğe | Eksik Dosya: {missingTotal} | Uyarı: {warningTotal}";
     }
 
@@ -688,6 +741,11 @@ public partial class MainWindow : Window
         var items = JsonSerializer.Deserialize<List<PlaylistItemDto>>(itemsEl.GetRawText()) ?? new();
 
         string? selectedId = (PlaylistGrid.SelectedItem as PlaylistItemDto)?.Id;
+        var liveIds = new HashSet<string>(items.Select(x => x.Id), StringComparer.OrdinalIgnoreCase);
+        _markedItemIds.RemoveWhere(id => !liveIds.Contains(id));
+        foreach (var it in items)
+            it.IsMarked = _markedItemIds.Contains(it.Id);
+
         _suppressPlaylistSelectionChanged = true;
         try
         {
@@ -1279,6 +1337,12 @@ public partial class MainWindow : Window
         if (ctrl && e.Key == Key.G)
         {
             GoToOnAirBtn_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.M && PlaylistGrid.SelectedItems.Count > 0)
+        {
+            ToggleMarkSelected_Click(sender, e);
             e.Handled = true;
             return;
         }

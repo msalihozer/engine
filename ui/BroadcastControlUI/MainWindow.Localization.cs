@@ -267,8 +267,12 @@ public partial class MainWindow
         BtnCut.Content = en ? "✂ Cut" : "✂ Kes";
         BtnCopy.Content = en ? "📋 Copy" : "📋 Kopyala";
         BtnPaste.Content = en ? "📌 Paste" : "📌 Yapıştır";
-        BtnInsertLive.Content = en ? "📡 Add Live" : "📡 Canlı Ekle";
+        BtnInsertLive.Content = en ? "🔴 Add Live" : "🔴 Canlı Ekle";
+        BtnToggleMark.Content = en ? "🔖 Mark" : "🔖 İşaretle";
         BtnGoToOnAir.Content = en ? "🎯 Go to On-Air" : "🎯 Yayına Git";
+        LblMarkCountdownTitle.Text = en ? "🔖 TIME TO MARK" : "🔖 İŞARETE KALAN (MARK)";
+        BtnGoToMark.Content = en ? "🎯 Go to Mark" : "🎯 İşarete Git";
+        BtnClearMarks.Content = en ? "✕ Clear Mark" : "✕ İşareti Kaldır";
 
         LiveOverrideBtn.Content = en ? "LIVE" : "CANLI";
         LiveOverrideBtn.ToolTip = en
@@ -300,6 +304,7 @@ public partial class MainWindow
 
         // Context Menu
         CtxGoToOnAir.Header = en ? "🎯 Go to Playing Clip (Ctrl+G)" : "🎯 Oynayan Klibe Git (Ctrl+G)";
+        CtxToggleMark.Header = en ? "🔖 Mark for Countdown (Ctrl+M)" : "🔖 İşaretle (Mark / Kalan Süre) — Ctrl+M";
         CtxCopy.Header = en ? "📋 Copy (Ctrl+C)" : "📋 Kopyala (Ctrl+C)";
         CtxPaste.Header = en ? "📌 Paste (Ctrl+V)" : "📌 Yapıştır (Ctrl+V)";
         CtxDelete.Header = en ? "🗑 Delete (Del)" : "🗑 Sil (Del)";
