@@ -377,6 +377,8 @@ bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* t
                                 const std::string* logo_file, const std::string* category,
                                 const int64_t* in_frame, const int64_t* out_frame,
                                 const bool* loop, std::string* error_out) {
+    bool need_reload_standby = false;
+    PlaylistItem updated_copy;
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         int idx = FindItemIndexLocked(item_id);
@@ -385,6 +387,8 @@ bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* t
             return false;
         }
         auto& it = playlist_[idx];
+        const int64_t old_in = it.in_frame;
+        const int64_t old_out = it.out_frame;
         if (title) it.title = *title;
         if (logo_file) it.logo_file = *logo_file;
         if (category) it.category = *category;
@@ -394,6 +398,24 @@ bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* t
         if (it.out_frame > it.in_frame) {
             it.duration_frames = it.out_frame - it.in_frame;
         }
+
+        // If Trim In/Out changed on an item already pre-rolled in standby_slot (CUED / next),
+        // invalidate and reload standby_slot immediately so it seeks to the exact new Trim In!
+        if ((it.in_frame != old_in || it.out_frame != old_out) &&
+            it.type == PlaylistItemType::Clip &&
+            slots_[standby_slot_idx_] &&
+            slots_[standby_slot_idx_]->IsLoaded() &&
+            slots_[standby_slot_idx_]->ItemId() == it.id) {
+            need_reload_standby = true;
+            updated_copy = it;
+        }
+    }
+    if (need_reload_standby) {
+        std::string err;
+        slots_[standby_slot_idx_]->Load(updated_copy, &err);
+        BC_LOG_INFO("PlaylistEngine", "Reloaded pre-rolled standby slot after Trim update: " +
+                                      updated_copy.title + " (in=" + std::to_string(updated_copy.in_frame) +
+                                      ", out=" + std::to_string(updated_copy.out_frame) + ")");
     }
     SaveState();
     return true;

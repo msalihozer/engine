@@ -72,6 +72,7 @@ private:
     Timecode start_tc_;
     bool flushing_ = false;
     bool eof_reached_ = false;
+    bool has_prefetched_video_frame_ = false;
 };
 
 } // namespace broadcast

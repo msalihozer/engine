@@ -53,6 +53,7 @@ void MxfReader::Close() {
     current_frame_ = 0;
     flushing_ = false;
     eof_reached_ = false;
+    has_prefetched_video_frame_ = false;
     file_path_.clear();
 }
 
@@ -173,6 +174,7 @@ bool MxfReader::Open(const std::string& path, const VideoFormatSpec& target_form
     current_frame_ = 0;
     flushing_ = false;
     eof_reached_ = false;
+    has_prefetched_video_frame_ = false;
 
     int total_ach = 0;
     for (const auto& t : audio_tracks_) total_ach += t.out_channels;
@@ -187,7 +189,10 @@ bool MxfReader::SeekToFrame(int64_t frame_index) {
     if (frame_index < 0) frame_index = 0;
 
     AVStream* vst = fmt_ctx_->streams[video_stream_idx_];
-    double sec = static_cast<double>(frame_index) * target_format_.fps_den / target_format_.fps_num;
+    // Open-GOP XDCAM HD422 (12-frame GOP) safety back-off: seek at least 15 frames before target
+    // so MPEG-2 B/P frames at frame_index always have 100% clean decoded I/P reference frames!
+    const int64_t seek_target_frame = (frame_index > 0) ? std::max<int64_t>(0, frame_index - 15) : 0;
+    double sec = static_cast<double>(seek_target_frame) * target_format_.fps_den / target_format_.fps_num;
     int64_t ts = static_cast<int64_t>(sec / av_q2d(vst->time_base));
     if (vst->start_time != AV_NOPTS_VALUE) {
         ts += vst->start_time;
@@ -198,6 +203,7 @@ bool MxfReader::SeekToFrame(int64_t frame_index) {
     }
 
     avcodec_flush_buffers(video_ctx_);
+    if (video_frame_) av_frame_unref(video_frame_);
     for (auto* pkt : pending_video_packets_) {
         if (pkt) av_packet_free(&pkt);
     }
@@ -209,18 +215,23 @@ bool MxfReader::SeekToFrame(int64_t frame_index) {
     }
     flushing_ = false;
     eof_reached_ = false;
+    has_prefetched_video_frame_ = false;
 
     if (frame_index == 0) {
         current_frame_ = 0;
         return true;
     }
 
-    // Frame-accurate step from previous keyframe to exact target frame
+    // Frame-accurate step from preceding keyframe up to the EXACT target frame_index.
+    // Discard every frame with estimated_frame < frame_index and KEEP the exact frame_index
+    // buffered in video_frame_ (has_prefetched_video_frame_ = true) so ReadNextFrame() outputs
+    // the exact Trim In frame as frame #0 with ZERO flash!
     int64_t estimated_frame = -1;
     while (true) {
         bool eof = false;
         if (!DecodeUntilOneVideoFrame(&eof)) {
             current_frame_ = frame_index;
+            has_prefetched_video_frame_ = false;
             return !eof;
         }
         int64_t pts = video_frame_->best_effort_timestamp;
@@ -232,18 +243,21 @@ bool MxfReader::SeekToFrame(int64_t frame_index) {
             estimated_frame++;
         }
 
-        // Trim audio FIFO to stay aligned during preroll stepping
+        if (estimated_frame >= frame_index) {
+            // Keep this exact decoded target frame in video_frame_ for immediate first ReadNextFrame()!
+            has_prefetched_video_frame_ = true;
+            current_frame_ = frame_index;
+            return true;
+        }
+
+        // Frame is strictly before Trim In -> discard video frame & drop aligned audio samples
+        av_frame_unref(video_frame_);
         for (auto& t : audio_tracks_) {
             size_t samples_to_drop = static_cast<size_t>(target_format_.samples_per_frame) * static_cast<size_t>(t.out_channels);
             while (samples_to_drop > 0 && !t.fifo.empty()) {
                 t.fifo.pop_front();
                 --samples_to_drop;
             }
-        }
-
-        if (estimated_frame + 1 >= frame_index) {
-            current_frame_ = frame_index;
-            return true;
         }
     }
 }
@@ -422,7 +436,9 @@ bool MxfReader::ReadNextFrame(MediaFrame& out_frame, bool* eof_out) {
     if (eof_out) *eof_out = false;
 
     auto t_start = std::chrono::steady_clock::now();
-    if (!DecodeUntilOneVideoFrame(eof_out)) {
+    if (has_prefetched_video_frame_) {
+        has_prefetched_video_frame_ = false;
+    } else if (!DecodeUntilOneVideoFrame(eof_out)) {
         return false;
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -201,12 +202,20 @@ public partial class ClipPlayerPanel : UserControl
         int frames = Interlocked.Increment(ref _framesSinceLoad);
         Volatile.Write(ref _hasValidFrame, 1);
 
-        // If clip opened with an existing In-Point, jump to it as soon as decoder produces first frame
+        // If clip opened with an existing In-Point, jump to it before showing any frame on screen
         long pendingSeek = Interlocked.Exchange(ref _pendingInitialSeekMs, 0);
         if (pendingSeek > 0)
         {
             int genSeek = Volatile.Read(ref _loadGeneration);
             ThreadPool.QueueUserWorkItem(_ => ApplyInitialSeekOffCallback(genSeek, pendingSeek));
+            return; // Do NOT blit frame 0 before seek lands on Trim In!
+        }
+
+        // Suppress frame 0 flash if VLC hasn't reached requested Trim In yet
+        long targetInMs = _inFrame * 40L;
+        if (targetInMs > 120 && _player != null && _player.Time >= 0 && _player.Time < targetInMs - 500 && frames < 6)
+        {
+            return;
         }
         else if (_pendingPauseOnFirstFrame && !_userRequestedPlay && frames >= 2)
         {
@@ -436,6 +445,13 @@ public partial class ClipPlayerPanel : UserControl
 
                 // FromType.FromPath uses native Windows UNC path directly (\\172.30.6.70\...)
                 var media = new Media(_sharedLibVlc, targetPath, FromType.FromPath);
+                if (_inFrame > 0)
+                {
+                    double startSec = _inFrame / 25.0;
+                    media.AddOption($":start-time={startSec.ToString("F3", CultureInfo.InvariantCulture)}");
+                    // Native :start-time seeks directly before decoding frame 0 -> no post-play seek flash needed!
+                    Interlocked.Exchange(ref _pendingInitialSeekMs, 0);
+                }
                 _currentMedia = media;
                 _player.Media = media;
                 // Temporarily mute while cueing first frame when autoPlay==false (no audio blip!)

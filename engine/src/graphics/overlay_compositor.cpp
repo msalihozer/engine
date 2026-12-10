@@ -894,16 +894,22 @@ void OverlayCompositor::StartLogoLoadAsync(const std::string& resolved_path) {
         if (gen != logo_load_gen_.load(std::memory_order_acquire)) {
             return; // Superseded by a newer selection
         }
-        std::lock_guard<std::mutex> lock(logo_mutex_);
-        if (asset && !asset->frames.empty()) {
-            logo_asset_ = std::move(asset);
-            logo_frame_cursor_ = 0;
-            logo_error_.clear();
-        } else {
-            logo_error_ = err.empty() ? "Logo dosyası çözülemedi" : err;
-            BC_LOG_WARN("Graphics", "Logo load failed (" + resolved_path + "): " + logo_error_);
+        std::shared_ptr<LoadedLogoAsset> old_asset;
+        {
+            std::lock_guard<std::mutex> lock(logo_mutex_);
+            if (asset && !asset->frames.empty()) {
+                old_asset = std::move(logo_asset_);
+                logo_asset_ = std::move(asset);
+                logo_frame_cursor_ = 0;
+                logo_error_.clear();
+            } else {
+                logo_error_ = err.empty() ? "Logo dosyası çözülemedi" : err;
+                BC_LOG_WARN("Graphics", "Logo load failed (" + resolved_path + "): " + logo_error_);
+            }
+            logo_loading_.store(false, std::memory_order_release);
         }
-        logo_loading_.store(false, std::memory_order_release);
+        // Destroy previous animated .mov sprite buffer OUTSIDE logo_mutex_ (zero SDI 1 stall/drops!)
+        old_asset.reset();
     });
 }
 
