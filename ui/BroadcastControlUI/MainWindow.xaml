@@ -810,7 +810,7 @@
                                             </Thumb.Template>
                                         </Thumb>
 
-                                        <!-- CANLI YÜKLEME / TRANSFER TAKİP ALANI (SADECE ATILANLAR + ANİMASYON + ORTALAMA SÜRE) -->
+                                        <!-- CANLI YÜKLEME / TRANSFER TAKİP ALANI (SADECE ATILANLAR + ANİMASYON + BELİRGİN KALAN SÜRE + DİKEY UZATMA) -->
                                         <Border x:Name="DailyTransferMonitorCard" Grid.Row="6" Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
                                             <StackPanel>
                                                 <DockPanel Margin="0,0,0,4">
@@ -818,29 +818,40 @@
                                                         <Ellipse x:Name="TransferAnimDot" Width="10" Height="10" Fill="#64748B" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                         <TextBlock x:Name="TransferPanelTitleText" Text="📦 YÜKLEME / TRANSFER TAKİBİ (Sadece Atılanlar)" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                                     </StackPanel>
-                                                    <TextBlock x:Name="TransferCountsText" DockPanel.Dock="Right" Text="Aktif: 0 • Kuyruk: 0 • Biten: 0" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="TransferCountsText" DockPanel.Dock="Right" Text="Aktif: 0 • Kuyruk: 0 • Biten: 0" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                 </DockPanel>
 
                                                 <ProgressBar x:Name="TransferOverallProgressBar" Height="8" Minimum="0" Maximum="100" Value="0"
-                                                             Background="{DynamicResource BgHeader}" Foreground="#22C55E" BorderThickness="0" Margin="0,0,0,4"/>
+                                                             Background="{DynamicResource BgHeader}" Foreground="#22C55E" BorderThickness="0" Margin="0,0,0,5"/>
 
-                                                <TextBlock x:Name="TransferMetricsSummaryText" Text="Aktif transfer yok — sağ tıkla veya 'Eksikleri Aktar' ile gönderilen dosyalar burada listelenir."
-                                                           FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                                                <!-- ÖZET METRİKLER + BELİRGİN KALAN SÜRE ROZETİ -->
+                                                <DockPanel Margin="0,0,0,6" LastChildFill="True">
+                                                    <Border x:Name="TransferEtaBadge" DockPanel.Dock="Right" Visibility="Collapsed"
+                                                            Background="#451A03" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4"
+                                                            Padding="9,3" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock x:Name="TransferEtaHighlightText" Text="⏳ KALAN: --"
+                                                                   FontFamily="Consolas" FontSize="13" FontWeight="ExtraBold" Foreground="#FDE047"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="TransferMetricsSummaryText" Text="Aktif transfer yok — sağ tıkla veya 'Eksikleri Aktar' ile gönderilen dosyalar burada listelenir."
+                                                               FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                </DockPanel>
 
                                                 <DataGrid x:Name="TransferQueueGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                                           SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                                          MaxHeight="175" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                                          Height="185" MinHeight="110" MaxHeight="720"
+                                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                          EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                                           Background="{DynamicResource BgGrid}" Foreground="{DynamicResource TextPrimary}"
                                                           RowBackground="{DynamicResource BgGrid}" AlternatingRowBackground="{DynamicResource BgGridAlt}"
                                                           BorderBrush="{DynamicResource BorderSubtle}" HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
-                                                          FontSize="11" RowHeight="26">
+                                                          FontSize="11" RowHeight="27">
                                                     <DataGrid.ColumnHeaderStyle>
                                                         <Style TargetType="DataGridColumnHeader">
                                                             <Setter Property="Background" Value="{DynamicResource BgHeader}"/>
                                                             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                                                             <Setter Property="BorderBrush" Value="{DynamicResource GridLineBrush}"/>
                                                             <Setter Property="BorderThickness" Value="0,0,1,1"/>
-                                                            <Setter Property="Padding" Value="5,4"/>
+                                                            <Setter Property="Padding" Value="6,4"/>
                                                             <Setter Property="FontWeight" Value="SemiBold"/>
                                                             <Setter Property="FontSize" Value="10"/>
                                                         </Style>
@@ -851,21 +862,21 @@
                                                         </Style>
                                                     </DataGrid.RowStyle>
                                                     <DataGrid.Columns>
-                                                        <DataGridTextColumn Header="Aktarılan Dosya" Binding="{Binding TargetFileName}" Width="*">
+                                                        <DataGridTextColumn Header="Aktarılan Dosya" Binding="{Binding TargetFileName}" Width="*" MinWidth="135">
                                                             <DataGridTextColumn.ElementStyle>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                                                     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                                                    <Setter Property="Padding" Value="4,0"/>
+                                                                    <Setter Property="Padding" Value="5,0"/>
                                                                 </Style>
                                                             </DataGridTextColumn.ElementStyle>
                                                         </DataGridTextColumn>
-                                                        <DataGridTemplateColumn Header="Yükleme" Width="96">
+                                                        <DataGridTemplateColumn Header="Yükleme" Width="82" MinWidth="78">
                                                             <DataGridTemplateColumn.CellTemplate>
                                                                 <DataTemplate>
                                                                     <Grid Margin="4,4">
                                                                         <ProgressBar Minimum="0" Maximum="100" Value="{Binding BarValue, Mode=OneWay}"
-                                                                                     Height="14" Background="{DynamicResource BgHeader}"
+                                                                                     Height="15" Background="{DynamicResource BgHeader}"
                                                                                      Foreground="{Binding BarBrush}" BorderThickness="0"/>
                                                                         <TextBlock Text="{Binding ProgressLabel}" FontFamily="Consolas" FontSize="9" FontWeight="Bold"
                                                                                    Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -873,43 +884,56 @@
                                                                 </DataTemplate>
                                                             </DataGridTemplateColumn.CellTemplate>
                                                         </DataGridTemplateColumn>
-                                                        <DataGridTextColumn Header="Boyut" Binding="{Binding SizeText}" Width="92">
+                                                        <DataGridTextColumn Header="Boyut" Binding="{Binding SizeText}" Width="Auto" MinWidth="138">
                                                             <DataGridTextColumn.ElementStyle>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                                                    <Setter Property="FontSize" Value="10"/>
+                                                                    <Setter Property="FontSize" Value="10.5"/>
                                                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                                                     <Setter Property="HorizontalAlignment" Value="Right"/>
-                                                                    <Setter Property="Padding" Value="0,0,4,0"/>
+                                                                    <Setter Property="Padding" Value="6,0,6,0"/>
                                                                 </Style>
                                                             </DataGridTextColumn.ElementStyle>
                                                         </DataGridTextColumn>
-                                                        <DataGridTextColumn Header="Hız" Binding="{Binding SpeedText}" Width="66">
+                                                        <DataGridTextColumn Header="Hız" Binding="{Binding SpeedText}" Width="Auto" MinWidth="76">
                                                             <DataGridTextColumn.ElementStyle>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                                                    <Setter Property="FontSize" Value="10"/>
+                                                                    <Setter Property="FontSize" Value="10.5"/>
                                                                     <Setter Property="Foreground" Value="{Binding StatusBrush}"/>
+                                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                                                    <Setter Property="Padding" Value="5,0,6,0"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                        <DataGridTextColumn Header="Süre / Kalan" Binding="{Binding TimeEtaText}" Width="Auto" MinWidth="132">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                                    <Setter Property="FontSize" Value="10.5"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextAccentWarm}"/>
                                                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                                                     <Setter Property="VerticalAlignment" Value="Center"/>
-                                                                    <Setter Property="HorizontalAlignment" Value="Right"/>
-                                                                    <Setter Property="Padding" Value="0,0,4,0"/>
-                                                                </Style>
-                                                            </DataGridTextColumn.ElementStyle>
-                                                        </DataGridTextColumn>
-                                                        <DataGridTextColumn Header="Süre / Kalan" Binding="{Binding TimeEtaText}" Width="78">
-                                                            <DataGridTextColumn.ElementStyle>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="FontFamily" Value="Consolas"/>
-                                                                    <Setter Property="FontSize" Value="10"/>
-                                                                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
-                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
                                                                     <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                                    <Setter Property="Padding" Value="6,0"/>
                                                                 </Style>
                                                             </DataGridTextColumn.ElementStyle>
                                                         </DataGridTextColumn>
                                                     </DataGrid.Columns>
                                                 </DataGrid>
+
+                                                <!-- TRANSFER TABLOSUNU AŞAĞIYA UZATMA TUTAMACI -->
+                                                <Thumb Height="8" Cursor="SizeNS" DragDelta="TransferGridResizeThumb_DragDelta" Margin="0,4,0,0" ToolTip="Sürükleyerek transfer takip alanını aşağıya uzat / kısalt">
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="Thumb">
+                                                            <Border Background="{DynamicResource BgHeader}" CornerRadius="3">
+                                                                <TextBlock Text="═══" FontSize="8" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
                                             </StackPanel>
                                         </Border>
 

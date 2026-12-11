@@ -234,6 +234,12 @@ public partial class MainWindow
         DailyGridRowDef.Height = new GridLength(next);
     }
 
+    private void TransferGridResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        double cur = double.IsNaN(TransferQueueGrid.Height) ? 185 : TransferQueueGrid.Height;
+        TransferQueueGrid.Height = Math.Clamp(cur + e.VerticalChange, 110, 720);
+    }
+
     private void SearchGridResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
         double next = Math.Clamp(SearchGridRowDef.Height.Value + e.VerticalChange, 220, 900);
@@ -1320,6 +1326,7 @@ public partial class MainWindow
                 .ToList();
 
             double avgDurationSec = completedDurations.Count > 0 ? completedDurations.Average() : 0.0;
+            double totalActiveSpeedMbps = activeSpeeds.Count > 0 ? activeSpeeds.Sum() : 0.0;
             double avgSpeedMbps = activeSpeeds.Count > 0
                 ? activeSpeeds.Average()
                 : ordered.Where(i => i.IsDone && i.ElapsedSeconds > 0.2 && i.TotalBytes > 0)
@@ -1333,7 +1340,7 @@ public partial class MainWindow
             int errCount = ordered.Count(i => i.IsError);
             bool anyRunning = activeCount > 0 || queuedCount > 0;
 
-            // Overall byte / job progress & remaining ETA
+            // Overall byte / job progress & accurate combined-throughput remaining ETA
             long sumTotalBytes = ordered.Where(i => i.IsActive || i.IsQueued || i.IsDone).Sum(i => i.TotalBytes);
             long sumCopiedBytes = ordered.Where(i => i.IsActive || i.IsQueued || i.IsDone).Sum(i => i.BytesCopied);
             double overallPct = sumTotalBytes > 0
@@ -1344,10 +1351,11 @@ public partial class MainWindow
             if (anyRunning)
             {
                 long remBytes = Math.Max(0, sumTotalBytes - sumCopiedBytes);
-                if (remBytes > 0 && avgSpeedMbps >= 0.5)
-                    totalEtaSec = (remBytes / (1024.0 * 1024.0)) / avgSpeedMbps;
+                double effectiveThroughputMbps = totalActiveSpeedMbps >= 0.5 ? totalActiveSpeedMbps : avgSpeedMbps;
+                if (remBytes > 0 && effectiveThroughputMbps >= 0.5)
+                    totalEtaSec = (remBytes / (1024.0 * 1024.0)) / effectiveThroughputMbps;
                 else if (avgDurationSec > 0)
-                    totalEtaSec = (activeCount + queuedCount) * avgDurationSec;
+                    totalEtaSec = ((activeCount + queuedCount) * avgDurationSec) / Math.Max(1, activeCount);
             }
 
             // Update ObservableCollection smoothly
@@ -1367,21 +1375,27 @@ public partial class MainWindow
                 TransferAnimDot.Fill = new SolidColorBrush(Color.FromRgb(34, 197, 94));
                 if (_transferAnimTimer != null && !_transferAnimTimer.IsEnabled) _transferAnimTimer.Start();
 
-                string speedPart = avgSpeedMbps >= 0.1 ? $"Hız: {avgSpeedMbps:F1} MB/s" : "Hız: hesaplanıyor...";
+                string speedPart = totalActiveSpeedMbps >= 0.1
+                    ? (activeCount > 1 ? $"Toplam Hız: {totalActiveSpeedMbps:F1} MB/s" : $"Hız: {totalActiveSpeedMbps:F1} MB/s")
+                    : "Hız: hesaplanıyor...";
                 string avgPart = avgDurationSec > 0 ? $"Ort. Süre: {TransferMonitorItemDto.FormatDuration(avgDurationSec)}" : "Ort. Süre: --";
-                string etaPart = totalEtaSec > 0 ? $"Kalan: ~{TransferMonitorItemDto.FormatDuration(totalEtaSec)}" : "Kalan: --";
                 string bytesPart = sumTotalBytes > 0 ? $"{TransferMonitorItemDto.FormatBytes(sumCopiedBytes)} / {TransferMonitorItemDto.FormatBytes(sumTotalBytes)}" : "";
                 TransferMetricsSummaryText.Text = string.IsNullOrEmpty(bytesPart)
-                    ? $"⚡ {speedPart}  •  {avgPart}  •  {etaPart}"
-                    : $"⚡ {speedPart}  •  {avgPart}  •  {etaPart}  •  {bytesPart}";
+                    ? $"⚡ {speedPart}  •  {avgPart}"
+                    : $"⚡ {speedPart}  •  {avgPart}  •  {bytesPart}";
+
+                TransferEtaBadge.Visibility = Visibility.Visible;
+                TransferEtaHighlightText.Text = totalEtaSec > 0
+                    ? $"⏳ KALAN: ~{TransferMonitorItemDto.FormatDuration(totalEtaSec)}"
+                    : "⏳ KALAN: Hesaplanıyor...";
 
                 // Bottom animated pill
                 BottomTransferPill.Visibility = Visibility.Visible;
                 BottomTransferProgressBar.IsIndeterminate = indeterminate;
                 if (!indeterminate) BottomTransferProgressBar.Value = cur?.BarValue ?? overallPct;
                 string curName = cur != null ? (cur.TargetFileName.Length > 24 ? cur.TargetFileName.Substring(0, 24) + "…" : cur.TargetFileName) : "";
-                string curEta = cur?.EtaSeconds is > 0 ? $" • ~{TransferMonitorItemDto.FormatDuration(cur.EtaSeconds.Value)}" : "";
-                string curSpd = cur is { SpeedMbps: >= 0.1 } ? $" • {cur.SpeedMbps:F0} MB/s" : "";
+                string curEta = totalEtaSec > 0 ? $" • Kalan ~{TransferMonitorItemDto.FormatDuration(totalEtaSec)}" : "";
+                string curSpd = totalActiveSpeedMbps >= 0.1 ? $" • {totalActiveSpeedMbps:F0} MB/s" : "";
                 BottomTransferPillText.Text = cur != null
                     ? $"Aktarılıyor ({activeCount + queuedCount}): {curName} %{cur.BarValue:F0}{curSpd}{curEta}"
                     : $"Aktarılıyor ({activeCount + queuedCount})...";
@@ -1395,6 +1409,7 @@ public partial class MainWindow
                     : (doneCount > 0 ? new SolidColorBrush(Color.FromRgb(34, 197, 94)) : new SolidColorBrush(Color.FromRgb(100, 116, 139)));
                 TransferOverallProgressBar.IsIndeterminate = false;
                 TransferOverallProgressBar.Value = doneCount > 0 ? 100.0 : 0.0;
+                TransferEtaBadge.Visibility = Visibility.Collapsed;
                 BottomTransferPill.Visibility = Visibility.Collapsed;
 
                 if (ordered.Count == 0)

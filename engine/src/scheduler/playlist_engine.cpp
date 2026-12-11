@@ -11,6 +11,17 @@
 
 namespace broadcast {
 
+namespace {
+std::filesystem::path Utf8ToPath(const std::string& utf8) {
+    return std::filesystem::u8path(utf8);
+}
+
+std::string PathToUtf8(const std::filesystem::path& p) {
+    auto u8 = p.u8string();
+    return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+}
+} // namespace
+
 // ============================================================================
 // DecoderSlot
 // ============================================================================
@@ -319,12 +330,13 @@ void PlaylistEngine::PrerollWorkerLoop() {
 
         if (do_fs_load && failsafe_slot_ && !failsafe_slot_->IsLoaded() && !config_.failsafe_clip_path.empty()) {
             std::string fs_path = config_.failsafe_clip_path;
-            std::filesystem::path fp(fs_path);
+            std::filesystem::path fp = Utf8ToPath(fs_path);
             if (!fp.is_absolute() && !config_.clips_directory.empty()) {
-                fs_path = (std::filesystem::path(config_.clips_directory) / fp).string();
+                fp = Utf8ToPath(config_.clips_directory) / fp;
+                fs_path = PathToUtf8(fp);
             }
             std::error_code ec;
-            if (std::filesystem::exists(fs_path, ec)) {
+            if (std::filesystem::exists(fp, ec)) {
                 PlaylistItem fs_item;
                 fs_item.id = "__FAILSAFE_INTRO__";
                 fs_item.type = PlaylistItemType::Clip;
@@ -355,7 +367,7 @@ void PlaylistEngine::PrerollWorkerLoop() {
                     playlist_[idx].state = PlaylistItemState::Error;
                     playlist_[idx].error_message = err;
                     std::error_code ec;
-                    playlist_[idx].file_missing = !std::filesystem::exists(playlist_[idx].file_path, ec);
+                    playlist_[idx].file_missing = !std::filesystem::exists(Utf8ToPath(playlist_[idx].file_path), ec);
                     if (cued_index_ == idx) {
                         cued_index_ = -1;
                     }
@@ -404,12 +416,12 @@ std::string PlaylistEngine::AddClipEx(const std::string& file_path, const std::s
                                       const std::string& logo_file, const std::string& category,
                                       bool allow_missing, int64_t expected_duration_frames,
                                       int insert_index, std::string* error_out) {
-    // Resolve relative filename inside clips_directory if not an absolute path
+    // Resolve relative filename inside clips_directory if not an absolute path (UTF-8 safe for Turkish chars)
     std::string resolved_path = file_path;
     if (!resolved_path.empty()) {
-        std::filesystem::path fp(resolved_path);
+        std::filesystem::path fp = Utf8ToPath(resolved_path);
         if (!fp.is_absolute() && !config_.clips_directory.empty()) {
-            resolved_path = (std::filesystem::path(config_.clips_directory) / fp).string();
+            resolved_path = PathToUtf8(Utf8ToPath(config_.clips_directory) / fp);
         }
     }
 
@@ -427,7 +439,7 @@ std::string PlaylistEngine::AddClipEx(const std::string& file_path, const std::s
             if (error_out) *error_out = "Invalid media file: " + (meta.error.empty() ? resolved_path : meta.error);
             return "";
         }
-        item.title = !title_override.empty() ? title_override : std::filesystem::path(resolved_path).filename().string();
+        item.title = !title_override.empty() ? title_override : PathToUtf8(Utf8ToPath(resolved_path).filename());
         item.in_frame = std::max<int64_t>(0, in_frame);
         int64_t dur = std::max<int64_t>(0, expected_duration_frames);
         item.out_frame = (out_frame > item.in_frame) ? out_frame : (item.in_frame + dur);
@@ -522,7 +534,7 @@ int PlaylistEngine::VerifyPlaylistFiles() {
     for (auto& it : snapshot) {
         if (it.type != PlaylistItemType::Clip) continue;
         std::error_code ec;
-        bool exists = !it.file_path.empty() && std::filesystem::exists(it.file_path, ec);
+        bool exists = !it.file_path.empty() && std::filesystem::exists(Utf8ToPath(it.file_path), ec);
         bool now_missing = !exists;
         std::string warn;
         std::string err_msg;

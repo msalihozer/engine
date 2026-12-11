@@ -27,11 +27,20 @@ std::string ToLowerAscii(std::string s) {
     return s;
 }
 
+std::filesystem::path Utf8ToPath(const std::string& utf8) {
+    return std::filesystem::u8path(utf8);
+}
+
+std::string PathToUtf8(const std::filesystem::path& p) {
+    auto u8 = p.u8string();
+    return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+}
+
 void QueryDiskSpace(const std::string& dir, uint64_t& free_bytes, uint64_t& total_bytes) {
     free_bytes = 0;
     total_bytes = 0;
     std::error_code ec;
-    auto sp = std::filesystem::space(std::filesystem::path(dir), ec);
+    auto sp = std::filesystem::space(Utf8ToPath(dir), ec);
     if (!ec) {
         free_bytes = static_cast<uint64_t>(sp.available);
         total_bytes = static_cast<uint64_t>(sp.capacity);
@@ -50,17 +59,17 @@ bool ResolveSafeClipPath(const std::string& clips_dir, const std::string& name_o
         return false;
     }
 
-    std::filesystem::path root = std::filesystem::path(clips_dir).lexically_normal();
-    std::filesystem::path req(name_or_path);
+    std::filesystem::path root = Utf8ToPath(clips_dir).lexically_normal();
+    std::filesystem::path req = Utf8ToPath(name_or_path);
     std::filesystem::path candidate = req.is_absolute()
         ? req.lexically_normal()
         : (root / req).lexically_normal();
 
-    std::string root_low = ToLowerAscii(root.string());
+    std::string root_low = ToLowerAscii(PathToUtf8(root));
     while (!root_low.empty() && (root_low.back() == '\\' || root_low.back() == '/')) {
         root_low.pop_back();
     }
-    std::string cand_low = ToLowerAscii(candidate.string());
+    std::string cand_low = ToLowerAscii(PathToUtf8(candidate));
     if (cand_low.size() <= root_low.size() ||
         cand_low.compare(0, root_low.size(), root_low) != 0 ||
         (cand_low[root_low.size()] != '\\' && cand_low[root_low.size()] != '/')) {
@@ -78,7 +87,7 @@ void CheckPlaylistUsage(const std::vector<PlaylistItem>& items, const std::strin
     in_use_cued = false;
     for (const auto& it : items) {
         if (it.type != PlaylistItemType::Clip || it.file_path.empty()) continue;
-        std::string item_fn = ToLowerAscii(std::filesystem::path(it.file_path).filename().string());
+        std::string item_fn = ToLowerAscii(PathToUtf8(Utf8ToPath(it.file_path).filename()));
         if (item_fn == file_name_lower) {
             if (it.state == PlaylistItemState::OnAir) in_use_on_air = true;
             if (it.state == PlaylistItemState::Cued) in_use_cued = true;
@@ -593,7 +602,8 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             return JsonValue::MakeObject();
         }
 
-        std::string file_name = resolved.filename().string();
+        std::string resolved_utf8 = PathToUtf8(resolved);
+        std::string file_name = PathToUtf8(resolved.filename());
         std::string file_name_low = ToLowerAscii(file_name);
 
         auto pl_items = engine_.GetPlaylist();
@@ -609,7 +619,7 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         uint64_t fsize = exists ? static_cast<uint64_t>(std::filesystem::file_size(resolved, ec)) : 0;
 
         JsonValue res = JsonValue::MakeObject();
-        res["file_path"] = resolved.string();
+        res["file_path"] = resolved_utf8;
         res["file_name"] = file_name;
         res["exists"] = exists;
         res["file_size_bytes"] = fsize;
@@ -621,7 +631,7 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["clips_disk_free_gb"] = static_cast<double>(disk_free) / (1024.0 * 1024.0 * 1024.0);
 
         if (exists && do_probe) {
-            ClipMetadata meta = MxfProbe::ProbeFile(resolved.string());
+            ClipMetadata meta = MxfProbe::ProbeFile(resolved_utf8);
             res["valid"] = meta.valid;
             res["broadcast_compliant"] = meta.broadcast_compliant;
             res["compliance_note"] = meta.compliance_note;
@@ -694,7 +704,8 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
                 continue;
             }
 
-            std::string fn = resolved.filename().string();
+            std::string resolved_utf8 = PathToUtf8(resolved);
+            std::string fn = PathToUtf8(resolved.filename());
             bool in_use_on_air = false, in_use_cued = false;
             CheckPlaylistUsage(pl_items, ToLowerAscii(fn), in_use_on_air, in_use_cued);
 
@@ -703,7 +714,7 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             uint64_t fsize = exists ? static_cast<uint64_t>(std::filesystem::file_size(resolved, ec)) : 0;
 
             fo["file_name"] = fn;
-            fo["file_path"] = resolved.string();
+            fo["file_path"] = resolved_utf8;
             fo["exists"] = exists;
             fo["file_size_bytes"] = fsize;
             fo["in_use_on_air"] = in_use_on_air;
@@ -713,7 +724,7 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             if (exists) {
                 existing_count++;
                 if (probe_existing) {
-                    ClipMetadata meta = MxfProbe::ProbeFile(resolved.string());
+                    ClipMetadata meta = MxfProbe::ProbeFile(resolved_utf8);
                     fo["valid"] = meta.valid;
                     fo["broadcast_compliant"] = meta.broadcast_compliant;
                     fo["duration_frames"] = meta.duration_frames;
