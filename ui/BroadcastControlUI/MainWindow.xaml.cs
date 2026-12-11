@@ -1689,11 +1689,143 @@ public partial class MainWindow : Window
         }
     }
 
+    private void LogSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (LogSearchPlaceholder != null)
+            LogSearchPlaceholder.Visibility = string.IsNullOrEmpty(LogSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        RefreshVisibleLogs();
+    }
+
+    private void LogsGridResizeThumb_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        double cur = double.IsNaN(LogsGrid.Height) ? 420 : LogsGrid.Height;
+        LogsGrid.Height = Math.Clamp(cur + e.VerticalChange, 200, 1200);
+    }
+
+    private void LogsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (LogsGrid.SelectedItem is LogEntryDto entry)
+        {
+            SelectedLogMetaText.Text = $"{entry.Timestamp}  •  {entry.GroupLabel}  •  {entry.Level}  •  {entry.Component}";
+            SelectedLogDetailBox.Text = entry.Message;
+        }
+    }
+
+    private void LogsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            CopySelectedLogsBtn_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private static string FormatLogEntriesAsText(IEnumerable<LogEntryDto> entries)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var e in entries)
+        {
+            sb.AppendLine($"{e.Timestamp}\t{e.GroupLabel}\t{e.Level}\t{e.Component}\t{e.Message}");
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    private void CopySelectedLogsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = LogsGrid.SelectedItems.OfType<LogEntryDto>().ToList();
+        var target = selected.Count > 0 ? selected : _visibleLogs.ToList();
+        if (target.Count == 0) return;
+
+        try
+        {
+            Clipboard.SetText(FormatLogEntriesAsText(target));
+            LogActionFeedbackText.Text = $"✓ {target.Count} satır panoya kopyalandı";
+        }
+        catch { }
+    }
+
+    private void CopySelectedLogMessageBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = LogsGrid.SelectedItems.OfType<LogEntryDto>().ToList();
+        if (selected.Count == 0) return;
+
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(x => x.Message)));
+            LogActionFeedbackText.Text = $"✓ {selected.Count} mesaj kopyalandı";
+        }
+        catch { }
+    }
+
+    private void CopyAllVisibleLogsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_visibleLogs.Count == 0) return;
+        try
+        {
+            Clipboard.SetText(FormatLogEntriesAsText(_visibleLogs));
+            LogActionFeedbackText.Text = $"✓ Tüm görünür loglar ({_visibleLogs.Count} satır) kopyalandı";
+        }
+        catch { }
+    }
+
+    private void ExportLogsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = LogsGrid.SelectedItems.OfType<LogEntryDto>().ToList();
+        var toExport = selected.Count > 1 ? selected : _visibleLogs.ToList();
+        if (toExport.Count == 0)
+        {
+            MessageBox.Show("Dışa aktarılacak log kaydı bulunamadı.", "Log Dışa Aktar", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dlg = new SaveFileDialog
+        {
+            Title = "Log Kayıtlarını Dışa Aktar",
+            FileName = $"Semerkand_Log_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.csv",
+            Filter = "CSV Dosyası (Excel Uyumlu) (*.csv)|*.csv|Metin Dosyası (*.txt)|*.txt",
+            DefaultExt = ".csv"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            var utf8Bom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            if (dlg.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                File.WriteAllText(dlg.FileName, FormatLogEntriesAsText(toExport) + Environment.NewLine, utf8Bom);
+            }
+            else
+            {
+                static string CsvEsc(string s)
+                {
+                    if (string.IsNullOrEmpty(s)) return "";
+                    if (s.Contains(';') || s.Contains('"') || s.Contains('\n') || s.Contains('\r'))
+                        return "\"" + s.Replace("\"", "\"\"") + "\"";
+                    return s;
+                }
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine("Zaman;Grup;Seviye;Bilesen;Mesaj");
+                foreach (var row in toExport)
+                {
+                    sb.AppendLine($"{CsvEsc(row.Timestamp)};{CsvEsc(row.GroupLabel)};{CsvEsc(row.Level)};{CsvEsc(row.Component)};{CsvEsc(row.Message)}");
+                }
+                File.WriteAllText(dlg.FileName, sb.ToString(), utf8Bom);
+            }
+            LogActionFeedbackText.Text = $"✓ {toExport.Count} satır dışa aktarıldı";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Log kaydedilemedi:\n{ex.Message}", "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void RefreshVisibleLogs()
     {
         var merged = new List<LogEntryDto>(_engineLogsCache.Count + 64);
         merged.AddRange(_engineLogsCache);
         merged.AddRange(_ctrlLog.GetEntries());
+
+        string query = LogSearchBox?.Text?.Trim() ?? "";
 
         var filtered = merged.Where(e => _selectedLogCategory switch
         {
@@ -1701,10 +1833,25 @@ public partial class MainWindow : Window
             "PLAYOUT" => e.ResolvedCategory == "PLAYOUT",
             "HARDWARE" => e.ResolvedCategory == "HARDWARE",
             _ => true
-        }).OrderBy(x => x.Timestamp, StringComparer.Ordinal).TakeLast(250).ToList();
+        }).Where(e =>
+            string.IsNullOrEmpty(query) ||
+            e.Message.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            e.Component.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            e.Level.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            e.GroupLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
+        ).OrderBy(x => x.Timestamp, StringComparer.Ordinal).TakeLast(300).ToList();
+
+        // Preserve user's selected row across background 2s telemetry log refreshes
+        string? prevKey = LogsGrid.SelectedItem is LogEntryDto sel ? $"{sel.Timestamp}|{sel.Message}" : null;
 
         _visibleLogs.Clear();
         foreach (var item in filtered) _visibleLogs.Add(item);
+
+        if (prevKey != null)
+        {
+            var restored = _visibleLogs.FirstOrDefault(x => $"{x.Timestamp}|{x.Message}" == prevKey);
+            if (restored != null) LogsGrid.SelectedItem = restored;
+        }
     }
 
     private void OpenControllerLogsBtn_Click(object sender, RoutedEventArgs e)

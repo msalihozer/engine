@@ -1939,7 +1939,9 @@
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="Auto"/>
                                                     <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="*"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
 
                                                 <!-- OKUNAKLI CANLI TELEMETRİ KPI KARTLARI -->
@@ -1947,48 +1949,78 @@
                                                     <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,3,4">
                                                         <StackPanel>
                                                             <TextBlock Text="TOPLAM KARE &amp; GAPLESS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
-                                                            <TextBlock x:Name="KpiFramesText" Text="0 kare" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TileElapsedFg}"/>
+                                                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="22">
+                                                                <TextBlock x:Name="KpiFramesText" Text="0 kare" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TileElapsedFg}"/>
+                                                            </Viewbox>
                                                         </StackPanel>
                                                     </Border>
                                                     <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="3,0,0,4">
                                                         <StackPanel>
                                                             <TextBlock Text="HW DROP / DMA / UNDERRUN" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
-                                                            <TextBlock x:Name="KpiDropsText" Text="0 / 0 / 0" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="22">
+                                                                <TextBlock x:Name="KpiDropsText" Text="0 / 0 / 0" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                            </Viewbox>
                                                         </StackPanel>
                                                     </Border>
                                                     <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,3,0">
                                                         <StackPanel>
                                                             <TextBlock Text="SES KAYBI &amp; DECODE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
-                                                            <TextBlock x:Name="KpiAudioDecodeText" Text="0 • 0.0 ms" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextHeaderAccent}"/>
+                                                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="22">
+                                                                <TextBlock x:Name="KpiAudioDecodeText" Text="0 • 0.0 ms" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextHeaderAccent}"/>
+                                                            </Viewbox>
                                                         </StackPanel>
                                                     </Border>
                                                     <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="3,0,0,0">
                                                         <StackPanel>
                                                             <TextBlock Text="CPU • RAM • HAVUZ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}"/>
-                                                            <TextBlock x:Name="KpiSysText" Text="0% • 0 MB" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextAccentWarm}"/>
+                                                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="22">
+                                                                <TextBlock x:Name="KpiSysText" Text="0% • 0 MB" FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextAccentWarm}"/>
+                                                            </Viewbox>
                                                         </StackPanel>
                                                     </Border>
                                                 </UniformGrid>
 
                                                 <StackPanel Grid.Row="1" Margin="0,0,0,6">
                                                     <TextBlock x:Name="HealthSummaryText" Text="Motor bekleniyor..." FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                                    <WrapPanel>
+                                                    <WrapPanel Margin="0,0,0,5">
                                                         <Button Content="Tümü" Tag="ALL" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
                                                         <Button x:Name="LogCatAlarmsBtn" Content="⚠ Alarm (0)" Tag="ALARMS" Style="{StaticResource McrButton}" Background="#991B1B" Foreground="White" BorderBrush="#DC2626" Padding="8,4" FontSize="11" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
                                                         <Button Content="Yayın" Tag="PLAYOUT" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
-                                                        <Button Content="Donanım" Tag="HARDWARE" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,4,3" Click="LogCategoryBtn_Click"/>
-                                                        <Button Content="📂 Klasör" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,0,3" Click="OpenControllerLogsBtn_Click"/>
+                                                        <Button Content="Donanım" Tag="HARDWARE" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,6,3" Click="LogCategoryBtn_Click"/>
+                                                        <Button Content="📋 Kopyala" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,4,3" Click="CopySelectedLogsBtn_Click" ToolTip="Seçili satırları (seçili yoksa tüm görünür logları) panoya kopyala (Ctrl+C)"/>
+                                                        <Button Content="💾 Dışa Aktar" Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" BorderBrush="#42A5F5" Padding="8,4" FontSize="11" Margin="0,0,4,3" Click="ExportLogsBtn_Click" ToolTip="Logları CSV veya TXT dosyası olarak kaydet"/>
+                                                        <Button Content="📂 Klasör" Style="{StaticResource McrButton}" Padding="8,4" FontSize="11" Margin="0,0,0,3" Click="OpenControllerLogsBtn_Click" ToolTip="Yerel log klasörünü aç"/>
                                                     </WrapPanel>
+                                                    <Grid>
+                                                        <TextBox x:Name="LogSearchBox" Style="{StaticResource DarkInput}" Height="28" Padding="8,4,28,4" FontSize="12"
+                                                                 TextChanged="LogSearchBox_TextChanged" ToolTip="Log mesajlarında klip adı, hata veya anahtar kelime ara"/>
+                                                        <TextBlock x:Name="LogSearchPlaceholder" Text="🔍 Loglarda ara (klip adı, hata, bileşen)..." FontSize="11"
+                                                                   Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
+                                                    </Grid>
                                                 </StackPanel>
 
                                                 <DataGrid x:Name="LogsGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
-                                                          HeadersVisibility="Column" GridLinesVisibility="All"
-                                                          EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                                          SelectionMode="Extended" SelectionUnit="FullRow"
+                                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                                          Height="420" MinHeight="200" MaxHeight="1200"
+                                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                          EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Standard"
                                                           Background="{DynamicResource BgGrid}" Foreground="{DynamicResource TextPrimary}"
                                                           RowBackground="{DynamicResource BgGrid}" AlternatingRowBackground="{DynamicResource BgGridAlt}"
                                                           BorderBrush="{DynamicResource BorderSubtle}"
                                                           HorizontalGridLinesBrush="{DynamicResource GridLineBrush}" VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
-                                                          FontFamily="Consolas" FontSize="12" RowHeight="28">
+                                                          FontSize="12" MinRowHeight="28"
+                                                          SelectionChanged="LogsGrid_SelectionChanged"
+                                                          PreviewKeyDown="LogsGrid_PreviewKeyDown">
+                                                    <DataGrid.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="📋 Seçili Satırı Kopyala (Ctrl+C)" Click="CopySelectedLogsBtn_Click"/>
+                                                            <MenuItem Header="📝 Sadece Mesaj Metnini Kopyala" Click="CopySelectedLogMessageBtn_Click"/>
+                                                            <MenuItem Header="📑 Tüm Görünür Logları Kopyala" Click="CopyAllVisibleLogsBtn_Click"/>
+                                                            <Separator/>
+                                                            <MenuItem Header="💾 Logları Dışa Aktar (.CSV / .TXT)..." Click="ExportLogsBtn_Click"/>
+                                                        </ContextMenu>
+                                                    </DataGrid.ContextMenu>
                                                     <DataGrid.ColumnHeaderStyle>
                                                         <Style TargetType="DataGridColumnHeader">
                                                             <Setter Property="Background" Value="{DynamicResource BgHeader}"/>
@@ -1997,7 +2029,7 @@
                                                             <Setter Property="BorderThickness" Value="0,0,1,1"/>
                                                             <Setter Property="Padding" Value="6,6"/>
                                                             <Setter Property="FontWeight" Value="Bold"/>
-                                                            <Setter Property="FontSize" Value="12"/>
+                                                            <Setter Property="FontSize" Value="11.5"/>
                                                         </Style>
                                                     </DataGrid.ColumnHeaderStyle>
                                                     <DataGrid.RowStyle>
@@ -2006,13 +2038,25 @@
                                                         </Style>
                                                     </DataGrid.RowStyle>
                                                     <DataGrid.Columns>
-                                                        <DataGridTextColumn Header="Saat" Binding="{Binding ShortTime}" Width="70"/>
-                                                        <DataGridTextColumn Header="Grup" Binding="{Binding GroupLabel}" Width="74">
+                                                        <DataGridTextColumn Header="Saat" Binding="{Binding ShortTime}" Width="68">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                                    <Setter Property="FontSize" Value="11.5"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Top"/>
+                                                                    <Setter Property="Padding" Value="5,5"/>
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                        <DataGridTextColumn Header="Grup" Binding="{Binding GroupLabel}" Width="70">
                                                             <DataGridTextColumn.ElementStyle>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Foreground" Value="{Binding GroupBrush}"/>
                                                                     <Setter Property="FontWeight" Value="SemiBold"/>
-                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                    <Setter Property="FontSize" Value="11"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Top"/>
+                                                                    <Setter Property="Padding" Value="4,5"/>
                                                                 </Style>
                                                             </DataGridTextColumn.ElementStyle>
                                                         </DataGridTextColumn>
@@ -2021,21 +2065,56 @@
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Foreground" Value="{Binding LevelBrush}"/>
                                                                     <Setter Property="FontWeight" Value="Bold"/>
-                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                    <Setter Property="FontSize" Value="11"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Top"/>
+                                                                    <Setter Property="Padding" Value="4,5"/>
                                                                 </Style>
                                                             </DataGridTextColumn.ElementStyle>
                                                         </DataGridTextColumn>
-                                                        <DataGridTextColumn Header="Mesaj" Binding="{Binding Message}" Width="*">
+                                                        <DataGridTextColumn Header="Mesaj" Binding="{Binding Message}" Width="*" MinWidth="180">
                                                             <DataGridTextColumn.ElementStyle>
                                                                 <Style TargetType="TextBlock">
+                                                                    <Setter Property="FontFamily" Value="Segoe UI"/>
+                                                                    <Setter Property="FontSize" Value="12"/>
                                                                     <Setter Property="TextWrapping" Value="Wrap"/>
-                                                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                                                    <Setter Property="Padding" Value="4,2"/>
+                                                                    <Setter Property="LineHeight" Value="17"/>
+                                                                    <Setter Property="VerticalAlignment" Value="Top"/>
+                                                                    <Setter Property="Padding" Value="6,5"/>
                                                                 </Style>
                                                             </DataGridTextColumn.ElementStyle>
                                                         </DataGridTextColumn>
                                                     </DataGrid.Columns>
                                                 </DataGrid>
+
+                                                <!-- LOG ALANINI DİKEY UZATMA TUTAMACI -->
+                                                <Thumb Grid.Row="3" Height="9" Cursor="SizeNS" DragDelta="LogsGridResizeThumb_DragDelta" Margin="0,4,0,4"
+                                                       ToolTip="Sürükleyerek log alanını aşağıya uzat / kısalt">
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="Thumb">
+                                                            <Border Background="{DynamicResource BgHeader}" CornerRadius="3">
+                                                                <TextBlock Text="═══" FontSize="8" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
+
+                                                <!-- SEÇİLİ LOG DETAYI (TAM METİN SEÇİLEBİLİR / KOPYALANABİLİR) -->
+                                                <Border Grid.Row="4" Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="6,5">
+                                                    <StackPanel>
+                                                        <DockPanel Margin="0,0,0,3">
+                                                            <TextBlock x:Name="SelectedLogMetaText" Text="Seçili log detayı (bir satıra tıklayın veya Ctrl+C ile kopyalayın)"
+                                                                       FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center"/>
+                                                            <TextBlock x:Name="LogActionFeedbackText" DockPanel.Dock="Right" Text="" FontSize="10.5" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TileElapsedFg}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                        <TextBox x:Name="SelectedLogDetailBox" IsReadOnly="True" TextWrapping="Wrap"
+                                                                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                                                 MinHeight="46" MaxHeight="110"
+                                                                 Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                                                 FontFamily="Consolas" FontSize="11.5" Padding="6,4"/>
+                                                    </StackPanel>
+                                                </Border>
                                             </Grid>
                                         </TabItem>
                                     </TabControl>
