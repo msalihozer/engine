@@ -129,7 +129,7 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
 
         // Log service startup into system_events + sistem_log CSV
         await EmitSystemEventAsync("INFO", "TRANSFER_SERVICE", _cfg.Current.NodeId, "svc-transfer", "SERVICE_START",
-            "BroadcastTransferService v2.0.3 (As-Run, Grafik, Watchdog Teknik ve Sistem Log Toplayıcı) başlatıldı.", stoppingToken);
+            "BroadcastTransferService v2.0.4 (As-Run, Grafik, Akıllı Watchdog Teknik ve Sistem Log Toplayıcı) başlatıldı.", stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
         {

@@ -133,16 +133,22 @@ public partial class MainWindow
         }
         else if (st.BlackAlarmActive)
         {
+            string blackHint = st.AudioSilenceSec >= 3.0
+                ? "15 sn'de otomatik atlanacak!"
+                : "Ses aktif — 25 sn devam ederse otomatik atlanacak!";
             ApplyActiveBroadcastAlarm(
                 "BLACK_SCREEN",
-                $"YAYINDA SİYAH EKRAN ALGILANDI ({st.BlackScreenSec:F1} sn) — 15 sn'de otomatik atlanacak!",
+                $"YAYINDA SİYAH EKRAN ALGILANDI ({st.BlackScreenSec:F1} sn) — {blackHint}",
                 $"Klip: {clipCtx} | PGM TC: {st.ProgramTc}");
         }
         else if (st.FreezeAlarmActive)
         {
+            bool silentToo = st.SilenceAlarmActive || st.AudioSilenceSec >= 3.0;
             ApplyActiveBroadcastAlarm(
                 "FREEZE_FRAME",
-                $"YAYIN GÖRÜNTÜSÜ DONDU ({st.FreezeFrameSec:F1} sn) — 15 sn'de otomatik atlanacak!",
+                silentToo
+                    ? $"YAYIN GÖRÜNTÜSÜ DONDU + SESSİZ ({st.FreezeFrameSec:F1} sn) — 15 sn'de otomatik atlanacak!"
+                    : $"SABİT GÖRÜNTÜ UYARISI ({st.FreezeFrameSec:F0} sn, ses aktif — otomatik atlama yapılmaz)",
                 $"Klip: {clipCtx} | PGM TC: {st.ProgramTc}");
         }
         else if (st.FailsafeLoopActive || st.EmergencySlate)

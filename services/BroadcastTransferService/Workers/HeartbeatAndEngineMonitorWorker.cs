@@ -81,7 +81,7 @@ public sealed class HeartbeatAndEngineMonitorWorker : BackgroundService
                     ["active_transfers"] = _executor.ActiveTransfers,
                     ["max_concurrent"] = Opt.MaxConcurrentTransfers,
                     ["max_bandwidth_mbps"] = Opt.MaxBandwidthMBps,
-                    ["service_version"] = "2.0.3",
+                    ["service_version"] = "2.0.4",
                     ["startup_checks"] = checks.Select(c => new
                     {
                         name = c.Name,

@@ -283,6 +283,7 @@ void PlaylistEngine::RequestFailsafeSlotUnload() {
 
 void PlaylistEngine::ResetWatchdogCounters() {
     consecutive_silent_frames_.store(0, std::memory_order_relaxed);
+    consecutive_low_audio_frames_.store(0, std::memory_order_relaxed);
     silence_alarm_active_.store(false, std::memory_order_relaxed);
     consecutive_black_frames_.store(0, std::memory_order_relaxed);
     black_alarm_active_.store(false, std::memory_order_relaxed);
@@ -1159,8 +1160,8 @@ MediaFramePtr PlaylistEngine::MakeFailsafeFrame(int64_t output_seq, const std::s
 }
 
 void PlaylistEngine::AnalyzeVideoWatchdog(const MediaFramePtr& frame, bool is_playing_clip, bool is_playing_live,
-                                          bool is_underrun_hold, bool& trigger_autoskip_out,
-                                          std::string& skip_reason_out) {
+                                          bool is_underrun_hold, bool audio_is_dead,
+                                          bool& trigger_autoskip_out, std::string& skip_reason_out) {
     trigger_autoskip_out = false;
     skip_reason_out.clear();
 
@@ -1201,9 +1202,11 @@ void PlaylistEngine::AnalyzeVideoWatchdog(const MediaFramePtr& frame, bool is_pl
 
     const int fps = std::max(1, config_.format.fps_num / std::max(1, config_.format.fps_den));
     const uint64_t black_alarm_frames = static_cast<uint64_t>(std::max(1, config_.black_alarm_sec) * fps);
-    const uint64_t black_skip_frames = static_cast<uint64_t>(std::max(config_.black_alarm_sec + 1, config_.black_autoskip_sec) * fps);
+    const uint64_t black_skip_silent_frames = static_cast<uint64_t>(std::max(config_.black_alarm_sec + 1, config_.black_autoskip_sec) * fps);
+    const uint64_t black_skip_audio_frames = static_cast<uint64_t>(std::max(config_.black_autoskip_sec + 1, config_.black_with_audio_autoskip_sec) * fps);
     const uint64_t freeze_alarm_frames = static_cast<uint64_t>(std::max(1, config_.freeze_alarm_sec) * fps);
     const uint64_t freeze_skip_frames = static_cast<uint64_t>(std::max(config_.freeze_alarm_sec + 1, config_.freeze_autoskip_sec) * fps);
+    const uint64_t freeze_with_audio_warn_frames = static_cast<uint64_t>(std::max(15, config_.freeze_with_audio_warn_sec) * fps);
 
     // 1) Black screen check (Rec.709 limited-range black Y=16, full-range Y=0, noise margin <= 25)
     const bool is_black = (sum_y <= 144u * 19u) && (max_y <= 25u);
@@ -1216,12 +1219,15 @@ void PlaylistEngine::AnalyzeVideoWatchdog(const MediaFramePtr& frame, bool is_pl
         if (bc == black_alarm_frames && !black_alarm_active_.load(std::memory_order_relaxed)) {
             black_alarm_active_.store(true, std::memory_order_relaxed);
             BC_LOG_WARN("VideoHealth", "BLACK_SCREEN_DETECTED (>" + std::to_string(config_.black_alarm_sec) +
-                                       "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+                                       "s, audio_dead=" + (audio_is_dead ? "true" : "false") +
+                                       ") clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
         }
-        if (is_playing_clip && config_.auto_skip_on_fault && bc >= black_skip_frames) {
+        const uint64_t eff_black_skip = audio_is_dead ? black_skip_silent_frames : black_skip_audio_frames;
+        if (is_playing_clip && config_.auto_skip_on_fault && bc >= eff_black_skip) {
+            int skip_sec = audio_is_dead ? config_.black_autoskip_sec : config_.black_with_audio_autoskip_sec;
             trigger_autoskip_out = true;
-            skip_reason_out = "Siyah ekran (" + std::to_string(config_.black_autoskip_sec) + " sn) — otomatik atlandi";
-            BC_LOG_ERROR("VideoHealth", "BLACK_SCREEN_AUTO_SKIP (>" + std::to_string(config_.black_autoskip_sec) +
+            skip_reason_out = "Siyah ekran (" + std::to_string(skip_sec) + " sn) — otomatik atlandi";
+            BC_LOG_ERROR("VideoHealth", "BLACK_SCREEN_AUTO_SKIP (>" + std::to_string(skip_sec) +
                                         "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
         }
     } else {
@@ -1230,28 +1236,43 @@ void PlaylistEngine::AnalyzeVideoWatchdog(const MediaFramePtr& frame, bool is_pl
         }
         consecutive_black_frames_.store(0, std::memory_order_relaxed);
 
-        // 2) Freeze frame check (only on non-black active video)
+        // 2) Audio-correlated Freeze Frame check:
+        //    - Exact/near-exact static frame (0 changed pts, max diff <= 2)
+        //    - If audio is DEAD: alarm at 8s, auto-skip at 15s (true frozen/corrupt clip)
+        //    - If audio is ALIVE (slide/narration/ayet-hadis/poster clip): NEVER auto-skip! Only soft MCR warning at 60s.
         if (has_prev_luma_samples_) {
             int changed_pts = 0;
             int max_diff = 0;
             for (int i = 0; i < 144; ++i) {
                 int diff = std::abs(static_cast<int>(cur_samples[i]) - static_cast<int>(prev_luma_samples_[i]));
                 if (diff > max_diff) max_diff = diff;
-                if (diff > 3) changed_pts++;
+                if (diff > 2) changed_pts++;
             }
-            const bool is_frozen = (changed_pts <= 2 && max_diff <= 6);
+            const bool is_frozen = (changed_pts == 0 && max_diff <= 2);
             if (is_frozen) {
                 uint64_t fc = consecutive_frozen_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
-                if (fc == freeze_alarm_frames && !freeze_alarm_active_.load(std::memory_order_relaxed)) {
-                    freeze_alarm_active_.store(true, std::memory_order_relaxed);
-                    BC_LOG_WARN("VideoHealth", "FREEZE_FRAME_DETECTED (>" + std::to_string(config_.freeze_alarm_sec) +
-                                               "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
-                }
-                if (is_playing_clip && config_.auto_skip_on_fault && fc >= freeze_skip_frames) {
-                    trigger_autoskip_out = true;
-                    skip_reason_out = "Goruntu donmasi (" + std::to_string(config_.freeze_autoskip_sec) + " sn) — otomatik atlandi";
-                    BC_LOG_ERROR("VideoHealth", "FREEZE_FRAME_AUTO_SKIP (>" + std::to_string(config_.freeze_autoskip_sec) +
-                                                "s) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+                if (audio_is_dead) {
+                    if (fc >= freeze_alarm_frames && !freeze_alarm_active_.load(std::memory_order_relaxed)) {
+                        freeze_alarm_active_.store(true, std::memory_order_relaxed);
+                        BC_LOG_WARN("VideoHealth", "FREEZE_FRAME_DETECTED (>" + std::to_string(config_.freeze_alarm_sec) +
+                                                   "s + silent audio) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+                    }
+                    if (is_playing_clip && config_.auto_skip_on_fault && fc >= freeze_skip_frames) {
+                        trigger_autoskip_out = true;
+                        skip_reason_out = "Goruntu donmasi + sessizlik (" + std::to_string(config_.freeze_autoskip_sec) + " sn) — otomatik atlandi";
+                        BC_LOG_ERROR("VideoHealth", "FREEZE_FRAME_AUTO_SKIP (>" + std::to_string(config_.freeze_autoskip_sec) +
+                                                    "s + silent audio) clip=" + frame->source_label + " tc=" + frame->timecode.ToString());
+                    }
+                } else {
+                    // Audio is actively playing (slide/narration clip) -> NEVER auto-skip!
+                    if (fc >= freeze_with_audio_warn_frames && !freeze_alarm_active_.load(std::memory_order_relaxed)) {
+                        freeze_alarm_active_.store(true, std::memory_order_relaxed);
+                        BC_LOG_WARN("VideoHealth", "STATIC_IMAGE_WITH_AUDIO (>" + std::to_string(config_.freeze_with_audio_warn_sec) +
+                                                   "s, auto-skip disabled while audio alive) clip=" + frame->source_label +
+                                                   " tc=" + frame->timecode.ToString());
+                    } else if (fc < freeze_with_audio_warn_frames && freeze_alarm_active_.load(std::memory_order_relaxed)) {
+                        freeze_alarm_active_.store(false, std::memory_order_relaxed);
+                    }
                 }
             } else {
                 if (freeze_alarm_active_.exchange(false, std::memory_order_relaxed)) {
@@ -1435,31 +1456,10 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
 
     total_program_frames_.fetch_add(1, std::memory_order_relaxed);
 
-    // Real-time video watchdog (Black Screen & Freeze Frame — < 0.005 ms, zero allocations)
-    if (!trigger_fault_autoskip && !is_emergency && tstate == TransportState::Playing) {
-        bool video_skip = false;
-        std::string video_skip_reason;
-        AnalyzeVideoWatchdog(out_frame,
-                             out_frame->source == FrameSource::FileClip,
-                             out_frame->source == FrameSource::LiveSdi,
-                             is_underrun_hold,
-                             video_skip,
-                             video_skip_reason);
-        if (video_skip) {
-            trigger_fault_autoskip = true;
-            fault_autoskip_reason = video_skip_reason;
-        }
-    }
-
-    // Execute Self-Healing Auto-Skip if faulty FileClip exceeded threshold
-    if (trigger_fault_autoskip) {
-        auto_skip_count_.fetch_add(1, std::memory_order_relaxed);
-        AdvanceToNextOnAir(true, fault_autoskip_reason);
-    }
-
-    // Real-time audio & decode health auditing (zero allocations)
-    if (out_frame->source == FrameSource::FileClip && !is_underrun_hold) {
-        if (out_frame->audio_shortfall) {
+    // 1) Real-time audio health & silence tracking (computed FIRST so video watchdog knows whether audio is alive!)
+    bool audio_is_dead = false;
+    if ((out_frame->source == FrameSource::FileClip || out_frame->source == FrameSource::LiveSdi) && !is_underrun_hold) {
+        if (out_frame->source == FrameSource::FileClip && out_frame->audio_shortfall) {
             uint64_t sc = audio_shortfall_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
             if (sc <= 10 || (sc % 25) == 0) {
                 BC_LOG_WARN("AudioHealth", "AUDIO_SAMPLE_SHORTFALL total=" + std::to_string(sc) +
@@ -1472,26 +1472,61 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
         for (int c = 0; c < std::min(8, out_frame->format.audio_channels); ++c) {
             if (out_frame->audio_peak_dbfs[c] > max_db) max_db = out_frame->audio_peak_dbfs[c];
         }
-        if (max_db >= -0.5f) {
+        if (out_frame->source == FrameSource::FileClip && max_db >= -0.5f) {
             audio_clip_frames_.fetch_add(1, std::memory_order_relaxed);
         }
+
         const int fps = std::max(1, config_.format.fps_num / std::max(1, config_.format.fps_den));
-        const uint64_t silence_alarm_frames = static_cast<uint64_t>(std::max(1, config_.silence_alarm_sec) * fps);
-        if (max_db < -72.0f) {
-            audio_silence_frames_.fetch_add(1, std::memory_order_relaxed);
-            uint64_t sc = consecutive_silent_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
-            if (sc == silence_alarm_frames && !silence_alarm_active_.load(std::memory_order_relaxed)) {
-                silence_alarm_active_.store(true, std::memory_order_relaxed);
-                BC_LOG_WARN("AudioHealth", "AUDIO_SILENCE_DETECTED (>" + std::to_string(config_.silence_alarm_sec) +
-                                           "s below -72 dBFS) clip=" +
-                                           out_frame->source_label + " tc=" + out_frame->timecode.ToString());
-            }
+        // Sustained dead audio (< -58 dBFS for >= 5s) used to distinguish real frozen/dead clips from static-slide voiceover clips
+        if (max_db < -58.0f) {
+            uint64_t lc = consecutive_low_audio_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+            audio_is_dead = (lc >= static_cast<uint64_t>(5 * fps));
         } else {
-            if (silence_alarm_active_.exchange(false, std::memory_order_relaxed)) {
-                BC_LOG_INFO("AudioHealth", "AUDIO_SILENCE_CLEARED peak=" + std::to_string(static_cast<int>(max_db)) + " dBFS");
-            }
-            consecutive_silent_frames_.store(0, std::memory_order_relaxed);
+            consecutive_low_audio_frames_.store(0, std::memory_order_relaxed);
+            audio_is_dead = false;
         }
+
+        const uint64_t silence_alarm_frames = static_cast<uint64_t>(std::max(1, config_.silence_alarm_sec) * fps);
+        if (out_frame->source == FrameSource::FileClip) {
+            if (max_db < -72.0f) {
+                audio_silence_frames_.fetch_add(1, std::memory_order_relaxed);
+                uint64_t sc = consecutive_silent_frames_.fetch_add(1, std::memory_order_relaxed) + 1;
+                if (sc == silence_alarm_frames && !silence_alarm_active_.load(std::memory_order_relaxed)) {
+                    silence_alarm_active_.store(true, std::memory_order_relaxed);
+                    BC_LOG_WARN("AudioHealth", "AUDIO_SILENCE_DETECTED (>" + std::to_string(config_.silence_alarm_sec) +
+                                               "s below -72 dBFS) clip=" +
+                                               out_frame->source_label + " tc=" + out_frame->timecode.ToString());
+                }
+            } else {
+                if (silence_alarm_active_.exchange(false, std::memory_order_relaxed)) {
+                    BC_LOG_INFO("AudioHealth", "AUDIO_SILENCE_CLEARED peak=" + std::to_string(static_cast<int>(max_db)) + " dBFS");
+                }
+                consecutive_silent_frames_.store(0, std::memory_order_relaxed);
+            }
+        }
+    }
+
+    // 2) Real-time audio-correlated video watchdog (Black Screen & Freeze Frame — < 0.005 ms, zero allocations)
+    if (!trigger_fault_autoskip && !is_emergency && tstate == TransportState::Playing) {
+        bool video_skip = false;
+        std::string video_skip_reason;
+        AnalyzeVideoWatchdog(out_frame,
+                             out_frame->source == FrameSource::FileClip,
+                             out_frame->source == FrameSource::LiveSdi,
+                             is_underrun_hold,
+                             audio_is_dead,
+                             video_skip,
+                             video_skip_reason);
+        if (video_skip) {
+            trigger_fault_autoskip = true;
+            fault_autoskip_reason = video_skip_reason;
+        }
+    }
+
+    // 3) Execute Self-Healing Auto-Skip if faulty FileClip exceeded threshold
+    if (trigger_fault_autoskip) {
+        auto_skip_count_.fetch_add(1, std::memory_order_relaxed);
+        AdvanceToNextOnAir(true, fault_autoskip_reason);
     }
 
     {

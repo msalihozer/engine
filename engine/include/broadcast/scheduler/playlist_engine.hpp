@@ -224,7 +224,7 @@ private:
     void AdvanceToNextOnAir(bool from_fault = false, const std::string& fault_reason = "");
     void ResetWatchdogCounters();
     void AnalyzeVideoWatchdog(const MediaFramePtr& frame, bool is_playing_clip, bool is_playing_live, bool is_underrun_hold,
-                              bool& trigger_autoskip_out, std::string& skip_reason_out);
+                              bool audio_is_dead, bool& trigger_autoskip_out, std::string& skip_reason_out);
     void ApplyItemLogoIfConfigured(const PlaylistItem& item);
     MediaFramePtr MakeFailsafeFrame(int64_t output_seq, const std::string& reason, bool allow_failsafe_clip = false);
     MediaFramePtr MakeHoldOrBlackFrame(int64_t output_seq, const MediaFramePtr& hold_src, const std::string& reason);
@@ -282,6 +282,7 @@ private:
     std::atomic<uint64_t> audio_clip_frames_{0};
     std::atomic<uint64_t> auto_skip_count_{0};
     std::atomic<uint64_t> consecutive_silent_frames_{0};
+    std::atomic<uint64_t> consecutive_low_audio_frames_{0};
     std::atomic<bool> silence_alarm_active_{false};
     std::atomic<uint64_t> consecutive_black_frames_{0};
     std::atomic<bool> black_alarm_active_{false};
