@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <unordered_set>
 
 namespace broadcast {
 
@@ -565,7 +566,14 @@ int PlaylistEngine::VerifyPlaylistFiles() {
         }
 
         std::lock_guard<std::mutex> lock(state_mutex_);
-        int idx = FindItemIndexLocked(it.id);
+        int idx = -1;
+        for (size_t i = 0; i < playlist_.size(); ++i) {
+            if (playlist_[i].id == it.id && playlist_[i].file_path == it.file_path) {
+                idx = static_cast<int>(i);
+                break;
+            }
+        }
+        if (idx < 0) idx = FindItemIndexLocked(it.id);
         if (idx >= 0) {
             playlist_[idx].file_missing = now_missing;
             playlist_[idx].error_message = err_msg;
@@ -1777,10 +1785,35 @@ bool PlaylistEngine::LoadState() {
 
     std::lock_guard<std::mutex> lock(state_mutex_);
     playlist_.clear();
+
+    // First pass: find highest numeric ITEM-<N> across saved items so id_counter_ NEVER resets to 1 after restart!
+    uint64_t max_id = 0;
+    for (const auto& elem : items->AsArray()) {
+        if (!elem.IsObject()) continue;
+        std::string eid = elem.Find("id") ? elem.Find("id")->AsString() : "";
+        if (eid.rfind("ITEM-", 0) == 0 && eid.size() > 5) {
+            try {
+                uint64_t parsed = std::stoull(eid.substr(5));
+                if (parsed > max_id) max_id = parsed;
+            } catch (...) {}
+        }
+    }
+    if (max_id >= id_counter_.load(std::memory_order_relaxed)) {
+        id_counter_.store(max_id + 1, std::memory_order_relaxed);
+    }
+
+    // Second pass: load items and auto-heal any pre-existing duplicate IDs
+    std::unordered_set<std::string> seen_ids;
+    int healed_dups = 0;
     for (const auto& elem : items->AsArray()) {
         if (!elem.IsObject()) continue;
         PlaylistItem it;
         it.id = elem.Find("id") ? elem.Find("id")->AsString() : GenerateItemId();
+        if (it.id.empty() || !seen_ids.insert(it.id).second) {
+            it.id = GenerateItemId();
+            seen_ids.insert(it.id);
+            healed_dups++;
+        }
         std::string tp = elem.Find("type") ? elem.Find("type")->AsString("clip") : "clip";
         it.type = (tp == "live") ? PlaylistItemType::LiveSdi : PlaylistItemType::Clip;
         it.title = elem.Find("title") ? elem.Find("title")->AsString() : "";
@@ -1797,7 +1830,9 @@ bool PlaylistEngine::LoadState() {
         playlist_.push_back(std::move(it));
     }
     if (!playlist_.empty()) {
-        BC_LOG_INFO("PlaylistEngine", "Restored " + std::to_string(playlist_.size()) + " items from state file.");
+        BC_LOG_INFO("PlaylistEngine", "Restored " + std::to_string(playlist_.size()) +
+            " items from state file (next_id=ITEM-" + std::to_string(id_counter_.load(std::memory_order_relaxed)) +
+            (healed_dups > 0 ? ", healed_duplicate_ids=" + std::to_string(healed_dups) : "") + ").");
     }
     return true;
 }

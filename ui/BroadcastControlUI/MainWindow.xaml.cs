@@ -835,7 +835,10 @@ public partial class MainWindow : Window
         if (!resp.Ok || !resp.Result.TryGetProperty("items", out var itemsEl)) return;
         var items = JsonSerializer.Deserialize<List<PlaylistItemDto>>(itemsEl.GetRawText()) ?? new();
 
-        string? selectedId = (PlaylistGrid.SelectedItem as PlaylistItemDto)?.Id;
+        var prevSel = PlaylistGrid.SelectedItem as PlaylistItemDto;
+        string? selectedId = prevSel?.Id;
+        string? selectedPath = prevSel?.FilePath;
+        int prevSelIdx = PlaylistGrid.SelectedIndex;
         var liveIds = new HashSet<string>(items.Select(x => x.Id), StringComparer.OrdinalIgnoreCase);
         _markedItemIds.RemoveWhere(id => !liveIds.Contains(id));
         foreach (var it in items)
@@ -851,7 +854,17 @@ public partial class MainWindow : Window
 
             if (selectedId != null)
             {
-                var match = _playlist.FirstOrDefault(x => x.Id == selectedId);
+                PlaylistItemDto? match = null;
+                if (prevSelIdx >= 0 && prevSelIdx < _playlist.Count &&
+                    _playlist[prevSelIdx].Id == selectedId &&
+                    string.Equals(_playlist[prevSelIdx].FilePath, selectedPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    match = _playlist[prevSelIdx];
+                }
+                match ??= _playlist.FirstOrDefault(x =>
+                    x.Id == selectedId &&
+                    string.Equals(x.FilePath, selectedPath, StringComparison.OrdinalIgnoreCase));
+                match ??= _playlist.FirstOrDefault(x => x.Id == selectedId);
                 if (match != null) PlaylistGrid.SelectedItem = match;
             }
         }

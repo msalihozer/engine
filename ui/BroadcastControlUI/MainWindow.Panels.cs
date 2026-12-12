@@ -1270,20 +1270,37 @@ public partial class MainWindow
             string channel = _currentManifest?.ChannelCode ?? _settings.PlaylistChannelCode;
             var rawJobs = await _orch.GetRecentTransfersAsync(channel, limit: 150);
 
-            // Sadece fiilen transfer edilen / kuyruktaki / hatalı işleri listele (ALREADY_EXISTS ve CANCELLED hariç!)
+            DateTime nowUtc = DateTime.UtcNow;
+            DateTime recentCutoffUtc = nowUtc.AddHours(-24);
+            string activeBDate = _currentManifest?.BroadcastDate ?? DateTime.Today.ToString("yyyy-MM-dd");
+
+            static bool IsJobRecentOrActive(OrchestratorTransferJobDto j, DateTime cutoffUtc, string curBDate)
+            {
+                if (j.Status is "COPYING" or "VERIFYING" or "QUEUED" or "CLAIMED" or "DEFERRED_ON_AIR")
+                    return true;
+                if (string.Equals(j.BroadcastDate, curBDate, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (DateTimeOffset.TryParse(j.UpdatedAt, out var upd) && upd.UtcDateTime >= cutoffUtc)
+                    return true;
+                if (DateTimeOffset.TryParse(j.CreatedAt, out var crt) && crt.UtcDateTime >= cutoffUtc)
+                    return true;
+                return false;
+            }
+
+            // Her dosya için en güncel iş kaydını al (eski bir HATA daha sonra COMPLETED/ALREADY_EXISTS olduysa artık hata sayılmaz!)
+            // Ayrıca 24 saatten eski geçmiş test hatalarını (ör. 2026-12-05) canlı transfer şeridine yansıtma.
             var transferredOnly = rawJobs
-                .Where(j => !string.Equals(j.Status, "ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase) &&
-                            !string.Equals(j.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))
-                .GroupBy(j => $"{j.BroadcastDate}|{j.TargetFileName}", StringComparer.OrdinalIgnoreCase)
+                .Where(j => !string.Equals(j.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))
+                .GroupBy(j => j.TargetFileName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderByDescending(x => x.Id).First())
+                .Where(j => !string.Equals(j.Status, "ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase))
+                .Where(j => IsJobRecentOrActive(j, recentCutoffUtc, activeBDate))
                 .ToList();
 
             var items = new List<TransferMonitorItemDto>(transferredOnly.Count);
             var completedDurations = new List<double>();
             var activeSpeeds = new List<double>();
             bool anyNewlyCompleted = false;
-
-            DateTime nowUtc = DateTime.UtcNow;
 
             foreach (var j in transferredOnly)
             {
