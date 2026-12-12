@@ -241,6 +241,7 @@ public partial class MainWindow
         LblTileRundownTotal.Text = en ? "Rundown Total" : "Akış Toplamı";
         LblTileRundownEnd.Text = en ? "Rundown End" : "Akış Bitişi";
         LblTileBreakRem.Text = en ? "Break Remaining" : "Reklama Kalan";
+        LblTileProgramRem.Text = en ? "Next Program" : "Programa Kalan";
         LblTileNextMissing.Text = en ? "Next Missing" : "Sonraki Eksik";
         LblTileNextWarning.Text = en ? "Next Warning" : "Sonraki Uyarı";
         LblTileCurrentTime.Text = en ? "Current Time" : "Güncel Saat";

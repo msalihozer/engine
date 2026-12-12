@@ -100,104 +100,122 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 2x4 RESPONSIVE BROADCAST TIMING LCD HEADER (SCALES CLEANLY ON SMALL & LARGE MONITORS) -->
-                <UniformGrid Grid.Row="0" Columns="4" Margin="6,6,6,4">
-                    <!-- Tile 1: Elapsed / Geçen Süre -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileElapsedBorder}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock x:Name="LblTileElapsed" Grid.Row="0" Text="Geçen Süre" Foreground="{DynamicResource TileElapsedFg}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
-                                <TextBlock x:Name="TileElapsedText" Text="00:00:00.00" Foreground="{DynamicResource TileElapsedFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
-                            </Viewbox>
-                            <TextBlock x:Name="TileElapsedClipText" Grid.Row="2" Text="--" Foreground="{DynamicResource TileElapsedSubFg}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,1,0,4"/>
-                            <ProgressBar x:Name="TileElapsedProgress" Grid.Row="3" Height="6" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource BgHeader}" Foreground="{DynamicResource TileElapsedFg}" BorderThickness="0"/>
-                        </Grid>
-                    </Border>
+                <!-- RESPONSIVE BROADCAST TIMING LCD HEADER (ROW 1: 4 TILES, ROW 2: 5 TILES WITH REKLAMA & PROGRAMA KALAN) -->
+                <StackPanel Grid.Row="0" Margin="6,6,6,4">
+                    <UniformGrid Columns="4">
+                        <!-- Tile 1: Elapsed / Geçen Süre -->
+                        <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileElapsedBorder}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="LblTileElapsed" Grid.Row="0" Text="Geçen Süre" Foreground="{DynamicResource TileElapsedFg}" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
+                                    <TextBlock x:Name="TileElapsedText" Text="00:00:00.00" Foreground="{DynamicResource TileElapsedFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                                </Viewbox>
+                                <TextBlock x:Name="TileElapsedClipText" Grid.Row="2" Text="--" Foreground="{DynamicResource TileElapsedSubFg}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,1,0,4"/>
+                                <ProgressBar x:Name="TileElapsedProgress" Grid.Row="3" Height="6" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource BgHeader}" Foreground="{DynamicResource TileElapsedFg}" BorderThickness="0"/>
+                            </Grid>
+                        </Border>
 
-                    <!-- Tile 2: Remaining / Kalan Süre -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileRemainingBorder}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock x:Name="LblTileRemaining" Grid.Row="0" Text="Kalan Süre" Foreground="{DynamicResource TileRemainingFg}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
-                                <TextBlock x:Name="TileRemainingText" Text="00:00:00.00" Foreground="{DynamicResource TileRemainingFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
-                            </Viewbox>
-                            <TextBlock x:Name="TileNextClipText" Grid.Row="2" Text="--" Foreground="{DynamicResource TileRemainingSubFg}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                        </Grid>
-                    </Border>
+                        <!-- Tile 2: Remaining / Kalan Süre -->
+                        <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileRemainingBorder}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="LblTileRemaining" Grid.Row="0" Text="Kalan Süre" Foreground="{DynamicResource TileRemainingFg}" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
+                                    <TextBlock x:Name="TileRemainingText" Text="00:00:00.00" Foreground="{DynamicResource TileRemainingFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                                </Viewbox>
+                                <TextBlock x:Name="TileNextClipText" Grid.Row="2" Text="--" Foreground="{DynamicResource TileRemainingSubFg}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                            </Grid>
+                        </Border>
 
-                    <!-- Tile 3: Rundown Total / Akış Toplamı -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
-                        <StackPanel>
-                            <TextBlock x:Name="LblTileRundownTotal" Text="Akış Toplamı" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
-                                <TextBlock x:Name="TileRundownTotalText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
-                            </Viewbox>
-                        </StackPanel>
-                    </Border>
+                        <!-- Tile 3: Rundown Total / Akış Toplamı -->
+                        <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
+                            <StackPanel>
+                                <TextBlock x:Name="LblTileRundownTotal" Text="Akış Toplamı" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
+                                    <TextBlock x:Name="TileRundownTotalText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Tile 4: Rundown End / Akış Bitişi -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
-                        <StackPanel>
-                            <TextBlock x:Name="LblTileRundownEnd" Text="Akış Bitişi" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
-                                <TextBlock x:Name="TileRundownEndText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
-                            </Viewbox>
-                            <TextBlock x:Name="TileRundownEndDateText" Text="--.--.----" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Border>
+                        <!-- Tile 4: Rundown End / Akış Bitişi -->
+                        <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,6" Margin="3">
+                            <StackPanel>
+                                <TextBlock x:Name="LblTileRundownEnd" Text="Akış Bitişi" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="38">
+                                    <TextBlock x:Name="TileRundownEndText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                                </Viewbox>
+                                <TextBlock x:Name="TileRundownEndDateText" Text="--.--.----" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
 
-                    <!-- Tile 5: Break Remaining / Reklama Kalan -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="3">
-                        <StackPanel>
-                            <TextBlock x:Name="LblTileBreakRem" Text="Reklama Kalan" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                                <TextBlock x:Name="TileBreakRemText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="28" FontWeight="Bold"/>
-                            </Viewbox>
-                        </StackPanel>
-                    </Border>
+                    <UniformGrid Columns="5">
+                        <!-- Tile 5A: Break Remaining / Reklama Kalan -->
+                        <Border x:Name="TileBreakCard" Background="{DynamicResource BgTile}" BorderBrush="#D97706" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,5" Margin="3"
+                                Cursor="Hand" MouseLeftButtonDown="TileBreakCard_Click" ToolTip="Sıradaki reklama gitmek için tıklayın">
+                            <StackPanel>
+                                <TextBlock x:Name="LblTileBreakRem" Text="Reklama Kalan" Foreground="#F59E0B" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="32">
+                                    <TextBlock x:Name="TileBreakRemText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                                <TextBlock x:Name="TileBreakNextTitleText" Text="--" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Tile 6: Next Missing / Sonraki Eksik -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileMissingBorder}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="3">
-                        <StackPanel>
-                            <TextBlock x:Name="LblTileNextMissing" Text="Sonraki Eksik" Foreground="{DynamicResource TileMissingFg}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                                <TextBlock x:Name="TileNextMissingText" Text="--:--:--" Foreground="{DynamicResource TileMissingFg}" FontFamily="Consolas" FontSize="28" FontWeight="Bold"/>
-                            </Viewbox>
-                        </StackPanel>
-                    </Border>
+                        <!-- Tile 5B: Program Remaining / Programa Kalan -->
+                        <Border x:Name="TileProgramCard" Background="{DynamicResource BgTile}" BorderBrush="#0284C7" BorderThickness="1,2,1,1" CornerRadius="5" Padding="10,5" Margin="3"
+                                Cursor="Hand" MouseLeftButtonDown="TileProgramCard_Click" ToolTip="Sıradaki programa gitmek için tıklayın">
+                            <StackPanel>
+                                <TextBlock x:Name="LblTileProgramRem" Text="Programa Kalan" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="32">
+                                    <TextBlock x:Name="TileProgramRemText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                                <TextBlock x:Name="TileProgramNextTitleText" Text="--" Foreground="{DynamicResource TextHeaderAccent}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Tile 7: Next Warning / Sonraki Uyarı -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileWarnBorder}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="3">
-                        <StackPanel>
-                            <TextBlock x:Name="LblTileNextWarning" Text="Sonraki Uyarı" Foreground="{DynamicResource TileWarnFg}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                                <TextBlock x:Name="TileNextWarningText" Text="--:--:--" Foreground="{DynamicResource TileWarnFg}" FontFamily="Consolas" FontSize="28" FontWeight="Bold"/>
-                            </Viewbox>
-                        </StackPanel>
-                    </Border>
+                        <!-- Tile 6: Next Missing / Sonraki Eksik -->
+                        <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileMissingBorder}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="3">
+                            <StackPanel>
+                                <TextBlock x:Name="LblTileNextMissing" Text="Sonraki Eksik" Foreground="{DynamicResource TileMissingFg}" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="32">
+                                    <TextBlock x:Name="TileNextMissingText" Text="--:--:--" Foreground="{DynamicResource TileMissingFg}" FontFamily="Consolas" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Tile 8: Current Time / Güncel Saat -->
-                    <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="3">
-                        <StackPanel>
-                            <TextBlock x:Name="LblTileCurrentTime" Text="Güncel Saat" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                                <TextBlock x:Name="TileCurrentTimeText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="28" FontWeight="Bold"/>
-                            </Viewbox>
-                            <TextBlock x:Name="TileCurrentDateText" Text="08.12.2026" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Border>
-                </UniformGrid>
+                        <!-- Tile 7: Next Warning / Sonraki Uyarı -->
+                        <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource TileWarnBorder}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="3">
+                            <StackPanel>
+                                <TextBlock x:Name="LblTileNextWarning" Text="Sonraki Uyarı" Foreground="{DynamicResource TileWarnFg}" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="32">
+                                    <TextBlock x:Name="TileNextWarningText" Text="--:--:--" Foreground="{DynamicResource TileWarnFg}" FontFamily="Consolas" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Tile 8: Current Time / Güncel Saat -->
+                        <Border Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="3">
+                            <StackPanel>
+                                <TextBlock x:Name="LblTileCurrentTime" Text="Güncel Saat" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="32">
+                                    <TextBlock x:Name="TileCurrentTimeText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                                <TextBlock x:Name="TileCurrentDateText" Text="08.12.2026" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
 
                 <!-- MARK COUNTDOWN STRIP + ON-DEMAND LIVE PROGRAM MONITOR -->
                 <StackPanel Grid.Row="1" Margin="9,0,9,4">

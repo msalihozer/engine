@@ -451,9 +451,37 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            string cat = (Category ?? "").ToLowerInvariant();
-            string t = (Title ?? "").ToLowerInvariant();
+            string cat = (Category ?? "").Trim().ToLowerInvariant();
+            string t = (Title ?? "").Trim().ToLowerInvariant();
             return cat.Contains("reklam") || t.StartsWith("reklam") || t.StartsWith("r_");
+        }
+    }
+
+    [JsonIgnore]
+    public bool IsProgramItem
+    {
+        get
+        {
+            if (Type == "LIVE") return true;
+            if (IsCommercialBreak) return false;
+
+            string cat = (Category ?? "").Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(cat))
+            {
+                if (cat.Contains("reklam") || cat.Contains("dolgu") ||
+                    cat.Contains("jenerik") || cat.Contains("intro") || cat.Contains("i̇ntro") ||
+                    cat.Contains("tanıtım") || cat.Contains("tanitim") ||
+                    cat.Contains("fragman") || cat.Contains("spot"))
+                {
+                    return false;
+                }
+                return true; // Dini, Kültürel, Çocuk, Haber, Belgesel, Program, vb.
+            }
+
+            string t = (Title ?? "").Trim().ToLowerInvariant();
+            if (t.Contains("intro") || t.Contains("jenerik") || t.Contains("tanitim") || t.Contains("fragman"))
+                return false;
+            return DurationFrames >= 25L * 180L; // Kategorisiz 3+ dk içerikler program sayılır
         }
     }
 

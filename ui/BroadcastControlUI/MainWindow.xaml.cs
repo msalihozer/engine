@@ -40,6 +40,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, Window> _floatingWindows = new();
     private readonly HashSet<string> _markedItemIds = new(StringComparer.OrdinalIgnoreCase);
     private string _activeNextMarkItemId = "";
+    private string _nextBreakItemId = "";
+    private string _nextProgramItemId = "";
     private bool _settingsUnlocked;
     private double _lastDockWidth = 430;
     private string _searchSource = "MAM";
@@ -604,6 +606,25 @@ public partial class MainWindow : Window
         RecalculateRundownTilesAndStartTimes();
     }
 
+    private void TileBreakCard_Click(object sender, MouseButtonEventArgs e)
+    {
+        ScrollAndSelectPlaylistItemById(_nextBreakItemId);
+    }
+
+    private void TileProgramCard_Click(object sender, MouseButtonEventArgs e)
+    {
+        ScrollAndSelectPlaylistItemById(_nextProgramItemId);
+    }
+
+    private void ScrollAndSelectPlaylistItemById(string itemId)
+    {
+        if (string.IsNullOrEmpty(itemId)) return;
+        var target = _playlist.FirstOrDefault(x => x.Id == itemId);
+        if (target == null) return;
+        PlaylistGrid.SelectedItem = target;
+        PlaylistGrid.ScrollIntoView(target);
+    }
+
     private void RecalculateRundownTilesAndStartTimes()
     {
         var now = DateTime.Now;
@@ -617,6 +638,9 @@ public partial class MainWindow : Window
 
         long rundownRemFrames = 0;
         long breakRemFrames = -1;
+        PlaylistItemDto? nextBreakItem = null;
+        long programRemFrames = -1;
+        PlaylistItemDto? nextProgramItem = null;
         long nextMissingFrames = -1;
         long nextWarningFrames = -1;
         long nextMarkFrames = -1;
@@ -627,6 +651,8 @@ public partial class MainWindow : Window
         int warningTotal = 0;
 
         bool isRunning = _lastTransportState is "PLAYING" or "PAUSED";
+        bool activeIsCommercial = isRunning && activeIdx >= 0 && activeIdx < _playlist.Count && _playlist[activeIdx].IsCommercialBreak;
+        bool passedCurrentBreak = !activeIsCommercial;
         long cursorFrames = isRunning ? Math.Max(0, _lastClipRemainingFrames) : 0;
         int startIdx = isRunning ? (activeIdx >= 0 ? activeIdx + 1 : 0) : 0;
 
@@ -655,8 +681,19 @@ public partial class MainWindow : Window
             var rowStart = now.AddSeconds(cursorFrames / 25.0);
             it.StartTimeText = rowStart.ToString("HH:mm:ss");
 
-            if (breakRemFrames < 0 && it.IsCommercialBreak)
+            if (!passedCurrentBreak && !it.IsCommercialBreak)
+                passedCurrentBreak = true;
+
+            if (breakRemFrames < 0 && passedCurrentBreak && it.IsCommercialBreak)
+            {
                 breakRemFrames = cursorFrames;
+                nextBreakItem = it;
+            }
+            if (programRemFrames < 0 && it.IsProgramItem)
+            {
+                programRemFrames = cursorFrames;
+                nextProgramItem = it;
+            }
             if (nextMissingFrames < 0 && (it.FileMissing || it.State == "ERROR"))
                 nextMissingFrames = cursorFrames;
             if (nextWarningFrames < 0 && it.HasWarning)
@@ -692,8 +729,49 @@ public partial class MainWindow : Window
             TileRundownEndDateText.Text = "--/--/----";
         }
 
-        // TILE 5: Break Remaining (time to next commercial break, or full rundown total like screenshot)
-        TileBreakRemText.Text = breakRemFrames >= 0 ? FramesToHms(breakRemFrames) : FramesToHms(rundownRemFrames);
+        // TILE 5A: Reklama Kalan + Sıradaki Reklam Adı
+        _nextBreakItemId = nextBreakItem?.Id ?? "";
+        if (nextBreakItem != null && breakRemFrames >= 0)
+        {
+            TileBreakRemText.Text = FramesToHms(breakRemFrames);
+            TileBreakRemText.Foreground = breakRemFrames <= 60L * 25L
+                ? new SolidColorBrush(Color.FromRgb(245, 158, 11))
+                : (Brush)Application.Current.Resources["TileNeutralFg"];
+            string catLbl = string.IsNullOrWhiteSpace(nextBreakItem.Category) ? "Reklam" : nextBreakItem.Category;
+            TileBreakNextTitleText.Text = nextBreakItem.NameText;
+            TileBreakCard.ToolTip = $"Sıradaki Reklam: {nextBreakItem.NameText}\nKategori: {catLbl}\nPlanlanan Saat: {nextBreakItem.StartTimeText} (Satır #{nextBreakItem.RowNumber})\n(Tıklayınca satıra gider)";
+        }
+        else
+        {
+            TileBreakRemText.Text = activeIsCommercial ? "REKLAMDA" : "--:--:--";
+            TileBreakRemText.Foreground = activeIsCommercial
+                ? new SolidColorBrush(Color.FromRgb(245, 158, 11))
+                : (Brush)Application.Current.Resources["TileNeutralFg"];
+            TileBreakNextTitleText.Text = activeIsCommercial ? "Sonraki reklam kuşağı yok" : "Reklam bulunamadı";
+            TileBreakCard.ToolTip = "Akışta sıradaki reklam bulunamadı";
+        }
+
+        // TILE 5B: Programa Kalan + Sıradaki Program Adı (Kategoriye göre)
+        _nextProgramItemId = nextProgramItem?.Id ?? "";
+        if (nextProgramItem != null && programRemFrames >= 0)
+        {
+            TileProgramRemText.Text = FramesToHms(programRemFrames);
+            TileProgramRemText.Foreground = programRemFrames <= 60L * 25L
+                ? new SolidColorBrush(Color.FromRgb(56, 189, 248))
+                : (Brush)Application.Current.Resources["TileNeutralFg"];
+            string progCat = nextProgramItem.Type == "LIVE"
+                ? "CANLI"
+                : (string.IsNullOrWhiteSpace(nextProgramItem.Category) ? "Program" : nextProgramItem.Category);
+            TileProgramNextTitleText.Text = $"{progCat} • {nextProgramItem.NameText}";
+            TileProgramCard.ToolTip = $"Sıradaki Program: {nextProgramItem.NameText}\nKategori: {progCat}\nPlanlanan Saat: {nextProgramItem.StartTimeText} (Satır #{nextProgramItem.RowNumber})\n(Tıklayınca satıra gider)";
+        }
+        else
+        {
+            TileProgramRemText.Text = "--:--:--";
+            TileProgramRemText.Foreground = (Brush)Application.Current.Resources["TileNeutralFg"];
+            TileProgramNextTitleText.Text = "Program bulunamadı";
+            TileProgramCard.ToolTip = "Akışta sıradaki program bulunamadı";
+        }
 
         // TILE 6: Next Missing
         TileNextMissingText.Text = nextMissingFrames >= 0 ? FramesToHms(nextMissingFrames) : "--:--:--";
