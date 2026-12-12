@@ -28,6 +28,8 @@ public partial class MainWindow
     private int _transferAnimPhase;
     private readonly Dictionary<long, string> _loggedTransferStates = new();
     private bool _transferInitialSeedDone;
+    private bool _mainTransferErrorDismissed;
+    private long _lastMainTransferErrJobId;
 
     private DispatcherTimer? _searchDebounceTimer;
     private CancellationTokenSource? _searchCts;
@@ -324,9 +326,31 @@ public partial class MainWindow
 
     private async void ArchiveSearchGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ArchiveSearchGrid.SelectedItem is ArchiveMediaItemDto a)
+        await AddSelectedSearchItemsAsync(insertAfterSelected: true);
+    }
+
+    private void SearchGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SearchSelectedFullNameText == null) return;
+        if (_searchSource == "MAM" && MamSearchGrid.SelectedItem is MamMediaItemDto m)
         {
-            await LoadExternalClipIntoPlayerAsync(Path.GetFileNameWithoutExtension(a.FileName), a.FullPath, "", 0, -1, 0, autoPlay: true, sourceLabel: "📂 Yayın Arşivi (172.30.6.70)");
+            SearchSelectedFullNameText.Text = $"#{m.FileId}  •  {m.FileName}  •  {m.DurationDotTc}  •  {m.ServerStatus}";
+            SearchSelectedFullNameText.ToolTip = $"{m.Name}\nDosya: {m.FileName}\nKategori: {m.CategoryName}\nYol: {m.HighResPath}";
+        }
+        else if (_searchSource == "ARCHIVE" && ArchiveSearchGrid.SelectedItem is ArchiveMediaItemDto a)
+        {
+            SearchSelectedFullNameText.Text = $"📂 {a.FileName}  •  {a.RelativeFolder}  •  {a.SizeMb}";
+            SearchSelectedFullNameText.ToolTip = a.FullPath;
+        }
+        else if (_searchSource == "LOCAL" && LocalClipsGrid.SelectedItem is ClipMetadataDto c)
+        {
+            SearchSelectedFullNameText.Text = $"💿 {c.FileName}  •  {c.DurationTc}  •  {c.SizeMb}";
+            SearchSelectedFullNameText.ToolTip = c.FilePath;
+        }
+        else
+        {
+            SearchSelectedFullNameText.Text = "Çift tıklayınca veya 'Altına Ekle' ile seçili satırın hemen altına eklenir.";
+            SearchSelectedFullNameText.ToolTip = null;
         }
     }
 
@@ -1186,13 +1210,20 @@ public partial class MainWindow
         BottomStatusLeft.Text = $"🚀 Transfer başlatıldı ({rows.Count} klip): {fileList}";
         SearchStatusText.Text = $"🚀 Transfer kuyruğunda: {fileList}";
 
+        _mainTransferErrorDismissed = false;
         if (IsToolWindowOpen("DAILYSYNC"))
             _ = RefreshDailyTransferStatusesAsync();
 
-        _ = RefreshTransferMonitorAsync();
+        await RefreshTransferMonitorAsync();
         var trackedNames = rows.Select(r => r.TargetFileName).Distinct(StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var trackedIds = jobs.Select(j => j.Id).ToHashSet();
         _ = TrackManualTransfersAsync(bDate, channel, trackedIds, trackedNames);
+    }
+
+    private void DismissMainTransferBarBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _mainTransferErrorDismissed = true;
+        MainActiveTransferBar.Visibility = Visibility.Collapsed;
     }
 
     // =========================================================================
@@ -1216,6 +1247,7 @@ public partial class MainWindow
             };
             TransferAnimDot.Opacity = op;
             BottomTransferAnimDot.Opacity = op;
+            MainTransferDot.Opacity = op;
         };
 
         _transferPollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
@@ -1399,11 +1431,34 @@ public partial class MainWindow
                 BottomTransferPillText.Text = cur != null
                     ? $"Aktarılıyor ({activeCount + queuedCount}): {curName} %{cur.BarValue:F0}{curSpd}{curEta}"
                     : $"Aktarılıyor ({activeCount + queuedCount})...";
+
+                // Main Playout Deck live transfer strip (immediately visible even if Liste panel is closed!)
+                _mainTransferErrorDismissed = false;
+                MainActiveTransferBar.Visibility = Visibility.Visible;
+                MainActiveTransferBar.Background = new SolidColorBrush(Color.FromRgb(15, 41, 30));
+                MainActiveTransferBar.BorderBrush = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+                MainTransferDot.Fill = new SolidColorBrush(Color.FromRgb(74, 222, 128));
+                MainTransferLabelText.Text = activeCount > 0 ? "📦 AKTARILIYOR" : "⏳ TRANSFER SIRADA";
+                MainTransferLabelText.Foreground = new SolidColorBrush(Color.FromRgb(134, 239, 172));
+                MainTransferFileText.Text = cur?.TargetFileName ?? $"{activeCount + queuedCount} dosya sırada";
+                MainTransferProgressBar.IsIndeterminate = indeterminate;
+                if (!indeterminate) MainTransferProgressBar.Value = cur?.BarValue ?? overallPct;
+                MainTransferPctText.Text = cur?.ProgressLabel ?? $"{overallPct:F0}%";
+                string extraQ = (activeCount + queuedCount) > 1 ? $" • +{activeCount + queuedCount - 1} sırada" : "";
+                string mSpd = totalActiveSpeedMbps >= 0.1 ? $"{totalActiveSpeedMbps:F1} MB/s" : "Hazırlanıyor...";
+                MainTransferSpeedText.Text = $"{mSpd}{extraQ}";
+                MainTransferSpeedText.Foreground = new SolidColorBrush(Color.FromRgb(167, 243, 208));
+                MainTransferEtaPill.Visibility = Visibility.Visible;
+                MainTransferEtaText.Text = totalEtaSec > 0
+                    ? $"⏳ ~{TransferMonitorItemDto.FormatDuration(totalEtaSec)}"
+                    : "⏳ Hesaplanıyor...";
+                BtnDismissMainTransferBar.Visibility = Visibility.Collapsed;
             }
             else
             {
                 _transferAnimTimer?.Stop();
                 TransferAnimDot.Opacity = 1.0;
+                MainTransferDot.Opacity = 1.0;
                 TransferAnimDot.Fill = errCount > 0
                     ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
                     : (doneCount > 0 ? new SolidColorBrush(Color.FromRgb(34, 197, 94)) : new SolidColorBrush(Color.FromRgb(100, 116, 139)));
@@ -1411,6 +1466,37 @@ public partial class MainWindow
                 TransferOverallProgressBar.Value = doneCount > 0 ? 100.0 : 0.0;
                 TransferEtaBadge.Visibility = Visibility.Collapsed;
                 BottomTransferPill.Visibility = Visibility.Collapsed;
+
+                var errItem = ordered.FirstOrDefault(i => i.IsError);
+                if (errItem != null)
+                {
+                    if (errItem.JobId != _lastMainTransferErrJobId)
+                    {
+                        _lastMainTransferErrJobId = errItem.JobId;
+                        _mainTransferErrorDismissed = false;
+                    }
+                    if (!_mainTransferErrorDismissed)
+                    {
+                        MainActiveTransferBar.Visibility = Visibility.Visible;
+                        MainActiveTransferBar.Background = new SolidColorBrush(Color.FromRgb(69, 10, 10));
+                        MainActiveTransferBar.BorderBrush = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                        MainTransferDot.Fill = new SolidColorBrush(Color.FromRgb(248, 113, 113));
+                        MainTransferLabelText.Text = $"⚠ TRANSFER HATASI ({errCount})";
+                        MainTransferLabelText.Foreground = new SolidColorBrush(Color.FromRgb(252, 165, 165));
+                        MainTransferFileText.Text = errItem.TargetFileName;
+                        MainTransferProgressBar.IsIndeterminate = false;
+                        MainTransferProgressBar.Value = 0;
+                        MainTransferPctText.Text = "HATA";
+                        MainTransferSpeedText.Text = string.IsNullOrWhiteSpace(errItem.ErrorText) ? "Dosya aktarılamadı" : errItem.ErrorText;
+                        MainTransferSpeedText.Foreground = new SolidColorBrush(Color.FromRgb(254, 202, 202));
+                        MainTransferEtaPill.Visibility = Visibility.Collapsed;
+                        BtnDismissMainTransferBar.Visibility = Visibility.Visible;
+                    }
+                }
+                else
+                {
+                    MainActiveTransferBar.Visibility = Visibility.Collapsed;
+                }
 
                 if (ordered.Count == 0)
                 {
@@ -1424,6 +1510,9 @@ public partial class MainWindow
                     TransferMetricsSummaryText.Text = string.Join("  •  ", new[] { $"✓ {doneCount} dosya aktarıldı", avgPart, spdPart, totalPart }.Where(s => !string.IsNullOrEmpty(s)));
                 }
             }
+
+            // Sync Liste rail warning badge with active/error transfer counts + daily missing counts
+            UpdateDailySyncRailBadge(anyRunning, errCount);
 
             // Adaptive polling interval: 2s when active or Liste open, 6s when idle (near-zero overhead!)
             if (_transferPollTimer != null)

@@ -338,16 +338,44 @@ public partial class MainWindow
             DailyHealthDetailsText.Foreground = _lastHealthAnyIssue ? ThemeWarnBrush : ThemeOkBrush;
     }
 
+    private int _lastTransferErrBadgeCount;
+    private bool _lastTransferAnyRunning;
+
     private void UpdateDailySyncRailDot(bool hasWarningOrError)
     {
-        bool activeTransfer = _dailyAllRows.Any(r => r.Status is "AKTARILIYOR" or "DOĞRULANIYOR" or "KUYRUKTA");
+        int dailyIssueCount = _dailyAllRows.Count(r => r.Status is "EKSİK" or "HATA" or "ON-AIR BEKLEME");
+        bool activeTransfer = _lastTransferAnyRunning || _dailyAllRows.Any(r => r.Status is "AKTARILIYOR" or "DOĞRULANIYOR" or "KUYRUKTA");
+        int totalBadgeCount = Math.Max(dailyIssueCount, _lastTransferErrBadgeCount);
+
         Brush brush = activeTransfer
-            ? new SolidColorBrush(Color.FromRgb(33, 150, 243))
-            : hasWarningOrError
-                ? new SolidColorBrush(Color.FromRgb(239, 83, 80))
+            ? new SolidColorBrush(Color.FromRgb(34, 197, 94))
+            : (hasWarningOrError || totalBadgeCount > 0)
+                ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
                 : new SolidColorBrush(Color.FromRgb(0, 230, 118));
+
         DotRailDailySync.Background = brush;
+        DotRailDailySync.BorderBrush = (activeTransfer || totalBadgeCount > 0) ? Brushes.White : new SolidColorBrush(Color.FromRgb(15, 23, 42));
         WinDailySyncDot.Background = brush;
+
+        if (totalBadgeCount > 0)
+        {
+            RailDailyWarnBadge.Visibility = Visibility.Visible;
+            RailDailyWarnText.Text = totalBadgeCount > 99 ? "99+" : totalBadgeCount.ToString();
+            DotRailDailySync.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            RailDailyWarnBadge.Visibility = Visibility.Collapsed;
+            DotRailDailySync.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void UpdateDailySyncRailBadge(bool anyTransferRunning, int transferErrCount)
+    {
+        _lastTransferAnyRunning = anyTransferRunning;
+        _lastTransferErrBadgeCount = transferErrCount;
+        bool hasDailyWarn = _dailyAllRows.Any(r => r.Status is "EKSİK" or "HATA" or "ON-AIR BEKLEME");
+        UpdateDailySyncRailDot(hasDailyWarn || transferErrCount > 0);
     }
 
     private async void RunStartupHealthChecksBtn_Click(object sender, RoutedEventArgs e)
@@ -811,6 +839,7 @@ public partial class MainWindow
         DailyEditErrorText.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
         _ctrlLog.Info("DailySync", $"Satır #{row.OrderNo} düzenlenip tekrar transfer kuyruğuna alındı: {row.TargetFileName} -> {msg}");
         await RefreshDailyTransferStatusesAsync();
+        await RefreshTransferMonitorAsync();
     }
 
     private async void DailyRetrySelectedBtn_Click(object sender, RoutedEventArgs e)
@@ -820,6 +849,7 @@ public partial class MainWindow
         DailyEditErrorText.Text = msg;
         DailyEditErrorText.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
         await RefreshDailyTransferStatusesAsync();
+        await RefreshTransferMonitorAsync();
     }
 
     private async void DailyCancelSelectedBtn_Click(object sender, RoutedEventArgs e)
@@ -829,5 +859,6 @@ public partial class MainWindow
         DailyEditErrorText.Text = msg;
         DailyEditErrorText.Foreground = ok ? ThemeWarnBrush : ThemeErrBrush;
         await RefreshDailyTransferStatusesAsync();
+        await RefreshTransferMonitorAsync();
     }
 }

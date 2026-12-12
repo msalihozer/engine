@@ -275,15 +275,19 @@ public partial class MainWindow
         BtnGoToMark.Content = en ? "🎯 Go to Mark" : "🎯 İşarete Git";
         BtnClearMarks.Content = en ? "✕ Clear Mark" : "✕ İşareti Kaldır";
 
-        LiveOverrideBtn.Content = en ? "LIVE" : "CANLI";
+        LiveOverrideBtn.Content = _liveOverrideActive
+            ? (en ? "🔴 LIVE ON-AIR — EXIT" : "🔴 CANLI YAYINDA — ÇIK")
+            : (en ? "🔴 LIVE OVERRIDE (SDI)" : "🔴 CANLI GEÇİŞ (SDI)");
         LiveOverrideBtn.ToolTip = en
             ? "LIVE OVERRIDE — Temporarily bypass playlist and route SDI Input directly to SDI 1 On-Air (confirmation required)"
             : "CANLI YAYIN (OVERRIDE) — Akışı geçici olarak ezip SDI girişini anında yayına verir (onay ister)";
-        EmergencySlateBtn.Content = en ? "SLATE" : "ACİL";
+        EmergencySlateBtn.Content = _emergencySlateActive
+            ? (en ? "🚨 EMERGENCY ON — OFF" : "🚨 ACİL YAYINDA — KAPAT")
+            : (en ? "🚨 EMERGENCY (INTRO)" : "🚨 ACİL EKRAN (INTRO)");
         EmergencySlateBtn.ToolTip = en
-            ? "EMERGENCY SLATE — Immediately cut program to failsafe technical slate (confirmation required)"
-            : "ACİL DURUM (SLATE) — Yayını anında kesip güvenli acil durum ekranına (failsafe) geçer (onay ister)";
-        BtnLoadPlaylist.Content = en ? "📂 Load List" : "📂 Liste Yükle";
+            ? "EMERGENCY SLATE — Immediately cut program to failsafe intro loop (confirmation required)"
+            : "ACİL EKRAN (INTRO) — Yayını anında kesip güvenli acil durum dolgusuna (Semerkand intro) geçer (onay ister)";
+        BtnLoadPlaylist.Content = en ? "📅 Daily List" : "📅 Günlük Liste";
         BtnVerifyFiles.Content = en ? "✓ Check" : "✓ Kontrol Et";
         BtnColumns.Content = en ? "⚙ Columns" : "⚙ Sütunlar";
         BtnClearDone.Content = en ? "🧹 Clear Done" : "🧹 Bitenleri Temizle";
@@ -311,7 +315,7 @@ public partial class MainWindow
         CtxDelete.Header = en ? "🗑 Delete (Del)" : "🗑 Sil (Del)";
         CtxInsertLive.Header = en ? "🔴 Add Live (SDI)" : "🔴 Canlı Yayın (LIVE) Ekle";
         CtxTransferClip.Header = en ? "🚀 Transfer File to 206" : "🚀 Dosyayı Transfer Et";
-        CtxPreviewClip.Header = en ? "🎬 Preview & Trim on Port 1" : "🎬 Port 1'de Ön İzle & Trim Yap";
+        CtxPreviewClip.Header = en ? "🎬 Preview & Trim Clip" : "🎬 Ön İzle & Trim Yap";
         CtxProps.Header = en ? "📋 Properties" : "📋 Özellikleri Aç";
         CtxCue.Header = en ? "▼ CUE as Next Item" : "▼ Sıradaki Olarak CUE Et (Kafaya Al)";
         CtxJump.Header = en ? "↪ JUMP to This Item (On-Air Now)" : "↪ Bu Satıra JUMP (Hemen Yayına Al)";
@@ -333,7 +337,7 @@ public partial class MainWindow
         LblRailSearch.Text = en ? "Search" : "Arama";
         LblRailClock.Text = en ? "Clock" : "Saat";
         LblRailImsakiye.Text = en ? "HTML" : "İmsakiye";
-        LblRailClipPlayer.Text = "Port 1";
+        LblRailClipPlayer.Text = en ? "Preview" : "Ön İzle";
         LblRailProps.Text = en ? "Props" : "Özellik";
         LblRailSettings.Text = en ? "Settings" : "Ayarlar";
 

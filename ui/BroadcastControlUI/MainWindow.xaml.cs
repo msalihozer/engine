@@ -576,13 +576,26 @@ public partial class MainWindow : Window
         else
             TileRemainingText.Foreground = (Brush)Application.Current.Resources["TileRemainingFg"];
 
-        // Live & Slate button highlights (Unified Broadcast Tally Red)
+        // Live & Emergency Slate descriptive toggle labels + vivid ON-AIR highlights
+        LiveOverrideBtn.Content = _liveOverrideActive
+            ? (IsEnglish ? "🔴 LIVE ON-AIR — EXIT" : "🔴 CANLI YAYINDA — ÇIK")
+            : (IsEnglish ? "🔴 LIVE OVERRIDE (SDI)" : "🔴 CANLI GEÇİŞ (SDI)");
         LiveOverrideBtn.Background = _liveOverrideActive
             ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
-            : new SolidColorBrush(Color.FromRgb(127, 29, 29));
+            : new SolidColorBrush(Color.FromRgb(153, 27, 27));
+        LiveOverrideBtn.BorderBrush = _liveOverrideActive
+            ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
+            : new SolidColorBrush(Color.FromRgb(248, 113, 113));
+
+        EmergencySlateBtn.Content = _emergencySlateActive
+            ? (IsEnglish ? "🚨 EMERGENCY ON — OFF" : "🚨 ACİL YAYINDA — KAPAT")
+            : (IsEnglish ? "🚨 EMERGENCY (INTRO)" : "🚨 ACİL EKRAN (INTRO)");
         EmergencySlateBtn.Background = _emergencySlateActive
             ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
-            : new SolidColorBrush(Color.FromRgb(127, 29, 29));
+            : new SolidColorBrush(Color.FromRgb(180, 83, 9));
+        EmergencySlateBtn.BorderBrush = _emergencySlateActive
+            ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
+            : new SolidColorBrush(Color.FromRgb(251, 191, 36));
 
         if (st.Graphics != null) UpdateCgTallyButtons(st.Graphics);
         UpdateProgramMonitorTelemetry(st);
@@ -1579,8 +1592,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void MamSearchGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: false);
-    private async void LocalClipsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: false);
+    private async void MamSearchGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: true);
+    private async void LocalClipsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: true);
     private async void SearchAddEndBtn_Click(object sender, RoutedEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: false);
     private async void SearchInsertAfterBtn_Click(object sender, RoutedEventArgs e) => await AddSelectedSearchItemsAsync(insertAfterSelected: true);
 
@@ -1755,6 +1768,8 @@ public partial class MainWindow : Window
         _engineLogsCache = JsonSerializer.Deserialize<List<LogEntryDto>>(arrEl.GetRawText()) ?? new();
         int alarmCount = resp.Result.TryGetProperty("alarm_count", out var acEl) ? acEl.GetInt32() : _engineLogsCache.Count(x => x.IsAlarm);
         LogCatAlarmsBtn.Content = $"⚠ Alarm ({alarmCount})";
+        RailAlarmBadge.Visibility = alarmCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RailAlarmText.Text = alarmCount > 99 ? "99+" : alarmCount.ToString();
         RefreshVisibleLogs();
     }
 
@@ -1941,6 +1956,22 @@ public partial class MainWindow : Window
     // BROADCAST GRAPHICS / CG (LOGO, BANNER, SUBTITLE, CLOCK, IMSAKIYE)
     // =========================================================================
 
+    private async void OpenDailyListPanelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenToolWindowAsync("DAILYSYNC");
+    }
+
+    private async void TurnOffAllCgBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        if (_cgLogoOn) await SendLogoUpdateAsync(null, false);
+        if (_cgBannerOn) await SendBannerUpdateAsync(false, false);
+        if (_cgSubtitleOn) await SendSubtitleUpdateAsync(false);
+        if (_cgClockOn) await SendClockUpdateAsync(false);
+        if (_cgHtmlOn) await SendHtmlUpdateAsync(false, false);
+        _ctrlLog.Info("Operator", "Yayındaki tüm aktif grafikler (Logo/Bant/Altyazı/Saat/İmsakiye) tek tıkla kapatıldı.");
+    }
+
     private void UpdateCgTallyButtons(GraphicsSummaryDto g)
     {
         _cgLogoOn = g.LogoEnabled;
@@ -1955,9 +1986,13 @@ public partial class MainWindow : Window
         var dotPurple = new SolidColorBrush(Color.FromRgb(206, 147, 216));
         var onCyan = new SolidColorBrush(Color.FromRgb(0, 131, 143));
         var dotCyan = new SolidColorBrush(Color.FromRgb(77, 208, 225));
+        var dotAmber = new SolidColorBrush(Color.FromRgb(251, 191, 36));
         var dotOff = new SolidColorBrush(Color.FromRgb(55, 71, 79));
+        var borderOn = Brushes.White;
+        var borderOff = new SolidColorBrush(Color.FromRgb(15, 23, 42));
 
         DotRailLogo.Background = _cgLogoOn ? dotGreen : dotOff;
+        DotRailLogo.BorderBrush = _cgLogoOn ? borderOn : borderOff;
         WinLogoDot.Background = _cgLogoOn ? dotGreen : dotOff;
         CgLogoToggleBtn.Content = _cgLogoOn ? "● LOGO AL (ON-AIR)" : "● LOGO VER";
         CgLogoToggleBtn.Background = _cgLogoOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
@@ -1965,6 +2000,7 @@ public partial class MainWindow : Window
             : (g.LogoEnabled ? $"YAYINDA: {Path.GetFileName(g.LogoFile)}" : "Kapalı");
 
         DotRailBanner.Background = _cgBannerOn ? dotPurple : dotOff;
+        DotRailBanner.BorderBrush = _cgBannerOn ? borderOn : borderOff;
         WinBannerDot.Background = _cgBannerOn ? dotPurple : dotOff;
         CgBannerToggleBtn.Content = _cgBannerOn ? "● BANT AL (ON-AIR)" : "● BANT VER";
         CgBannerToggleBtn.Background = _cgBannerOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onPurple;
@@ -1972,20 +2008,42 @@ public partial class MainWindow : Window
             : (_cgBannerOn ? $"YAYINDA: {Path.GetFileName(g.BannerFile)} ({g.BannerFrameIndex}/{g.BannerTotalFrames})" : "Kapalı");
 
         DotRailSubtitle.Background = _cgSubtitleOn ? dotCyan : dotOff;
+        DotRailSubtitle.BorderBrush = _cgSubtitleOn ? borderOn : borderOff;
         WinSubtitleDot.Background = _cgSubtitleOn ? dotCyan : dotOff;
         CgSubtitleToggleBtn.Content = _cgSubtitleOn ? "● ALTYAZI AL (ON-AIR)" : "● ALTYAZI VER";
         CgSubtitleToggleBtn.Background = _cgSubtitleOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onCyan;
 
         DotRailClock.Background = _cgClockOn ? dotGreen : dotOff;
+        DotRailClock.BorderBrush = _cgClockOn ? borderOn : borderOff;
         WinClockDot.Background = _cgClockOn ? dotGreen : dotOff;
         CgClockToggleBtn.Content = _cgClockOn ? "● SAAT AL (ON-AIR)" : "● SAAT VER";
         CgClockToggleBtn.Background = _cgClockOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
 
-        DotRailHtml.Background = _cgHtmlOn ? dotGreen : dotOff;
-        WinHtmlDot.Background = _cgHtmlOn ? dotGreen : dotOff;
+        DotRailHtml.Background = _cgHtmlOn ? dotAmber : dotOff;
+        DotRailHtml.BorderBrush = _cgHtmlOn ? borderOn : borderOff;
+        WinHtmlDot.Background = _cgHtmlOn ? dotAmber : dotOff;
         CgHtmlToggleBtn.Content = _cgHtmlOn ? "● İMSAKİYE AL (ON-AIR)" : "● İMSAKİYE VER";
         CgHtmlToggleBtn.Background = _cgHtmlOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
         CgHtmlStatusText.Text = string.IsNullOrEmpty(g.HtmlStatus) ? (_cgHtmlOn ? "YAYINDA" : "Kapalı") : g.HtmlStatus;
+
+        // One-click active CG take-off strip on Main Playout Deck
+        string logoShort = string.IsNullOrWhiteSpace(g.LogoFile) ? "Logo" : Path.GetFileNameWithoutExtension(g.LogoFile);
+        if (logoShort.Length > 20) logoShort = logoShort.Substring(0, 20) + "…";
+        QuickOffLogoBtn.Content = $"🖼 {logoShort}  ✕";
+        QuickOffLogoBtn.Visibility = _cgLogoOn ? Visibility.Visible : Visibility.Collapsed;
+
+        string banShort = string.IsNullOrWhiteSpace(g.BannerFile) ? "Bant" : Path.GetFileNameWithoutExtension(g.BannerFile);
+        if (banShort.Length > 20) banShort = banShort.Substring(0, 20) + "…";
+        QuickOffBannerBtn.Content = $"📢 {banShort}  ✕";
+        QuickOffBannerBtn.Visibility = _cgBannerOn ? Visibility.Visible : Visibility.Collapsed;
+
+        QuickOffSubtitleBtn.Visibility = _cgSubtitleOn ? Visibility.Visible : Visibility.Collapsed;
+        QuickOffClockBtn.Visibility = _cgClockOn ? Visibility.Visible : Visibility.Collapsed;
+        QuickOffHtmlBtn.Visibility = _cgHtmlOn ? Visibility.Visible : Visibility.Collapsed;
+
+        int activeCgCount = (_cgLogoOn ? 1 : 0) + (_cgBannerOn ? 1 : 0) + (_cgSubtitleOn ? 1 : 0) + (_cgClockOn ? 1 : 0) + (_cgHtmlOn ? 1 : 0);
+        ActiveCgQuickStrip.Visibility = activeCgCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BtnTurnOffAllCg.Visibility = activeCgCount >= 2 ? Visibility.Visible : Visibility.Collapsed;
 
         HighlightLogoPreset(g.LogoFile);
     }
