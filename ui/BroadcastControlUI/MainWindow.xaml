@@ -122,8 +122,8 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
                 <!-- ROW 0: LARGE EXECUTIVE 6-CARD TIMING STRIP (HIGH-VISIBILITY MCR READOUTS) -->
@@ -215,8 +215,83 @@
                     </Border>
                 </UniformGrid>
 
-                <!-- ROW 1: DYNAMIC NOTIFICATION STRIPS (ONLY SHOWN WHEN ACTIVE — ZERO HEIGHT WHEN IDLE!) -->
-                <StackPanel Grid.Row="1" Margin="10,0,10,2">
+                <!-- ROW 1: EXECUTIVE TRANSPORT & COMMAND BAR (RIGHT BELOW THE TIME COUNTERS!) -->
+                <Border Grid.Row="1" Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,7" Margin="10,0,10,8">
+                    <DockPanel LastChildFill="True">
+                        <!-- Right: Canlı Ekle | İşaretle | Yayına Git || Canlı Geçiş | Acil Ekran -->
+                        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnInsertLive" Content="((•))  Canlı Ekle" Style="{StaticResource HeroActionBtn}" MinWidth="112" Margin="0,0,8,0" Click="InsertLiveBelowBtn_Click"/>
+                            <Button x:Name="BtnToggleMark" Content="🔖  İşaretle" Style="{StaticResource HeroActionBtn}" MinWidth="104" Margin="0,0,8,0" Click="ToggleMarkSelected_Click" ToolTip="Seçili satırı işaretle / işaret kaldır (Ctrl+M)"/>
+                            <Button x:Name="BtnGoToOnAir" Content="🎯  Yayına Git" Style="{StaticResource HeroActionBtn}" MinWidth="108" Margin="0,0,10,0" Click="GoToOnAirBtn_Click"/>
+                            <Border Width="1" Height="26" Background="{DynamicResource BorderSubtle}" Margin="0,0,10,0"/>
+                            <Button x:Name="LiveOverrideBtn" Content="🔴 Canlı (SDI)" Style="{StaticResource HeroActionBtn}"
+                                    Foreground="White" BorderBrush="#F87171" Padding="11,8" Margin="0,0,7,0" Click="LiveOverrideBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#DC2626" Offset="0"/>
+                                        <GradientStop Color="#991B1B" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                            <Button x:Name="EmergencySlateBtn" Content="🚨 Acil (Intro)" Style="{StaticResource HeroActionBtn}"
+                                    Foreground="White" BorderBrush="#FB923C" Padding="11,8" Click="EmergencySlateBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#EA580C" Offset="0"/>
+                                        <GradientStop Color="#C2410C" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                        </WrapPanel>
+
+                        <!-- Left: Big Vibrant Transport Buttons (Oynat | Duraklat | Sonraki | Durdur + Cue/Jump) -->
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnTransportPlay" Content="▶   Oynat" Style="{StaticResource HeroActionBtn}" MinWidth="114"
+                                    Foreground="White" BorderBrush="#4ADE80" Margin="0,0,8,0" Click="PlayBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#22C55E" Offset="0"/>
+                                        <GradientStop Color="#15803D" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                            <Button x:Name="BtnTransportPause" Content="⏸   Duraklat" Style="{StaticResource HeroActionBtn}" MinWidth="118"
+                                    Foreground="White" BorderBrush="#FBBF24" Margin="0,0,8,0" Click="PauseBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#D97706" Offset="0"/>
+                                        <GradientStop Color="#B45309" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                            <Button x:Name="BtnTransportNext" Content="⏭   Sonraki" Style="{StaticResource HeroActionBtn}" MinWidth="116"
+                                    Foreground="White" BorderBrush="#60A5FA" Margin="0,0,8,0" Click="TakeNextBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#2563EB" Offset="0"/>
+                                        <GradientStop Color="#1D4ED8" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                            <Button x:Name="BtnTransportStop" Content="■   Durdur" Style="{StaticResource HeroActionBtn}" MinWidth="112"
+                                    Foreground="White" BorderBrush="#F87171" Margin="0,0,10,0" Click="StopBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#DC2626" Offset="0"/>
+                                        <GradientStop Color="#991B1B" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                            <Button x:Name="BtnTransportCue" Content="▼" Style="{StaticResource TransportIconBtn}"
+                                    Background="#0E7490" Foreground="White" BorderBrush="#22D3EE" Margin="0,0,5,0" Click="CueSelectedBtn_Click"/>
+                            <Button x:Name="BtnTransportJump" Content="↪" Style="{StaticResource TransportIconBtn}"
+                                    Background="#4338CA" Foreground="White" BorderBrush="#818CF8" Margin="0,0,8,0" Click="JumpSelectedBtn_Click"/>
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- ROW 2: DYNAMIC NOTIFICATION STRIPS + BIG GRAPHIC BUTTONS -->
+                <StackPanel Grid.Row="2" Margin="10,0,10,2">
                     <WrapPanel Orientation="Horizontal">
                         <Border x:Name="HeroMissingPill" Visibility="Collapsed" Background="#3B1219" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,8,5">
                             <StackPanel Orientation="Horizontal">
@@ -348,8 +423,8 @@
                     </Border>
                 </StackPanel>
 
-                <!-- ROW 2: FULL-WIDTH CLEAN RUNDOWN TABLE (NO HEADER/SEARCH CLUTTER ABOVE LIST!) -->
-                <Border Grid.Row="2" Margin="10,0,10,0" Background="{DynamicResource BgGrid}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+                <!-- ROW 3: FULL-WIDTH CLEAN RUNDOWN TABLE -->
+                <Border Grid.Row="3" Margin="10,0,10,8" Background="{DynamicResource BgGrid}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -635,81 +710,6 @@
                     </DataGrid.Columns>
                 </DataGrid>
                     </Grid>
-                </Border>
-
-                <!-- ROW 3: BOTTOM EXECUTIVE TRANSPORT DOCK -->
-                <Border Grid.Row="3" Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="12,8" Margin="0,8,0,0">
-                    <DockPanel LastChildFill="True">
-                        <!-- Right: Canlı Ekle | İşaretle | Yayına Git || Canlı Geçiş | Acil Ekran -->
-                        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnInsertLive" Content="((•))  Canlı Ekle" Style="{StaticResource HeroActionBtn}" MinWidth="112" Margin="0,0,8,0" Click="InsertLiveBelowBtn_Click"/>
-                            <Button x:Name="BtnToggleMark" Content="🔖  İşaretle" Style="{StaticResource HeroActionBtn}" MinWidth="104" Margin="0,0,8,0" Click="ToggleMarkSelected_Click" ToolTip="Seçili satırı işaretle / işaret kaldır (Ctrl+M)"/>
-                            <Button x:Name="BtnGoToOnAir" Content="🎯  Yayına Git" Style="{StaticResource HeroActionBtn}" MinWidth="108" Margin="0,0,10,0" Click="GoToOnAirBtn_Click"/>
-                            <Border Width="1" Height="26" Background="{DynamicResource BorderSubtle}" Margin="0,0,10,0"/>
-                            <Button x:Name="LiveOverrideBtn" Content="🔴 Canlı (SDI)" Style="{StaticResource HeroActionBtn}"
-                                    Foreground="White" BorderBrush="#F87171" Padding="11,8" Margin="0,0,7,0" Click="LiveOverrideBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#DC2626" Offset="0"/>
-                                        <GradientStop Color="#991B1B" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                            <Button x:Name="EmergencySlateBtn" Content="🚨 Acil (Intro)" Style="{StaticResource HeroActionBtn}"
-                                    Foreground="White" BorderBrush="#FB923C" Padding="11,8" Click="EmergencySlateBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#EA580C" Offset="0"/>
-                                        <GradientStop Color="#C2410C" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                        </WrapPanel>
-
-                        <!-- Left: Big Vibrant Transport Buttons (Oynat | Duraklat | Sonraki | Durdur + Cue/Jump) -->
-                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnTransportPlay" Content="▶   Oynat" Style="{StaticResource HeroActionBtn}" MinWidth="114"
-                                    Foreground="White" BorderBrush="#4ADE80" Margin="0,0,8,0" Click="PlayBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#22C55E" Offset="0"/>
-                                        <GradientStop Color="#15803D" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                            <Button x:Name="BtnTransportPause" Content="⏸   Duraklat" Style="{StaticResource HeroActionBtn}" MinWidth="118"
-                                    Foreground="White" BorderBrush="#FBBF24" Margin="0,0,8,0" Click="PauseBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#D97706" Offset="0"/>
-                                        <GradientStop Color="#B45309" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                            <Button x:Name="BtnTransportNext" Content="⏭   Sonraki" Style="{StaticResource HeroActionBtn}" MinWidth="116"
-                                    Foreground="White" BorderBrush="#60A5FA" Margin="0,0,8,0" Click="TakeNextBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#2563EB" Offset="0"/>
-                                        <GradientStop Color="#1D4ED8" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                            <Button x:Name="BtnTransportStop" Content="■   Durdur" Style="{StaticResource HeroActionBtn}" MinWidth="112"
-                                    Foreground="White" BorderBrush="#F87171" Margin="0,0,10,0" Click="StopBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#DC2626" Offset="0"/>
-                                        <GradientStop Color="#991B1B" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                            <Button x:Name="BtnTransportCue" Content="▼" Style="{StaticResource TransportIconBtn}"
-                                    Background="#0E7490" Foreground="White" BorderBrush="#22D3EE" Margin="0,0,5,0" Click="CueSelectedBtn_Click"/>
-                            <Button x:Name="BtnTransportJump" Content="↪" Style="{StaticResource TransportIconBtn}"
-                                    Background="#4338CA" Foreground="White" BorderBrush="#818CF8" Margin="0,0,8,0" Click="JumpSelectedBtn_Click"/>
-                        </WrapPanel>
-                    </DockPanel>
                 </Border>
             </Grid>
 
