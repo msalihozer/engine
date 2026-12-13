@@ -157,14 +157,15 @@ public partial class MainWindow : Window
 
     private (Border Card, ContentControl Host, FrameworkElement Body, Button RailBtn, string Title, double FloatW, double FloatH) GetToolWindowParts(string key) => key switch
     {
-        "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi & Transfer", 580, 740),
+        "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi", 580, 740),
+        "TRANSFERS"  => (WinTransfers, HostTransfers, BodyTransfers, RailTransfersBtn, "🚀 Transferler, Durdurma & Hata Kodları", 660, 780),
         "LOGO"       => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "🖼 Köşe Logoları", 440, 480),
         "BANNER"     => (WinBanner, HostBanner, BodyBanner, RailBannerBtn, "📢 Bant Reklamlar", 480, 660),
         "SUBTITLE"   => (WinSubtitle, HostSubtitle, BodySubtitle, RailSubtitleBtn, "💬 Altyazı / Kayan Yazı (KJ)", 460, 500),
         "SEARCH"     => (WinSearch, HostSearch, BodySearch, RailSearchBtn, "🔍 Medya Arama (MAM • Yayın Arşivi • Disk)", 560, 680),
         "CLOCK"      => (WinClock, HostClock, BodyClock, RailClockBtn, "🕐 Canlı Saat", 440, 540),
         "IMSAKIYE"   => (WinImsakiye, HostImsakiye, BodyImsakiye, RailImsakiyeBtn, "🕌 İmsakiye / HTML Overlay (CEF)", 460, 520),
-        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Port 1 — Klip Ön İzleme & Trim (In / Out)", 820, 680),
+        "CLIPPLAYER" => (WinClipPlayer, HostClipPlayer, BodyClipPlayer, RailClipPlayerBtn, "🎬 Klip Ön İzleme & Trim (In / Out)", 820, 680),
         "PROPERTIES" => (WinProperties, HostProperties, BodyProperties, RailPropsBtn, "📋 Klip Özellikleri", 450, 420),
         "SETTINGS"   => (WinSettings, HostSettings, BodySettings, RailSettingsBtn, "🔓 Yönetici Ayarları", 560, 700),
         _            => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "Panel", 420, 380)
@@ -315,6 +316,11 @@ public partial class MainWindow : Window
             await RefreshDailyTransferStatusesAsync();
             await RefreshTransferMonitorAsync();
         }
+        else if (key == "TRANSFERS")
+        {
+            await RefreshTransferMonitorAsync();
+            await RefreshTransferLogsAsync();
+        }
         else if (key == "SETTINGS" && _rpc.IsConnected)
         {
             await RefreshHardwareConfigAsync();
@@ -358,7 +364,7 @@ public partial class MainWindow : Window
 
     private void RefreshRailHighlights()
     {
-        var keys = new[] { "DAILYSYNC", "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
+        var keys = new[] { "DAILYSYNC", "TRANSFERS", "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
         bool light = IsLightTheme;
         var activeBg = light
             ? new SolidColorBrush(Color.FromRgb(184, 198, 214))
@@ -1972,6 +1978,11 @@ public partial class MainWindow : Window
     private async void OpenDailyListPanelBtn_Click(object sender, RoutedEventArgs e)
     {
         await OpenToolWindowAsync("DAILYSYNC");
+    }
+
+    private async void OpenTransfersPanelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenToolWindowAsync("TRANSFERS");
     }
 
     private async void TurnOffAllCgBtn_Click(object sender, RoutedEventArgs e)

@@ -338,29 +338,25 @@ public partial class MainWindow
             DailyHealthDetailsText.Foreground = _lastHealthAnyIssue ? ThemeWarnBrush : ThemeOkBrush;
     }
 
-    private int _lastTransferErrBadgeCount;
-    private bool _lastTransferAnyRunning;
-
     private void UpdateDailySyncRailDot(bool hasWarningOrError)
     {
         int dailyIssueCount = _dailyAllRows.Count(r => r.Status is "EKSİK" or "HATA" or "ON-AIR BEKLEME");
-        bool activeTransfer = _lastTransferAnyRunning || _dailyAllRows.Any(r => r.Status is "AKTARILIYOR" or "DOĞRULANIYOR" or "KUYRUKTA");
-        int totalBadgeCount = Math.Max(dailyIssueCount, _lastTransferErrBadgeCount);
+        bool activeDailyTransfer = _dailyAllRows.Any(r => r.Status is "AKTARILIYOR" or "DOĞRULANIYOR" or "KUYRUKTA");
 
-        Brush brush = activeTransfer
+        Brush brush = activeDailyTransfer
             ? new SolidColorBrush(Color.FromRgb(34, 197, 94))
-            : (hasWarningOrError || totalBadgeCount > 0)
+            : (hasWarningOrError || dailyIssueCount > 0)
                 ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
                 : new SolidColorBrush(Color.FromRgb(0, 230, 118));
 
         DotRailDailySync.Background = brush;
-        DotRailDailySync.BorderBrush = (activeTransfer || totalBadgeCount > 0) ? Brushes.White : new SolidColorBrush(Color.FromRgb(15, 23, 42));
+        DotRailDailySync.BorderBrush = (activeDailyTransfer || dailyIssueCount > 0) ? Brushes.White : new SolidColorBrush(Color.FromRgb(15, 23, 42));
         WinDailySyncDot.Background = brush;
 
-        if (totalBadgeCount > 0)
+        if (dailyIssueCount > 0)
         {
             RailDailyWarnBadge.Visibility = Visibility.Visible;
-            RailDailyWarnText.Text = totalBadgeCount > 99 ? "99+" : totalBadgeCount.ToString();
+            RailDailyWarnText.Text = dailyIssueCount > 99 ? "99+" : dailyIssueCount.ToString();
             DotRailDailySync.Visibility = Visibility.Collapsed;
         }
         else
@@ -372,10 +368,8 @@ public partial class MainWindow
 
     private void UpdateDailySyncRailBadge(bool anyTransferRunning, int transferErrCount)
     {
-        _lastTransferAnyRunning = anyTransferRunning;
-        _lastTransferErrBadgeCount = transferErrCount;
         bool hasDailyWarn = _dailyAllRows.Any(r => r.Status is "EKSİK" or "HATA" or "ON-AIR BEKLEME");
-        UpdateDailySyncRailDot(hasDailyWarn || transferErrCount > 0);
+        UpdateDailySyncRailDot(hasDailyWarn);
     }
 
     private async void RunStartupHealthChecksBtn_Click(object sender, RoutedEventArgs e)

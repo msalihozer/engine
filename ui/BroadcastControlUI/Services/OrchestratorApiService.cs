@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BroadcastControlUI.Models;
 
 namespace BroadcastControlUI.Services;
 
@@ -26,6 +27,8 @@ public sealed class OrchestratorTransferJobDto
     [JsonPropertyName("target_device_id")] public string TargetDeviceId { get; set; } = "";
     [JsonPropertyName("lpl_file_id")] public string LplFileId { get; set; } = "";
     [JsonPropertyName("target_file_name")] public string TargetFileName { get; set; } = "";
+    [JsonPropertyName("mam_file_id")] public int? MamFileId { get; set; }
+    [JsonPropertyName("source_path_hint")] public string SourcePathHint { get; set; } = "";
     [JsonPropertyName("resolved_source_path")] public string ResolvedSourcePath { get; set; } = "";
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("progress_pct")] public double ProgressPct { get; set; }
@@ -343,10 +346,27 @@ public sealed class OrchestratorApiService : IDisposable
         {
             using var resp = await _http.PostAsync($"api/v1/transfers/{jobId}/cancel", null);
             return resp.IsSuccessStatusCode
-                ? (true, $"İş #{jobId} iptal edildi.")
+                ? (true, $"İş #{jobId} durduruldu / iptal edildi (TRF-402).")
                 : (false, $"İptal HTTP {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync()}");
         }
         catch (Exception ex) { return (false, ex.Message); }
+    }
+
+    public async Task<List<OrchestratorAuditLogDto>> GetTransferAuditLogsAsync(int limit = 120)
+    {
+        if (!IsConfigured) return new();
+        try
+        {
+            using var resp = await _http.GetAsync($"api/v1/audit?category=TRANSFER&limit={limit}");
+            if (!resp.IsSuccessStatusCode) return new();
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            if (doc.RootElement.TryGetProperty("logs", out var lEl))
+            {
+                return JsonSerializer.Deserialize<List<OrchestratorAuditLogDto>>(lEl.GetRawText()) ?? new();
+            }
+        }
+        catch { }
+        return new();
     }
 
     public async Task PostSystemEventAsync(string severity, string component, string eventType, string message, object? details = null)

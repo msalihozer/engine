@@ -828,6 +828,133 @@ public sealed class LogEntryDto
         };
 }
 
+public sealed record TransferErrorInfo(string Code, string ShortTitle, string ActionHint);
+
+public static class TransferErrorCatalog
+{
+    public static TransferErrorInfo Classify(string? status, string? rawError)
+    {
+        string st = (status ?? "").Trim().ToUpperInvariant();
+        string raw = (rawError ?? "").Trim();
+        string lo = raw.ToLowerInvariant();
+
+        if (st == "CANCELLED")
+            return new("TRF-402", "Operatör İptal Etti", "Transfer kullanıcı tarafından durduruldu/iptal edildi. İsterseniz 'Tekrar Dene' ile yeniden başlatabilirsiniz.");
+        if (st == "DEFERRED_ON_AIR")
+            return new("TRF-203", "Dosya Yayında Kilitli (ON-AIR / CUED)", "Klip şu an yayında veya sıradaki (CUED) olduğu için 60 saniye ertelendi; yayın geçince otomatik devam eder.");
+        if (st is "COMPLETED" or "ALREADY_EXISTS")
+            return new("OK", "Başarılı", "Dosya 206 yayın sunucusunda doğrulandı ve yayına hazır.");
+        if (st is "COPYING" or "VERIFYING" or "CLAIMED")
+            return new("RUN", "Aktarılıyor", "202 servisi dosyayı 206 sunucusuna kopyalıyor / doğruluyor.");
+        if (st == "QUEUED")
+            return new("QUEUE", "Sırada Bekliyor", "202 servisi uygun transfer slotu açılınca kopyalamaya başlayacak.");
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            if (st is "DEAD_LETTER" or "FAILED_RETRY")
+                return new("TRF-999", "Bilinmeyen Transfer Hatası", "Teknik log kaydını inceleyin veya 'Tekrar Dene' ile yeniden deneyin.");
+            return new("INFO", "Bilgi", "");
+        }
+
+        // 3xx: 206 FFmpeg / Verification / Integrity errors
+        if (lo.Contains("ffmpeg probe rejected") || lo.Contains("rejected copied file"))
+        {
+            if (lo.Contains("file not found") || lo.Contains("no such file"))
+                return new("TRF-301", "206 Doğrulama: Dosya Bulunamadı / Karakter Hatası", "206 motoru kopyalanan dosyayı göremedi (Türkçe karakter veya yol uyumsuzluğu). 206 v1.5.4+ sürümünü ve dosya adını kontrol edin.");
+            return new("TRF-302", "206 Doğrulama: Bozuk MXF / Geçersiz Codec", "Kopyalanan MXF dosyası FFmpeg doğrulamasından geçemedi. Kaynak dosyanın 1080i50 XDCAM/MXF sağlamlığını kontrol edin.");
+        }
+        if (lo.Contains("size mismatch") || lo.Contains("checksum") || lo.Contains("truncated") || lo.Contains("incomplete"))
+            return new("TRF-303", "Dosya Boyutu / Bütünlük Uyuşmazlığı", "Kopyalanan dosya boyutu kaynakla eşleşmedi (ağ kesintisi). Tekrar deneyin.");
+
+        // 4xx: Lease / Orchestrator / Cancellation
+        if (lo.Contains("lease") || lo.Contains("rejected progress") || lo.Contains("expired"))
+            return new("TRF-401", "202 ↔ 100.82 Lease / Oturum Koptu", "Transfer sırasında 202 servisi ile 100.82 arasındaki lease süresi doldu veya iş iptal edildi. Tekrar deneyin.");
+        if (lo.Contains("cancelled") || lo.Contains("canceled") || lo.Contains("iptal"))
+            return new("TRF-402", "Transfer İptal Edildi", "İş iptal edildi. Gerekirse 'Tekrar Dene' ile yeniden kuyruğa alın.");
+
+        // 2xx: Target 206 disk / lock / SMB write
+        if (lo.Contains("in_use") || lo.Contains("on_air") || lo.Contains("cued") || lo.Contains("locked") || lo.Contains("being used by another process"))
+            return new("TRF-203", "Hedef Dosya Yayında Kilitli", "Dosya 206 motoru tarafından okunuyor (ON-AIR/CUED). Klip bittikten sonra tekrar deneyin.");
+        if (lo.Contains("not enough space") || lo.Contains("disk full") || lo.Contains("free space") || lo.Contains("min free") || lo.Contains("yetersiz"))
+            return new("TRF-202", "206 Hedef Disk Alanı Yetersiz", "206 sunucusundaki D:\\Clips diskinde yeterli boş alan yok. Eski klipleri temizleyin.");
+        if (lo.Contains("206") && (lo.Contains("9550") || lo.Contains("rpc") || lo.Contains("connection refused") || lo.Contains("actively refused") || lo.Contains("timed out")))
+            return new("TRF-501", "206 Motoru RPC Erişim Hatası (Port 9550)", "202 servisi 206:9550 portuna ulaşamıyor. 206 BroadcastEngineService servisinin çalıştığını doğrulayın.");
+        if (lo.Contains("clipssemtv") || (lo.Contains("206") && (lo.Contains("access") || lo.Contains("denied") || lo.Contains("smb") || lo.Contains("write") || lo.Contains("permission"))))
+            return new("TRF-201", "206 Hedef SMB Yazma / Yetki Hatası", "202 servisi \\\\192.168.3.206\\ClipsSemTV paylaşımına yazamıyor. SMB kullanıcı yetkisini ve ağı kontrol edin.");
+
+        // 1xx: Source NAS / MAM not found or SMB error
+        if (lo.Contains("source file not found") || lo.Contains("not found in mam") || lo.Contains("could not find") || lo.Contains("bulunamad") || lo.Contains("file not found") || lo.Contains("does not exist"))
+            return new("TRF-101", "Kaynak Dosya Bulunamadı (Arşiv / MAM)", "Dosya 172.30.6.70 Yayın Arşivi ve MAM yollarında bulunamadı. Dosya adını veya MAM File ID'sini kontrol edin.");
+        if (lo.Contains("network path was not found") || lo.Contains("logon failure") || lo.Contains("access is denied") || lo.Contains("smb") || lo.Contains("172.30.6.70") || lo.Contains("192.168.3.70"))
+            return new("TRF-102", "Kaynak Ağ / SMB Erişim Hatası (70 NAS)", "202 servisi 172.30.6.70 / 192.168.3.70 SMB paylaşımına erişemiyor. Ağ bağlantısını ve SMB kimliğini kontrol edin.");
+
+        // 5xx: Service / timeout
+        if (lo.Contains("timeout") || lo.Contains("timed out") || lo.Contains("unreachable") || lo.Contains("offline"))
+            return new("TRF-502", "Servis / Ağ Zaman Aşımı", "Transfer sırasında ağ veya servis zaman aşımına uğradı. 202 servisini ve ağı kontrol edin.");
+
+        return new("TRF-999", "Genel Transfer Hatası", "Aşağıdaki ham teknik çıktıyı inceleyin ve gerekirse 'Tekrar Dene' butonunu kullanın.");
+    }
+
+    public static string ReferenceGuideText =>
+        "TRF-101 : Kaynak dosya 70 NAS / MAM yolunda bulunamadı\n" +
+        "TRF-102 : Kaynak 70 NAS SMB bağlantı / yetki hatası\n" +
+        "TRF-201 : Hedef 206 ClipsSemTV SMB yazma / yetki hatası\n" +
+        "TRF-202 : Hedef 206 D:\\Clips disk alanı yetersiz\n" +
+        "TRF-203 : Hedef dosya 206'da ON-AIR / CUED kilitli (60s erteleme)\n" +
+        "TRF-301 : 206 FFmpeg doğrulama: Dosya bulunamadı / Türkçe karakter\n" +
+        "TRF-302 : 206 FFmpeg doğrulama: Bozuk MXF / geçersiz yayın formatı\n" +
+        "TRF-303 : Kopyalanan boyut / bütünlük uyuşmazlığı\n" +
+        "TRF-401 : 202 ↔ 100.82 lease / oturum zaman aşımı\n" +
+        "TRF-402 : Operatör tarafından durduruldu / iptal edildi\n" +
+        "TRF-501 : 206 Engine RPC (Port 9550) erişilemiyor\n" +
+        "TRF-502 : Ağ / 202 servis zaman aşımı\n" +
+        "TRF-999 : Diğer teknik transfer hatası (ham çıktıya bakın)";
+}
+
+public sealed class OrchestratorAuditLogDto
+{
+    [JsonPropertyName("id")] public long Id { get; set; }
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = "";
+    [JsonPropertyName("severity")] public string Severity { get; set; } = "INFO";
+    [JsonPropertyName("category")] public string Category { get; set; } = "";
+    [JsonPropertyName("action")] public string Action { get; set; } = "";
+    [JsonPropertyName("actor_user")] public string ActorUser { get; set; } = "";
+    [JsonPropertyName("actor_device")] public string ActorDevice { get; set; } = "";
+    [JsonPropertyName("service_node")] public string ServiceNode { get; set; } = "";
+    [JsonPropertyName("target_device")] public string TargetDevice { get; set; } = "";
+    [JsonPropertyName("ref_job_id")] public long? RefJobId { get; set; }
+    [JsonPropertyName("message")] public string Message { get; set; } = "";
+}
+
+public sealed class TransferLogRowDto
+{
+    public string Timestamp { get; set; } = "";
+    public string ShortTime => Timestamp.Length >= 19 ? Timestamp.Substring(11, 8) : Timestamp;
+    public string Source { get; set; } = "";
+    public string Severity { get; set; } = "INFO";
+    public string ErrorCode { get; set; } = "INFO";
+    public string Message { get; set; } = "";
+    public string SortKey { get; set; } = "";
+
+    public string CodeBrush => PlaylistItemDto.IsLightTheme
+        ? (ErrorCode.StartsWith("TRF-", StringComparison.Ordinal) ? "#B91C1C" : ErrorCode == "OK" ? "#15803D" : "#0369A1")
+        : (ErrorCode.StartsWith("TRF-", StringComparison.Ordinal) ? "#F87171" : ErrorCode == "OK" ? "#4ADE80" : "#38BDF8");
+
+    public string RowBgBrush => PlaylistItemDto.IsLightTheme
+        ? Severity switch
+        {
+            "ERROR" or "FATAL" => "#FEE2E2",
+            "WARN" => "#FEF3C7",
+            _ => "Transparent"
+        }
+        : Severity switch
+        {
+            "ERROR" or "FATAL" => "#2C1518",
+            "WARN" => "#2B2414",
+            _ => "Transparent"
+        };
+}
+
 public sealed class TransferMonitorItemDto
 {
     public long JobId { get; set; }
@@ -840,12 +967,24 @@ public sealed class TransferMonitorItemDto
     public double ElapsedSeconds { get; set; }
     public double? EtaSeconds { get; set; }
     public string ErrorText { get; set; } = "";
+    public string RawError { get; set; } = "";
+    public string ErrorCode { get; set; } = "OK";
+    public string ErrorTitle { get; set; } = "";
+    public string ActionHint { get; set; } = "";
+    public string SourcePathHint { get; set; } = "";
+    public int? MamFileId { get; set; }
+    public int AttemptCount { get; set; }
+    public int MaxAttempts { get; set; }
+    public string UpdatedAt { get; set; } = "";
     public string BroadcastDate { get; set; } = "";
 
     public bool IsActive => Status is "COPYING" or "VERIFYING" or "CLAIMED";
     public bool IsQueued => Status is "QUEUED" or "DEFERRED_ON_AIR";
     public bool IsDone => Status == "COMPLETED";
+    public bool IsCancelled => Status == "CANCELLED";
     public bool IsError => Status is "FAILED_RETRY" or "DEAD_LETTER";
+    public bool CanCancel => Status is "COPYING" or "VERIFYING" or "CLAIMED" or "QUEUED" or "DEFERRED_ON_AIR" or "FAILED_RETRY" or "DEAD_LETTER";
+    public bool CanRetry => Status is "DEAD_LETTER" or "FAILED_RETRY" or "DEFERRED_ON_AIR" or "CANCELLED";
 
     public string StatusBadge => Status switch
     {
@@ -855,6 +994,7 @@ public sealed class TransferMonitorItemDto
         "QUEUED" => "SIRADA",
         "DEFERRED_ON_AIR" => "ERTELENDİ",
         "COMPLETED" => "TAMAMLANDI",
+        "CANCELLED" => "İPTAL",
         "FAILED_RETRY" => "TEKRAR",
         "DEAD_LETTER" => "HATA",
         _ => Status
@@ -863,16 +1003,17 @@ public sealed class TransferMonitorItemDto
     public string ProgressLabel => Status switch
     {
         "COMPLETED" => "100% ✓",
+        "CANCELLED" => "İPTAL",
         "COPYING" => $"{ProgressPct:F0}%",
         "VERIFYING" => "Doğrulanıyor",
         "CLAIMED" => "Başlıyor...",
         "QUEUED" => "Sırada",
         "DEFERRED_ON_AIR" => "60s Bekle",
-        "FAILED_RETRY" or "DEAD_LETTER" => "HATA",
+        "FAILED_RETRY" or "DEAD_LETTER" => ErrorCode,
         _ => $"{ProgressPct:F0}%"
     };
 
-    public double BarValue => Status == "COMPLETED" ? 100.0 : Math.Clamp(ProgressPct, 0.0, 100.0);
+    public double BarValue => Status == "COMPLETED" ? 100.0 : (Status == "CANCELLED" ? 0.0 : Math.Clamp(ProgressPct, 0.0, 100.0));
 
     public string SizeText
     {
@@ -892,7 +1033,8 @@ public sealed class TransferMonitorItemDto
         get
         {
             if (IsDone) return ElapsedSeconds > 0 ? FormatDuration(ElapsedSeconds) : "Bitti";
-            if (IsError) return "Hata";
+            if (IsCancelled) return "İptal";
+            if (IsError) return ErrorCode;
             string el = ElapsedSeconds > 0 ? FormatDuration(ElapsedSeconds) : "0s";
             if (EtaSeconds.HasValue && EtaSeconds.Value > 0)
                 return $"{el} / ~{FormatDuration(EtaSeconds.Value)}";
@@ -907,6 +1049,7 @@ public sealed class TransferMonitorItemDto
             "COPYING" or "VERIFYING" or "CLAIMED" => "#166534",
             "QUEUED" or "DEFERRED_ON_AIR" => "#B45309",
             "FAILED_RETRY" or "DEAD_LETTER" => "#B91C1C",
+            "CANCELLED" => "#64748B",
             _ => "#475569"
         }
         : Status switch
@@ -915,6 +1058,7 @@ public sealed class TransferMonitorItemDto
             "COPYING" or "VERIFYING" or "CLAIMED" => "#22C55E",
             "QUEUED" or "DEFERRED_ON_AIR" => "#F59E0B",
             "FAILED_RETRY" or "DEAD_LETTER" => "#F87171",
+            "CANCELLED" => "#94A3B8",
             _ => "#94A3B8"
         };
 
@@ -924,12 +1068,13 @@ public sealed class TransferMonitorItemDto
         "COPYING" or "VERIFYING" or "CLAIMED" => "#22C55E",
         "QUEUED" or "DEFERRED_ON_AIR" => "#D97706",
         "FAILED_RETRY" or "DEAD_LETTER" => "#DC2626",
+        "CANCELLED" => "#475569",
         _ => "#64748B"
     };
 
-    public string TooltipText => string.IsNullOrWhiteSpace(ErrorText)
-        ? $"{TargetFileName}\nDurum: {StatusBadge} | Boyut: {SizeText} | Hız: {SpeedText} | Süre: {TimeEtaText}"
-        : $"{TargetFileName}\nHATA: {ErrorText}";
+    public string TooltipText => string.IsNullOrWhiteSpace(ErrorText) && string.IsNullOrWhiteSpace(RawError)
+        ? $"[{ErrorCode}] {TargetFileName} (İş #{JobId})\nDurum: {StatusBadge} | Boyut: {SizeText} | Hız: {SpeedText} | Süre: {TimeEtaText}"
+        : $"[{ErrorCode}] {ErrorTitle}\nDosya: {TargetFileName} (İş #{JobId}, Deneme {AttemptCount}/{MaxAttempts})\nÇözüm: {ActionHint}\nTeknik: {(string.IsNullOrWhiteSpace(RawError) ? ErrorText : RawError)}";
 
     public static string FormatBytes(long bytes)
     {
