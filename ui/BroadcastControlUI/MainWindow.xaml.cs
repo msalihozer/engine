@@ -559,16 +559,21 @@ public partial class MainWindow : Window
         TopGenlockText.Text = $"REF: {refSrc} ({refFmt}) {(refOk ? "✓" : "⚠")}";
         TopGenlockText.Foreground = refOk ? ThemeOkBrush : ThemeErrBrush;
 
-        // TILE 1: ELAPSED (HH:MM:SS.FF in bright green + progress bar)
-        TileElapsedText.Text = FramesToDotTc(st.ClipCurrentFrame);
+        // TILE 1: ELAPSED (HH:MM:SS.FF in bright green + progress bar + Hero ON-AIR card)
+        string elapsedStr = FramesToDotTc(st.ClipCurrentFrame);
+        TileElapsedText.Text = elapsedStr;
+        HeroElapsedTimeText.Text = elapsedStr;
         TileElapsedClipText.Text = string.IsNullOrEmpty(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
         double pct = st.ClipTotalFrames > 0
             ? Math.Clamp(100.0 * st.ClipCurrentFrame / st.ClipTotalFrames, 0.0, 100.0)
             : 0.0;
         TileElapsedProgress.Value = pct;
+        HeroElapsedProgress.Value = pct;
 
-        // TILE 2: REMAINING (HH:MM:SS.FF in bright blue -> orange <30s -> red <10s)
-        TileRemainingText.Text = FramesToDotTc(st.ClipRemainingFrames);
+        // TILE 2: REMAINING (HH:MM:SS.FF in crisp white -> orange <30s -> red <10s + Hero cards)
+        string remStr = FramesToDotTc(st.ClipRemainingFrames);
+        TileRemainingText.Text = remStr;
+        HeroRemainingTimeText.Text = remStr;
         TileNextClipText.Text = string.IsNullOrEmpty(st.CuedItemTitle) ? "--" : st.CuedItemTitle;
         double remSec = st.ClipRemainingFrames / 25.0;
         if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 10.0)
@@ -581,27 +586,28 @@ public partial class MainWindow : Window
                 : new SolidColorBrush(Color.FromRgb(255, 167, 38));
         else
             TileRemainingText.Foreground = (Brush)Application.Current.Resources["TileRemainingFg"];
+        HeroRemainingTimeText.Foreground = TileRemainingText.Foreground;
 
         // Live & Emergency Slate descriptive toggle labels + vivid ON-AIR highlights
         LiveOverrideBtn.Content = _liveOverrideActive
-            ? (IsEnglish ? "🔴 LIVE ON-AIR — EXIT" : "🔴 CANLI YAYINDA — ÇIK")
-            : (IsEnglish ? "🔴 LIVE OVERRIDE (SDI)" : "🔴 CANLI GEÇİŞ (SDI)");
+            ? (IsEnglish ? "((•))  LIVE ON-AIR — EXIT" : "((•))  Canlı Yayında — Çık")
+            : (IsEnglish ? "((•))  Live Override (SDI)" : "((•))  Canlı Geçiş (SDI)");
         LiveOverrideBtn.Background = _liveOverrideActive
             ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
-            : new SolidColorBrush(Color.FromRgb(153, 27, 27));
+            : new LinearGradientBrush(Color.FromRgb(220, 38, 38), Color.FromRgb(153, 27, 27), 90);
         LiveOverrideBtn.BorderBrush = _liveOverrideActive
             ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
             : new SolidColorBrush(Color.FromRgb(248, 113, 113));
 
         EmergencySlateBtn.Content = _emergencySlateActive
-            ? (IsEnglish ? "🚨 EMERGENCY ON — OFF" : "🚨 ACİL YAYINDA — KAPAT")
-            : (IsEnglish ? "🚨 EMERGENCY (INTRO)" : "🚨 ACİL EKRAN (INTRO)");
+            ? (IsEnglish ? "🚨  EMERGENCY ON — OFF" : "🚨  Acil Yayında — Kapat")
+            : (IsEnglish ? "🚨  Emergency (Intro)" : "🚨  Acil Ekran (Intro)");
         EmergencySlateBtn.Background = _emergencySlateActive
             ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
-            : new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            : new LinearGradientBrush(Color.FromRgb(234, 88, 12), Color.FromRgb(194, 65, 12), 90);
         EmergencySlateBtn.BorderBrush = _emergencySlateActive
             ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
-            : new SolidColorBrush(Color.FromRgb(251, 191, 36));
+            : new SolidColorBrush(Color.FromRgb(251, 146, 60));
 
         if (st.Graphics != null) UpdateCgTallyButtons(st.Graphics);
         UpdateProgramMonitorTelemetry(st);
@@ -792,11 +798,40 @@ public partial class MainWindow : Window
             TileProgramCard.ToolTip = "Akışta sıradaki program bulunamadı";
         }
 
-        // TILE 6: Next Missing
-        TileNextMissingText.Text = nextMissingFrames >= 0 ? FramesToHms(nextMissingFrames) : "--:--:--";
+        // Hero ON-AIR & NEXT category + duration metadata
+        PlaylistItemDto? activeRow = activeIdx >= 0 && activeIdx < _playlist.Count ? _playlist[activeIdx] : null;
+        if (activeRow != null)
+        {
+            string cat = activeRow.Type == "LIVE" ? "CANLI YAYIN (SDI)" : (string.IsNullOrWhiteSpace(activeRow.Category) ? "Program" : activeRow.Category);
+            string fn = string.IsNullOrWhiteSpace(activeRow.FileIdText) ? "" : $" • {activeRow.FileIdText}";
+            HeroActiveCategoryText.Text = $"📁 {cat}{fn}";
+        }
+        else
+        {
+            HeroActiveCategoryText.Text = "📁 Yayın Beklemede";
+        }
 
-        // TILE 7: Next Warning
+        PlaylistItemDto? nextRow = !string.IsNullOrEmpty(_lastCuedItemId)
+            ? _playlist.FirstOrDefault(x => x.Id == _lastCuedItemId)
+            : (activeIdx >= 0 && activeIdx + 1 < _playlist.Count ? _playlist[activeIdx + 1] : null);
+        if (nextRow != null)
+        {
+            string nCat = nextRow.Type == "LIVE" ? "CANLI YAYIN (SDI)" : (string.IsNullOrWhiteSpace(nextRow.Category) ? "Program / Klip" : nextRow.Category);
+            HeroNextCategoryText.Text = $"📁 {nCat}";
+            HeroNextDurationText.Text = nextRow.DurationFrames > 0 ? FramesToHms(nextRow.DurationFrames) : "--:--:--";
+        }
+        else
+        {
+            HeroNextCategoryText.Text = "📁 Sıradaki klip yok";
+            HeroNextDurationText.Text = "--:--:--";
+        }
+
+        // Conditional Missing & Warning countdown pills (visible only when > 0!)
+        TileNextMissingText.Text = nextMissingFrames >= 0 ? FramesToHms(nextMissingFrames) : "--:--:--";
+        HeroMissingPill.Visibility = nextMissingFrames >= 0 ? Visibility.Visible : Visibility.Collapsed;
+
         TileNextWarningText.Text = nextWarningFrames >= 0 ? FramesToHms(nextWarningFrames) : "--:--:--";
+        HeroWarningPill.Visibility = nextWarningFrames >= 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // MARK COUNTDOWN STRIP (LIVE COUNTDOWN TO NEXT MARKED EVENT)
         if (nextMarkItem != null && nextMarkFrames >= 0)
@@ -1008,16 +1043,16 @@ public partial class MainWindow : Window
         if (_headphoneActive)
         {
             _audioMonitor.Start(_settings.EngineHost, _settings.EnginePort, "program");
-            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+            HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(22, 163, 74));
             HeadphoneBtn.Foreground = Brushes.White;
-            HeadphoneBtn.Content = "🎧 Kulaklık: AÇIK";
+            HeadphoneBtn.Content = "🔊";
         }
         else
         {
             _audioMonitor.Stop();
             HeadphoneBtn.Background = (Brush)Application.Current.Resources["BtnBg"];
             HeadphoneBtn.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
-            HeadphoneBtn.Content = "🎧 Kulaklık: KAPALI";
+            HeadphoneBtn.Content = "🔇";
         }
     }
 

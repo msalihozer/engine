@@ -3,49 +3,49 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- Broadcast Studio Anthracite Theme Palette (Cinegy Air / Grass Valley iTX inspired) -->
-        <SolidColorBrush x:Key="BgDeep" Color="#16181C"/>
-        <SolidColorBrush x:Key="BgTopBar" Color="#1C1F24"/>
-        <SolidColorBrush x:Key="BgToolbar" Color="#1E2127"/>
-        <SolidColorBrush x:Key="BgCapsule" Color="#252930"/>
-        <SolidColorBrush x:Key="BgGrid" Color="#191C21"/>
-        <SolidColorBrush x:Key="BgGridAlt" Color="#1F2329"/>
-        <SolidColorBrush x:Key="BgHeader" Color="#262B33"/>
-        <SolidColorBrush x:Key="GridLineBrush" Color="#303640"/>
-        <SolidColorBrush x:Key="BgPanel" Color="#1D2026"/>
-        <SolidColorBrush x:Key="BgTile" Color="#111317"/>
-        <SolidColorBrush x:Key="BgRail" Color="#1A1D22"/>
-        <SolidColorBrush x:Key="BgDrawer" Color="#1A1D22"/>
-        <SolidColorBrush x:Key="BgCard" Color="#20242B"/>
-        <SolidColorBrush x:Key="BgCardHeader" Color="#272C35"/>
-        <SolidColorBrush x:Key="BgCardSub" Color="#171A1F"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#323842"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#E6EAEF"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#98A2B3"/>
+        <!-- Midnight Broadcast Glass Theme Palette (Semerkand-TV Executive MCR) -->
+        <SolidColorBrush x:Key="BgDeep" Color="#0B111C"/>
+        <SolidColorBrush x:Key="BgTopBar" Color="#0F1726"/>
+        <SolidColorBrush x:Key="BgToolbar" Color="#0D1422"/>
+        <SolidColorBrush x:Key="BgCapsule" Color="#131D2E"/>
+        <SolidColorBrush x:Key="BgGrid" Color="#101827"/>
+        <SolidColorBrush x:Key="BgGridAlt" Color="#131D2E"/>
+        <SolidColorBrush x:Key="BgHeader" Color="#162235"/>
+        <SolidColorBrush x:Key="GridLineBrush" Color="#1D2B40"/>
+        <SolidColorBrush x:Key="BgPanel" Color="#0F1726"/>
+        <SolidColorBrush x:Key="BgTile" Color="#121B2B"/>
+        <SolidColorBrush x:Key="BgRail" Color="#0D1422"/>
+        <SolidColorBrush x:Key="BgDrawer" Color="#0E1624"/>
+        <SolidColorBrush x:Key="BgCard" Color="#131C2E"/>
+        <SolidColorBrush x:Key="BgCardHeader" Color="#182338"/>
+        <SolidColorBrush x:Key="BgCardSub" Color="#0E1624"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#1F2E46"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#8FA3BF"/>
         <SolidColorBrush x:Key="TextHeaderAccent" Color="#CBD5E1"/>
         <SolidColorBrush x:Key="TextAccentWarm" Color="#F59E0B"/>
         <SolidColorBrush x:Key="AccentLogoBrush" Color="#E2B957"/>
         <SolidColorBrush x:Key="AccentTrimBrush" Color="#4ADE80"/>
-        <SolidColorBrush x:Key="TileElapsedFg" Color="#22C55E"/>
+        <SolidColorBrush x:Key="TileElapsedFg" Color="#4ADE80"/>
         <SolidColorBrush x:Key="TileElapsedSubFg" Color="#86EFAC"/>
-        <SolidColorBrush x:Key="TileElapsedBorder" Color="#1F4D33"/>
-        <SolidColorBrush x:Key="TileRemainingFg" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="TileRemainingSubFg" Color="#A3B1C2"/>
-        <SolidColorBrush x:Key="TileRemainingBorder" Color="#38414F"/>
-        <SolidColorBrush x:Key="TileNeutralFg" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="TileMissingFg" Color="#EF4444"/>
-        <SolidColorBrush x:Key="TileMissingBorder" Color="#5C2327"/>
+        <SolidColorBrush x:Key="TileElapsedBorder" Color="#22C55E"/>
+        <SolidColorBrush x:Key="TileRemainingFg" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="TileRemainingSubFg" Color="#94A3B8"/>
+        <SolidColorBrush x:Key="TileRemainingBorder" Color="#1F2E46"/>
+        <SolidColorBrush x:Key="TileNeutralFg" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="TileMissingFg" Color="#F87171"/>
+        <SolidColorBrush x:Key="TileMissingBorder" Color="#7F1D1D"/>
         <SolidColorBrush x:Key="TileWarnFg" Color="#F59E0B"/>
-        <SolidColorBrush x:Key="TileWarnBorder" Color="#5A4618"/>
-        <SolidColorBrush x:Key="BannerWarnBg" Color="#382B10"/>
+        <SolidColorBrush x:Key="TileWarnBorder" Color="#92400E"/>
+        <SolidColorBrush x:Key="BannerWarnBg" Color="#2B2112"/>
         <SolidColorBrush x:Key="BannerWarnBorder" Color="#D97706"/>
         <SolidColorBrush x:Key="BannerWarnFg" Color="#FDE68A"/>
         <SolidColorBrush x:Key="StatusOkFg" Color="#4ADE80"/>
         <SolidColorBrush x:Key="StatusErrFg" Color="#F87171"/>
-        <SolidColorBrush x:Key="BtnBg" Color="#2A2F38"/>
-        <SolidColorBrush x:Key="BtnBorder" Color="#3D4552"/>
-        <SolidColorBrush x:Key="BtnHoverBg" Color="#363D49"/>
-        <SolidColorBrush x:Key="InputBg" Color="#12151A"/>
+        <SolidColorBrush x:Key="BtnBg" Color="#192436"/>
+        <SolidColorBrush x:Key="BtnBorder" Color="#2B3C56"/>
+        <SolidColorBrush x:Key="BtnHoverBg" Color="#23334D"/>
+        <SolidColorBrush x:Key="InputBg" Color="#0A101A"/>
 
         <Style TargetType="Button" x:Key="McrButton">
             <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
@@ -62,16 +62,53 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                CornerRadius="7" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBg}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#54688A"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.90"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#60A5FA"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.80"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.76"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.40"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Executive Broadcast Command Bar Button (Rounded Glass Pill) -->
+        <Style TargetType="Button" x:Key="HeroActionBtn">
+            <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="15,8"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.90"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#93C5FD"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.40"/>
@@ -84,14 +121,14 @@
 
         <!-- Modern Broadcast Transport Icon Button -->
         <Style TargetType="Button" x:Key="TransportIconBtn">
-            <Setter Property="Width" Value="44"/>
-            <Setter Property="Height" Value="36"/>
-            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
             <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -100,16 +137,16 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5">
+                                CornerRadius="8">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBg}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.88"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#60A5FA"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

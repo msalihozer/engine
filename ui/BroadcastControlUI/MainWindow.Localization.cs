@@ -80,54 +80,54 @@ public partial class MainWindow
         }
         else
         {
-            // KOYU STUDIO ANTRASİT (Dark MCR Anthracite — Cinegy Air / Grass Valley iTX / DaVinci standardı)
-            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(22, 24, 28));    // #16181C
-            res["BgTopBar"]           = new SolidColorBrush(Color.FromRgb(28, 31, 36));    // #1C1F24
-            res["BgToolbar"]          = new SolidColorBrush(Color.FromRgb(30, 33, 39));    // #1E2127
-            res["BgCapsule"]          = new SolidColorBrush(Color.FromRgb(37, 41, 48));    // #252930
-            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(25, 28, 33));    // #191C21
-            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(31, 35, 41));    // #1F2329
-            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(38, 43, 51));    // #262B33
-            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(48, 54, 64));    // #303640
-            res["BgPanel"]            = new SolidColorBrush(Color.FromRgb(29, 32, 38));    // #1D2026
-            res["BgTile"]             = new SolidColorBrush(Color.FromRgb(17, 19, 23));    // #111317
-            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(26, 29, 34));    // #1A1D22
-            res["BgDrawer"]           = new SolidColorBrush(Color.FromRgb(26, 29, 34));    // #1A1D22
-            res["BgCard"]             = new SolidColorBrush(Color.FromRgb(32, 36, 43));    // #20242B
-            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(39, 44, 53));    // #272C35
-            res["BgCardSub"]          = new SolidColorBrush(Color.FromRgb(23, 26, 31));    // #171A1F
-            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(50, 56, 66));    // #323842
-            res["TextPrimary"]        = new SolidColorBrush(Color.FromRgb(230, 234, 239)); // #E6EAEF
-            res["TextMuted"]          = new SolidColorBrush(Color.FromRgb(152, 162, 179)); // #98A2B3
+            // MIDNIGHT BROADCAST GLASS (Semerkand-TV Executive Dark Navy MCR)
+            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(11, 17, 28));    // #0B111C
+            res["BgTopBar"]           = new SolidColorBrush(Color.FromRgb(15, 23, 38));    // #0F1726
+            res["BgToolbar"]          = new SolidColorBrush(Color.FromRgb(13, 20, 34));    // #0D1422
+            res["BgCapsule"]          = new SolidColorBrush(Color.FromRgb(19, 29, 46));    // #131D2E
+            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(16, 24, 39));    // #101827
+            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(19, 29, 46));    // #131D2E
+            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(22, 34, 53));    // #162235
+            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(29, 43, 64));    // #1D2B40
+            res["BgPanel"]            = new SolidColorBrush(Color.FromRgb(15, 23, 38));    // #0F1726
+            res["BgTile"]             = new SolidColorBrush(Color.FromRgb(18, 27, 43));    // #121B2B
+            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(13, 20, 34));    // #0D1422
+            res["BgDrawer"]           = new SolidColorBrush(Color.FromRgb(14, 22, 36));    // #0E1624
+            res["BgCard"]             = new SolidColorBrush(Color.FromRgb(19, 28, 46));    // #131C2E
+            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(24, 35, 56));    // #182338
+            res["BgCardSub"]          = new SolidColorBrush(Color.FromRgb(14, 22, 36));    // #0E1624
+            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(31, 46, 70));    // #1F2E46
+            res["TextPrimary"]        = new SolidColorBrush(Color.FromRgb(241, 245, 249)); // #F1F5F9
+            res["TextMuted"]          = new SolidColorBrush(Color.FromRgb(143, 163, 191)); // #8FA3BF
             res["TextHeaderAccent"]   = new SolidColorBrush(Color.FromRgb(203, 213, 225)); // #CBD5E1
             res["TextAccentWarm"]     = new SolidColorBrush(Color.FromRgb(245, 158, 11));  // #F59E0B
             res["AccentLogoBrush"]    = new SolidColorBrush(Color.FromRgb(226, 185, 87));  // #E2B957
             res["AccentTrimBrush"]    = new SolidColorBrush(Color.FromRgb(74, 222, 128));  // #4ADE80
-            res["TileElapsedFg"]      = new SolidColorBrush(Color.FromRgb(34, 197, 94));   // Broadcast Green
+            res["TileElapsedFg"]      = new SolidColorBrush(Color.FromRgb(74, 222, 128));  // Luminous Emerald
             res["TileElapsedSubFg"]   = new SolidColorBrush(Color.FromRgb(134, 239, 172));
-            res["TileElapsedBorder"]  = new SolidColorBrush(Color.FromRgb(31, 77, 51));
-            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-            res["TileRemainingSubFg"] = new SolidColorBrush(Color.FromRgb(163, 177, 194));
-            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(56, 65, 79));
-            res["TileNeutralFg"]      = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-            res["TileMissingFg"]      = new SolidColorBrush(Color.FromRgb(239, 68, 68));   // Broadcast Red
-            res["TileMissingBorder"]  = new SolidColorBrush(Color.FromRgb(92, 35, 39));
+            res["TileElapsedBorder"]  = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(248, 250, 252));
+            res["TileRemainingSubFg"] = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(31, 46, 70));
+            res["TileNeutralFg"]      = new SolidColorBrush(Color.FromRgb(248, 250, 252));
+            res["TileMissingFg"]      = new SolidColorBrush(Color.FromRgb(248, 113, 113));
+            res["TileMissingBorder"]  = new SolidColorBrush(Color.FromRgb(127, 29, 29));
             res["TileWarnFg"]         = new SolidColorBrush(Color.FromRgb(245, 158, 11));
-            res["TileWarnBorder"]     = new SolidColorBrush(Color.FromRgb(90, 70, 24));
-            res["BannerWarnBg"]       = new SolidColorBrush(Color.FromRgb(56, 43, 16));
+            res["TileWarnBorder"]     = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+            res["BannerWarnBg"]       = new SolidColorBrush(Color.FromRgb(43, 33, 18));
             res["BannerWarnBorder"]   = new SolidColorBrush(Color.FromRgb(217, 119, 6));
             res["BannerWarnFg"]       = new SolidColorBrush(Color.FromRgb(253, 230, 138));
             res["StatusOkFg"]         = new SolidColorBrush(Color.FromRgb(74, 222, 128));
             res["StatusErrFg"]        = new SolidColorBrush(Color.FromRgb(248, 113, 113));
-            res["BtnBg"]              = new SolidColorBrush(Color.FromRgb(42, 47, 56));    // #2A2F38
-            res["BtnBorder"]          = new SolidColorBrush(Color.FromRgb(61, 69, 82));    // #3D4552
-            res["BtnHoverBg"]         = new SolidColorBrush(Color.FromRgb(54, 61, 73));    // #363D49
-            res["InputBg"]            = new SolidColorBrush(Color.FromRgb(18, 21, 26));    // #12151A
+            res["BtnBg"]              = new SolidColorBrush(Color.FromRgb(25, 36, 54));    // #192436
+            res["BtnBorder"]          = new SolidColorBrush(Color.FromRgb(43, 60, 86));    // #2B3C56
+            res["BtnHoverBg"]         = new SolidColorBrush(Color.FromRgb(35, 51, 77));    // #23334D
+            res["InputBg"]            = new SolidColorBrush(Color.FromRgb(10, 16, 26));    // #0A101A
         }
 
-        ThemeDarkBtn.Background = light ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(21, 101, 192));
+        ThemeDarkBtn.Background = light ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(37, 99, 235));
         ThemeDarkBtn.Foreground = light ? (Brush)res["TextPrimary"] : Brushes.White;
-        ThemeLightBtn.Background = light ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : Brushes.Transparent;
+        ThemeLightBtn.Background = light ? new SolidColorBrush(Color.FromRgb(37, 99, 235)) : Brushes.Transparent;
         ThemeLightBtn.Foreground = light ? Brushes.White : (Brush)res["TextPrimary"];
 
         bool en = IsEnglish;
@@ -229,8 +229,8 @@ public partial class MainWindow
     {
         bool en = IsEnglish;
 
-        LangTrBtn.Background = en ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(21, 101, 192));
-        LangEnBtn.Background = en ? new SolidColorBrush(Color.FromRgb(21, 101, 192)) : Brushes.Transparent;
+        LangTrBtn.Background = en ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(37, 99, 235));
+        LangEnBtn.Background = en ? new SolidColorBrush(Color.FromRgb(37, 99, 235)) : Brushes.Transparent;
 
         Title = en
             ? $"{_settings.ChannelName} — Broadcast Playout MCR Controller"
@@ -247,18 +247,21 @@ public partial class MainWindow
         LblTileNextWarning.Text = en ? "Next Warning" : "Sonraki Uyarı";
         LblTileCurrentTime.Text = en ? "Current Time" : "Güncel Saat";
 
-        LblBroadcastMonitorTitle.Text = en ? "📺 Broadcast Monitor" : "📺 Yayın Ekranı";
+        LblBroadcastMonitorTitle.Text = en ? "Open Live Monitor" : "Canlı Yayın Ekranını Aç";
         ToggleProgramMonitorBtn.Content = _programMonitorOpen
-            ? (en ? "⏹ Hide Monitor" : "⏹ Ekranı Kapat")
-            : (en ? "▶ Show Broadcast Monitor" : "▶ Yayın Ekranını Aç");
+            ? (en ? "⏹ Stop" : "⏹ Kapat")
+            : (en ? "▶ Open" : "▶ Aç");
         if (!_programMonitorOpen)
         {
             MonitorStatusNote.Text = en
-                ? "Closed (click to open zero-impact live broadcast preview)"
-                : "Kapalı (Tıklayınca yayını etkilemeyen canlı ön izleme açılır)";
+                ? "Zero-impact live broadcast preview (click)"
+                : "Yayını etkilemeyen düşük bant ön izleme (tıkla)";
         }
 
         // Toolbar Buttons & Tooltips
+        BtnTransportPlay.Content = en ? "▶  Play" : "▶  Oynat";
+        BtnTransportStop.Content = en ? "■  Stop" : "■  Durdur";
+        BtnTransportNext.Content = en ? "⏭  Next" : "⏭  Sonraki";
         BtnTransportCue.ToolTip = en ? "CUE — Queue selected item as next to air" : "CUE — Seçili satırı sıradaki (kafaya al) olarak hazırla";
         BtnTransportPlay.ToolTip = en ? "PLAY — Start / resume playback" : "OYNAT — Yayını başlat / devam ettir";
         BtnTransportPause.ToolTip = en ? "HOLD / PAUSE — Freeze current frame" : "DURAKLAT — Görüntüyü dondur";
@@ -277,14 +280,14 @@ public partial class MainWindow
         BtnClearMarks.Content = en ? "✕ Clear Mark" : "✕ İşareti Kaldır";
 
         LiveOverrideBtn.Content = _liveOverrideActive
-            ? (en ? "🔴 LIVE ON-AIR — EXIT" : "🔴 CANLI YAYINDA — ÇIK")
-            : (en ? "🔴 LIVE OVERRIDE (SDI)" : "🔴 CANLI GEÇİŞ (SDI)");
+            ? (en ? "((•))  LIVE ON-AIR — EXIT" : "((•))  Canlı Yayında — Çık")
+            : (en ? "((•))  Live Override (SDI)" : "((•))  Canlı Geçiş (SDI)");
         LiveOverrideBtn.ToolTip = en
             ? "LIVE OVERRIDE — Temporarily bypass playlist and route SDI Input directly to SDI 1 On-Air (confirmation required)"
             : "CANLI YAYIN (OVERRIDE) — Akışı geçici olarak ezip SDI girişini anında yayına verir (onay ister)";
         EmergencySlateBtn.Content = _emergencySlateActive
-            ? (en ? "🚨 EMERGENCY ON — OFF" : "🚨 ACİL YAYINDA — KAPAT")
-            : (en ? "🚨 EMERGENCY (INTRO)" : "🚨 ACİL EKRAN (INTRO)");
+            ? (en ? "🚨  EMERGENCY ON — OFF" : "🚨  Acil Yayında — Kapat")
+            : (en ? "🚨  Emergency (Intro)" : "🚨  Acil Ekran (Intro)");
         EmergencySlateBtn.ToolTip = en
             ? "EMERGENCY SLATE — Immediately cut program to failsafe intro loop (confirmation required)"
             : "ACİL EKRAN (INTRO) — Yayını anında kesip güvenli acil durum dolgusuna (Semerkand intro) geçer (onay ister)";

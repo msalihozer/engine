@@ -117,19 +117,24 @@ public partial class MainWindow
     // 1. ON-DEMAND LIVE PROGRAM MONITOR (ZERO IMPACT ON SDI 1)
     // =========================================================================
 
+    private void HeroMonitorStandby_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (!_programMonitorOpen) ToggleProgramMonitorBtn_Click(sender, new RoutedEventArgs());
+    }
+
     private void ToggleProgramMonitorBtn_Click(object sender, RoutedEventArgs e)
     {
         _programMonitorOpen = !_programMonitorOpen;
         if (_programMonitorOpen)
         {
-            ProgramMonitorBody.Visibility = Visibility.Visible;
-            HeadphoneBtn.Visibility = Visibility.Visible;
-            ToggleProgramMonitorBtn.Content = IsEnglish ? "⏹ Hide Monitor" : "⏹ Ekranı Kapat";
+            HeroMonitorStandbyOverlay.Visibility = Visibility.Collapsed;
+            ProgramMonitorBody.Visibility = Visibility.Collapsed;
+            ToggleProgramMonitorBtn.Content = IsEnglish ? "⏹ Stop" : "⏹ Kapat";
             ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(153, 27, 27));
             MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94));
             MonitorStatusNote.Text = IsEnglish
                 ? "Active — isolated LAN preview (does not affect SDI 1)"
-                : "Açık — yayından bağımsız düşük gecikmeli ön izleme";
+                : "Açık — yayından bağımsız ön izleme";
             _lastMonitorSeq = 0;
             _programMonitorTimer?.Start();
         }
@@ -143,22 +148,22 @@ public partial class MainWindow
     {
         _programMonitorOpen = false;
         _programMonitorTimer?.Stop();
+        HeroMonitorStandbyOverlay.Visibility = Visibility.Visible;
         ProgramMonitorBody.Visibility = Visibility.Collapsed;
-        HeadphoneBtn.Visibility = Visibility.Collapsed;
         if (_headphoneActive)
         {
             _headphoneActive = false;
             _audioMonitor.Stop();
-            HeadphoneBtn.Content = "🎧 Ses: KAPALI";
+            HeadphoneBtn.Content = "🔇";
             HeadphoneBtn.Background = (Brush)Application.Current.Resources["BtnBg"];
             HeadphoneBtn.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
         }
-        ToggleProgramMonitorBtn.Content = IsEnglish ? "▶ Show Broadcast Monitor" : "▶ Yayın Ekranını Aç";
-        ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(21, 101, 192));
+        ToggleProgramMonitorBtn.Content = IsEnglish ? "▶ Open" : "▶ Aç";
+        ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(29, 78, 216));
         MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(100, 116, 139));
         MonitorStatusNote.Text = IsEnglish
-            ? "Closed (click to open zero-impact live broadcast preview)"
-            : "Kapalı (Tıklayınca yayını etkilemeyen canlı ön izleme açılır)";
+            ? "Zero-impact live broadcast preview (click)"
+            : "Yayını etkilemeyen düşük bant ön izleme (tıkla)";
         LiveProgramMonitorImage.Source = null;
     }
 

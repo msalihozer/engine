@@ -660,13 +660,52 @@ public sealed class PlaylistItemDto
         get
         {
             if (State == "ON_AIR") return IsLiveRow ? "CANLI YAYINDA" : "YAYINDA";
-            if (State == "CUED") return IsLiveRow ? "CANLI SIRADA" : "SIRADAKİ";
+            if (State == "CUED") return IsLiveRow ? "CANLI SIRADA" : "SIRADA";
             if (State == "ERROR") return "HATA";
             if (FileMissing) return "BULUNAMADI";
             if (State == "DONE") return "BİTTİ";
             if (IsLiveRow) return "CANLI";
             if (HasWarning) return "UYARI";
-            return "HAZIR";
+            return "BEKLEMEDE";
+        }
+    }
+
+    [JsonIgnore]
+    public string SeeBadgeBg
+    {
+        get
+        {
+            if (State == "ON_AIR") return IsLiveRow ? "#DC2626" : "#16A34A";
+            if (State == "CUED") return IsLightTheme ? "#0284C7" : "#1E3A5F";
+            if (State == "ERROR" || FileMissing || IsLiveRow) return "#991B1B";
+            if (HasWarning) return "#92400E";
+            if (State == "DONE") return IsLightTheme ? "#CBD5E1" : "#1A2332";
+            return IsLightTheme ? "#CBD5E1" : "#1E293B";
+        }
+    }
+
+    [JsonIgnore]
+    public string SeeBadgeBorder
+    {
+        get
+        {
+            if (State == "ON_AIR") return IsLiveRow ? "#F87171" : "#4ADE80";
+            if (State == "CUED") return "#38BDF8";
+            if (State == "ERROR" || FileMissing || IsLiveRow) return "#EF4444";
+            if (HasWarning) return "#F59E0B";
+            return IsLightTheme ? "#94A3B8" : "#334155";
+        }
+    }
+
+    [JsonIgnore]
+    public string SeeBadgeFg
+    {
+        get
+        {
+            if (State == "ON_AIR" || State == "ERROR" || FileMissing || IsLiveRow || HasWarning) return "#FFFFFF";
+            if (State == "CUED") return "#E0F2FE";
+            if (State == "DONE") return "#64748B";
+            return IsLightTheme ? "#334155" : "#CBD5E1";
         }
     }
 
@@ -683,20 +722,16 @@ public sealed class PlaylistItemDto
     {
         get
         {
-            // Profesyonel Broadcast Playout (Cinegy / Grass Valley iTX) Renk Standardı:
-            // - Yayında (ON-AIR): Canlı Yayın Yeşili
-            // - Kafadaki / Sıradaki (CUED): Soluk Yeşil
-            // - Canlı Yayın (LIVE) / Acil / Hata / Bulunmayan: Yayın Kırmızısı
-            // - Normal satırlar: Nötr Studio Antrasit (Koyu / Açık)
-            if (State == "ON_AIR") return IsLightTheme ? "#15803D" : "#14532D";
-            if (State == "CUED") return IsLightTheme ? "#BFE4CA" : "#1E3A2B";
-            if (State == "ERROR") return IsLightTheme ? "#F5B7BC" : "#7F1D1D";
-            if (FileMissing) return IsLightTheme ? "#F3C6CB" : "#5C1B26";
-            if (IsLiveRow) return IsLightTheme ? "#F8C8CE" : "#4C161D";
+            // Midnight Broadcast Glass (Semerkand-TV Executive Dark Navy / Daylight Anthracite)
+            if (State == "ON_AIR") return IsLightTheme ? "#15803D" : "#123225";
+            if (State == "CUED") return IsLightTheme ? "#BFDBFE" : "#13233A";
+            if (State == "ERROR") return IsLightTheme ? "#F5B7BC" : "#4A141E";
+            if (FileMissing) return IsLightTheme ? "#F3C6CB" : "#3A131C";
+            if (IsLiveRow) return IsLightTheme ? "#F8C8CE" : "#3B131C";
 
             if (IsLightTheme)
                 return (RowNumber % 2 == 0) ? "#D8DDE5" : "#E2E6EC";
-            return (RowNumber % 2 == 0) ? "#1F2329" : "#191C21";
+            return (RowNumber % 2 == 0) ? "#131D2E" : "#101827";
         }
     }
 
@@ -706,12 +741,12 @@ public sealed class PlaylistItemDto
         get
         {
             if (State == "ON_AIR") return "#FFFFFF";
-            if (State == "CUED") return IsLightTheme ? "#143B24" : "#D1FAE5";
+            if (State == "CUED") return IsLightTheme ? "#1E3A8A" : "#E0F2FE";
             if (State == "ERROR") return IsLightTheme ? "#7F1D1D" : "#FEE2E2";
             if (FileMissing) return IsLightTheme ? "#7F1D1D" : "#FECDD3";
             if (IsLiveRow) return IsLightTheme ? "#7F1D1D" : "#FECACA";
-            if (State == "DONE") return IsLightTheme ? "#6B7280" : "#6B7280";
-            return IsLightTheme ? "#161A20" : "#E6EAEF";
+            if (State == "DONE") return IsLightTheme ? "#64748B" : "#64748B";
+            return IsLightTheme ? "#161A20" : "#E2E8F0";
         }
     }
 
