@@ -127,14 +127,15 @@ public partial class MainWindow
         _programMonitorOpen = !_programMonitorOpen;
         if (_programMonitorOpen)
         {
-            HeroMonitorStandbyOverlay.Visibility = Visibility.Collapsed;
-            ProgramMonitorBody.Visibility = Visibility.Collapsed;
-            ToggleProgramMonitorBtn.Content = "⏹";
+            ProgramMonitorBody.Visibility = Visibility.Visible;
+            HeadphoneBtn.Visibility = Visibility.Visible;
+            ToggleProgramMonitorBtn.Content = IsEnglish ? "⏹ Close Screen" : "⏹ Ekranı Kapat";
             ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(153, 27, 27));
+            ToggleProgramMonitorBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(248, 113, 113));
             MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94));
             MonitorStatusNote.Text = IsEnglish
-                ? "Active — isolated LAN preview"
-                : "Açık — yayından bağımsız ön izleme";
+                ? "⚡ Isolated low-bandwidth preview — zero impact on SDI 1."
+                : "⚡ Ayrı thread üzerinden düşük bant ön izleme — SDI 1 çıkışını etkilemez.";
             _lastMonitorSeq = 0;
             _programMonitorTimer?.Start();
         }
@@ -148,8 +149,8 @@ public partial class MainWindow
     {
         _programMonitorOpen = false;
         _programMonitorTimer?.Stop();
-        HeroMonitorStandbyOverlay.Visibility = Visibility.Visible;
         ProgramMonitorBody.Visibility = Visibility.Collapsed;
+        HeadphoneBtn.Visibility = Visibility.Collapsed;
         if (_headphoneActive)
         {
             _headphoneActive = false;
@@ -158,12 +159,10 @@ public partial class MainWindow
             HeadphoneBtn.Background = (Brush)Application.Current.Resources["BtnBg"];
             HeadphoneBtn.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
         }
-        ToggleProgramMonitorBtn.Content = "▶";
+        ToggleProgramMonitorBtn.Content = IsEnglish ? "📺 Live Screen" : "📺 Canlı Ekran";
         ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(29, 78, 216));
-        MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94));
-        MonitorStatusNote.Text = IsEnglish
-            ? "Zero-impact live preview"
-            : "Yayını etkilemeyen ön izleme";
+        ToggleProgramMonitorBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(96, 165, 250));
+        MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(100, 116, 139));
         LiveProgramMonitorImage.Source = null;
     }
 

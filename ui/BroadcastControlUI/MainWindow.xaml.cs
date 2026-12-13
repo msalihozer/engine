@@ -2166,19 +2166,22 @@ public partial class MainWindow : Window
         CgHtmlToggleBtn.Background = _cgHtmlOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
         CgHtmlStatusText.Text = string.IsNullOrEmpty(g.HtmlStatus) ? (_cgHtmlOn ? "YAYINDA" : "Kapalı") : g.HtmlStatus;
 
-        // One-click active CG take-off strip on Main Playout Deck
+        // Sleek name-only CG on-air take-off pills (no verbose label!)
         string logoShort = string.IsNullOrWhiteSpace(g.LogoFile) ? "Logo" : Path.GetFileNameWithoutExtension(g.LogoFile);
-        if (logoShort.Length > 20) logoShort = logoShort.Substring(0, 20) + "…";
-        QuickOffLogoBtn.Content = $"🖼 {logoShort}  ✕";
+        if (logoShort.Length > 22) logoShort = logoShort.Substring(0, 22) + "…";
+        QuickOffLogoBtn.Content = $"●  {logoShort}   ✕";
         QuickOffLogoBtn.Visibility = _cgLogoOn ? Visibility.Visible : Visibility.Collapsed;
 
         string banShort = string.IsNullOrWhiteSpace(g.BannerFile) ? "Bant" : Path.GetFileNameWithoutExtension(g.BannerFile);
-        if (banShort.Length > 20) banShort = banShort.Substring(0, 20) + "…";
-        QuickOffBannerBtn.Content = $"📢 {banShort}  ✕";
+        if (banShort.Length > 22) banShort = banShort.Substring(0, 22) + "…";
+        QuickOffBannerBtn.Content = $"●  {banShort}   ✕";
         QuickOffBannerBtn.Visibility = _cgBannerOn ? Visibility.Visible : Visibility.Collapsed;
 
+        QuickOffSubtitleBtn.Content = "●  Altyazı   ✕";
         QuickOffSubtitleBtn.Visibility = _cgSubtitleOn ? Visibility.Visible : Visibility.Collapsed;
+        QuickOffClockBtn.Content = "●  Saat   ✕";
         QuickOffClockBtn.Visibility = _cgClockOn ? Visibility.Visible : Visibility.Collapsed;
+        QuickOffHtmlBtn.Content = "●  İmsakiye   ✕";
         QuickOffHtmlBtn.Visibility = _cgHtmlOn ? Visibility.Visible : Visibility.Collapsed;
 
         int activeCgCount = (_cgLogoOn ? 1 : 0) + (_cgBannerOn ? 1 : 0) + (_cgSubtitleOn ? 1 : 0) + (_cgClockOn ? 1 : 0) + (_cgHtmlOn ? 1 : 0);

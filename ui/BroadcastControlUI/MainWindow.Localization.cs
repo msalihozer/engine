@@ -247,14 +247,12 @@ public partial class MainWindow
         LblTileNextWarning.Text = en ? "Next Warning" : "Sonraki Uyarı";
         LblTileCurrentTime.Text = en ? "Current Time" : "Güncel Saat";
 
-        LblBroadcastMonitorTitle.Text = en ? "Open Live Screen" : "Canlı Ekranı Aç";
-        ToggleProgramMonitorBtn.Content = _programMonitorOpen ? "⏹" : "▶";
-        if (!_programMonitorOpen)
-        {
-            MonitorStatusNote.Text = en
-                ? "Zero-impact live preview"
-                : "Yayını etkilemeyen ön izleme";
-        }
+        LblBroadcastMonitorTitle.Text = en ? "LIVE PROGRAM MONITOR (ISOLATED)" : "CANLI PROGRAM MONİTÖRÜ (YAYINDAN BAĞIMSIZ)";
+        ToggleProgramMonitorBtn.Content = _programMonitorOpen
+            ? (en ? "⏹ Close Screen" : "⏹ Ekranı Kapat")
+            : (en ? "📺 Live Screen" : "📺 Canlı Ekran");
+        LblTileBreakRem.Text = en ? "📢 Break" : "📢 Reklama";
+        LblTileProgramRem.Text = en ? "📚 Program" : "📚 Programa";
 
         // Bottom Executive Transport Dock & Rundown Header
         BtnTransportPlay.Content = en ? "▶   Play" : "▶   Oynat";
