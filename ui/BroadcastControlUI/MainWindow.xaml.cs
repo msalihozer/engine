@@ -2111,8 +2111,11 @@ public partial class MainWindow : Window
         _ctrlLog.Info("Operator", "Yayındaki tüm aktif grafikler (Logo/Bant/Altyazı/Saat/İmsakiye) tek tıkla kapatıldı.");
     }
 
+    private GraphicsSummaryDto? _lastGraphicsSummary;
+
     private void UpdateCgTallyButtons(GraphicsSummaryDto g)
     {
+        _lastGraphicsSummary = g;
         _cgLogoOn = g.LogoEnabled;
         _cgBannerOn = g.BannerEnabled;
         _cgSubtitleOn = g.SubtitleEnabled;
@@ -2177,22 +2180,23 @@ public partial class MainWindow : Window
             return f.Length > 14 ? f.Substring(0, 14) + "…" : f;
         }
 
-        var offBg = IsLightTheme ? new SolidColorBrush(Color.FromRgb(207, 213, 222)) : new SolidColorBrush(Color.FromRgb(19, 28, 44));
-        var offBorder = IsLightTheme ? new SolidColorBrush(Color.FromRgb(157, 166, 180)) : new SolidColorBrush(Color.FromRgb(31, 46, 70));
-        var offFg = IsLightTheme ? new SolidColorBrush(Color.FromRgb(75, 85, 99)) : new SolidColorBrush(Color.FromRgb(120, 138, 166));
+        var offBg = IsLightTheme ? new SolidColorBrush(Color.FromRgb(233, 239, 247)) : new SolidColorBrush(Color.FromRgb(19, 28, 44));
+        var offBorder = IsLightTheme ? new SolidColorBrush(Color.FromRgb(176, 190, 208)) : new SolidColorBrush(Color.FromRgb(34, 50, 76));
+        var offFg = IsLightTheme ? new SolidColorBrush(Color.FromRgb(71, 85, 105)) : new SolidColorBrush(Color.FromRgb(126, 145, 174));
 
-        void StyleKeyer(Button btn, bool on, string label, Color onBgRgb, Color onBorderRgb, Color onFgRgb)
+        void StyleKeyer(Button btn, bool on, string label, Color darkBg, Color darkBorder, Color darkFg, Color lightBg, Color lightBorder, Color lightFg)
         {
             btn.Visibility = Visibility.Visible;
             btn.Content = on ? $"●  {label}   ✕" : $"○  {label}";
-            btn.Background = on ? new SolidColorBrush(onBgRgb) : offBg;
-            btn.BorderBrush = on ? new SolidColorBrush(onBorderRgb) : offBorder;
-            btn.Foreground = on ? new SolidColorBrush(onFgRgb) : offFg;
-            btn.BorderThickness = on ? new Thickness(2.5, 1, 1, 1) : new Thickness(1);
+            btn.Background = on ? new SolidColorBrush(IsLightTheme ? lightBg : darkBg) : offBg;
+            btn.BorderBrush = on ? new SolidColorBrush(IsLightTheme ? lightBorder : darkBorder) : offBorder;
+            btn.Foreground = on ? new SolidColorBrush(IsLightTheme ? lightFg : darkFg) : offFg;
+            btn.BorderThickness = on ? new Thickness(3, 1, 1, 1) : new Thickness(1);
         }
 
         StyleKeyer(QuickOffLogoBtn, _cgLogoOn, _cgLogoOn ? FriendlyLogoName(g.LogoFile) : "Logo",
-            Color.FromRgb(14, 46, 32), Color.FromRgb(34, 197, 94), Color.FromRgb(187, 247, 208));
+            Color.FromRgb(14, 46, 32), Color.FromRgb(34, 197, 94), Color.FromRgb(187, 247, 208),
+            Color.FromRgb(220, 252, 231), Color.FromRgb(22, 163, 74), Color.FromRgb(20, 83, 45));
 
         string banLabel = "Bant";
         if (_cgBannerOn && !string.IsNullOrWhiteSpace(g.BannerFile))
@@ -2201,20 +2205,27 @@ public partial class MainWindow : Window
             banLabel = bf.Length > 14 ? "Bant • " + bf.Substring(0, 12) + "…" : "Bant • " + bf;
         }
         StyleKeyer(QuickOffBannerBtn, _cgBannerOn, banLabel,
-            Color.FromRgb(46, 20, 74), Color.FromRgb(192, 132, 252), Color.FromRgb(243, 232, 255));
+            Color.FromRgb(46, 20, 74), Color.FromRgb(192, 132, 252), Color.FromRgb(243, 232, 255),
+            Color.FromRgb(243, 232, 255), Color.FromRgb(147, 51, 234), Color.FromRgb(88, 28, 135));
 
         StyleKeyer(QuickOffSubtitleBtn, _cgSubtitleOn, "Altyazı",
-            Color.FromRgb(12, 49, 64), Color.FromRgb(34, 211, 238), Color.FromRgb(207, 250, 254));
+            Color.FromRgb(12, 49, 64), Color.FromRgb(34, 211, 238), Color.FromRgb(207, 250, 254),
+            Color.FromRgb(207, 250, 254), Color.FromRgb(8, 145, 178), Color.FromRgb(22, 78, 99));
 
         StyleKeyer(QuickOffClockBtn, _cgClockOn, "Saat",
-            Color.FromRgb(10, 48, 44), Color.FromRgb(52, 211, 153), Color.FromRgb(209, 250, 229));
+            Color.FromRgb(10, 48, 44), Color.FromRgb(52, 211, 153), Color.FromRgb(209, 250, 229),
+            Color.FromRgb(204, 251, 241), Color.FromRgb(13, 148, 136), Color.FromRgb(17, 94, 89));
 
         StyleKeyer(QuickOffHtmlBtn, _cgHtmlOn, "İmsakiye",
-            Color.FromRgb(58, 34, 12), Color.FromRgb(245, 158, 11), Color.FromRgb(254, 243, 199));
+            Color.FromRgb(58, 34, 12), Color.FromRgb(245, 158, 11), Color.FromRgb(254, 243, 199),
+            Color.FromRgb(254, 243, 199), Color.FromRgb(217, 119, 6), Color.FromRgb(146, 64, 14));
 
         int activeCgCount = (_cgLogoOn ? 1 : 0) + (_cgBannerOn ? 1 : 0) + (_cgSubtitleOn ? 1 : 0) + (_cgClockOn ? 1 : 0) + (_cgHtmlOn ? 1 : 0);
         ActiveCgQuickStrip.Visibility = Visibility.Visible;
         BtnTurnOffAllCg.Visibility = activeCgCount >= 2 ? Visibility.Visible : Visibility.Collapsed;
+        BtnTurnOffAllCg.Background = (Brush)Application.Current.Resources["DangerSoftBg"];
+        BtnTurnOffAllCg.BorderBrush = (Brush)Application.Current.Resources["DangerSoftBorder"];
+        BtnTurnOffAllCg.Foreground = (Brush)Application.Current.Resources["DangerSoftFg"];
 
         HighlightLogoPreset(g.LogoFile);
     }

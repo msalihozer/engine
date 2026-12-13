@@ -47,6 +47,31 @@
         <SolidColorBrush x:Key="BtnHoverBg" Color="#23334D"/>
         <SolidColorBrush x:Key="InputBg" Color="#0A101A"/>
 
+        <!-- Theme-Aware Tinted KPI Card & Pill Brushes (Updated dynamically by Dark / Light Theme!) -->
+        <SolidColorBrush x:Key="KpiElapsedBg" Color="#0E251C"/>
+        <SolidColorBrush x:Key="KpiElapsedBorder" Color="#22C55E"/>
+        <SolidColorBrush x:Key="KpiElapsedTitleFg" Color="#86EFAC"/>
+        <SolidColorBrush x:Key="KpiRemainingBg" Color="#1F1912"/>
+        <SolidColorBrush x:Key="KpiRemainingBorder" Color="#D97706"/>
+        <SolidColorBrush x:Key="KpiRemainingTitleFg" Color="#FBBF24"/>
+        <SolidColorBrush x:Key="KpiBreakBg" Color="#221712"/>
+        <SolidColorBrush x:Key="KpiBreakBorder" Color="#EA580C"/>
+        <SolidColorBrush x:Key="KpiBreakTitleFg" Color="#FB923C"/>
+        <SolidColorBrush x:Key="KpiProgramBg" Color="#0E1E33"/>
+        <SolidColorBrush x:Key="KpiProgramBorder" Color="#0284C7"/>
+        <SolidColorBrush x:Key="KpiProgramTitleFg" Color="#38BDF8"/>
+        <SolidColorBrush x:Key="KpiTotalBg" Color="#141930"/>
+        <SolidColorBrush x:Key="KpiTotalBorder" Color="#4F46E5"/>
+        <SolidColorBrush x:Key="KpiTotalTitleFg" Color="#A5B4FC"/>
+        <SolidColorBrush x:Key="KpiClockBg" Color="#121D2E"/>
+        <SolidColorBrush x:Key="KpiClockBorder" Color="#334155"/>
+        <SolidColorBrush x:Key="ConnPillBg" Color="#0D261D"/>
+        <SolidColorBrush x:Key="ConnPillBorder" Color="#1F5E3F"/>
+        <SolidColorBrush x:Key="DskTagBg" Color="#0B111C"/>
+        <SolidColorBrush x:Key="DangerSoftBg" Color="#2A161D"/>
+        <SolidColorBrush x:Key="DangerSoftBorder" Color="#7F1D1D"/>
+        <SolidColorBrush x:Key="DangerSoftFg" Color="#FCA5A5"/>
+
         <Style TargetType="Button" x:Key="McrButton">
             <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
@@ -188,11 +213,11 @@
             </Setter>
         </Style>
 
-        <!-- Right Collapsible Sidebar Rail Button (Rounded Blue Active Tile) -->
+        <!-- Right Collapsible Sidebar Rail Button (Colorful Studio Dock Tile) -->
         <Style TargetType="Button" x:Key="RailButton">
-            <Setter Property="Width" Value="58"/>
-            <Setter Property="Height" Value="48"/>
-            <Setter Property="Margin" Value="3,2"/>
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="Height" Value="54"/>
+            <Setter Property="Margin" Value="4,2"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -204,12 +229,13 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8" Padding="2,4">
+                                CornerRadius="9" Padding="2,4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBg}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>

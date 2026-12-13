@@ -34,69 +34,94 @@ public partial class MainWindow
         var res = Application.Current.Resources;
         if (light)
         {
-            // AÇIK STUDIO ANTRASİT (Daylight MCR Anthracite — Cinegy Air / Grass Valley iTX uyumlu)
-            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(200, 205, 212)); // #C8CDD4
-            res["BgTopBar"]           = new SolidColorBrush(Color.FromRgb(211, 216, 223)); // #D3D8DF
-            res["BgToolbar"]          = new SolidColorBrush(Color.FromRgb(207, 212, 220)); // #CFD4DC
-            res["BgCapsule"]          = new SolidColorBrush(Color.FromRgb(220, 224, 231)); // #DCE0E7
-            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(226, 230, 236)); // #E2E6EC
-            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(216, 221, 229)); // #D8DDE5
-            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(195, 201, 210)); // #C3C9D2
-            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(171, 179, 191)); // #ABB3BF
-            res["BgPanel"]            = new SolidColorBrush(Color.FromRgb(220, 224, 231)); // #DCE0E7
-            res["BgTile"]             = new SolidColorBrush(Color.FromRgb(230, 234, 239)); // #E6EAEF
-            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(196, 202, 211)); // #C4CAD3
-            res["BgDrawer"]           = new SolidColorBrush(Color.FromRgb(206, 211, 219)); // #CED3DB
-            res["BgCard"]             = new SolidColorBrush(Color.FromRgb(223, 227, 233)); // #DFE3E9
-            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(200, 206, 215)); // #C8CED7
-            res["BgCardSub"]          = new SolidColorBrush(Color.FromRgb(213, 219, 227)); // #D5DBE3
-            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(163, 172, 185)); // #A3ACB9
-            res["TextPrimary"]        = new SolidColorBrush(Color.FromRgb(22, 26, 32));    // #161A20
-            res["TextMuted"]          = new SolidColorBrush(Color.FromRgb(75, 85, 99));    // #4B5563
-            res["TextHeaderAccent"]   = new SolidColorBrush(Color.FromRgb(31, 41, 55));    // #1F2937
+            // AÇIK STUDIO ANTRASİT + CANLI RENKLİ KARTLAR (Daylight MCR Studio)
+            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(210, 218, 229)); // #D2DAE5
+            res["BgTopBar"]           = new SolidColorBrush(Color.FromRgb(227, 233, 241)); // #E3E9F1
+            res["BgToolbar"]          = new SolidColorBrush(Color.FromRgb(220, 227, 236)); // #DCE3EC
+            res["BgCapsule"]          = new SolidColorBrush(Color.FromRgb(233, 238, 245)); // #E9EEF5
+            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(242, 245, 249)); // #F2F5F9
+            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(231, 237, 245)); // #E7EDF5
+            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(216, 224, 236)); // #D8E0EC
+            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(186, 198, 214)); // #BAC6D6
+            res["BgPanel"]            = new SolidColorBrush(Color.FromRgb(233, 238, 245)); // #E9EEF5
+            res["BgTile"]             = new SolidColorBrush(Color.FromRgb(244, 247, 251)); // #F4F7FB
+            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(222, 229, 239)); // #DEE5EF
+            res["BgDrawer"]           = new SolidColorBrush(Color.FromRgb(228, 234, 242)); // #E4EAF2
+            res["BgCard"]             = new SolidColorBrush(Color.FromRgb(241, 245, 249)); // #F1F5F9
+            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(222, 230, 240)); // #DEE6F0
+            res["BgCardSub"]          = new SolidColorBrush(Color.FromRgb(232, 238, 246)); // #E8EEF6
+            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(176, 190, 208)); // #B0BED0
+            res["TextPrimary"]        = new SolidColorBrush(Color.FromRgb(15, 23, 42));    // #0F172A
+            res["TextMuted"]          = new SolidColorBrush(Color.FromRgb(71, 85, 105));   // #475569
+            res["TextHeaderAccent"]   = new SolidColorBrush(Color.FromRgb(30, 41, 59));    // #1E293B
             res["TextAccentWarm"]     = new SolidColorBrush(Color.FromRgb(180, 83, 9));    // #B45309
             res["AccentLogoBrush"]    = new SolidColorBrush(Color.FromRgb(146, 64, 14));   // #92400E
             res["AccentTrimBrush"]    = new SolidColorBrush(Color.FromRgb(21, 128, 61));   // #15803D
-            res["TileElapsedFg"]      = new SolidColorBrush(Color.FromRgb(21, 128, 61));   // Broadcast Green
-            res["TileElapsedSubFg"]   = new SolidColorBrush(Color.FromRgb(22, 101, 52));
-            res["TileElapsedBorder"]  = new SolidColorBrush(Color.FromRgb(34, 197, 94));
-            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(31, 41, 55));
-            res["TileRemainingSubFg"] = new SolidColorBrush(Color.FromRgb(55, 65, 81));
-            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(156, 163, 175));
-            res["TileNeutralFg"]      = new SolidColorBrush(Color.FromRgb(22, 26, 32));
-            res["TileMissingFg"]      = new SolidColorBrush(Color.FromRgb(185, 28, 28));   // Broadcast Red
+            res["TileElapsedFg"]      = new SolidColorBrush(Color.FromRgb(21, 128, 61));   // Broadcast Emerald
+            res["TileElapsedSubFg"]   = new SolidColorBrush(Color.FromRgb(20, 83, 45));
+            res["TileElapsedBorder"]  = new SolidColorBrush(Color.FromRgb(22, 163, 74));
+            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(180, 83, 9));    // Rich Amber
+            res["TileRemainingSubFg"] = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(217, 119, 6));
+            res["TileNeutralFg"]      = new SolidColorBrush(Color.FromRgb(15, 23, 42));
+            res["TileMissingFg"]      = new SolidColorBrush(Color.FromRgb(185, 28, 28));
             res["TileMissingBorder"]  = new SolidColorBrush(Color.FromRgb(220, 38, 38));
             res["TileWarnFg"]         = new SolidColorBrush(Color.FromRgb(180, 83, 9));
             res["TileWarnBorder"]     = new SolidColorBrush(Color.FromRgb(217, 119, 6));
-            res["BannerWarnBg"]       = new SolidColorBrush(Color.FromRgb(245, 232, 198));
+            res["BannerWarnBg"]       = new SolidColorBrush(Color.FromRgb(254, 243, 199));
             res["BannerWarnBorder"]   = new SolidColorBrush(Color.FromRgb(217, 119, 6));
             res["BannerWarnFg"]       = new SolidColorBrush(Color.FromRgb(146, 64, 14));
             res["StatusOkFg"]         = new SolidColorBrush(Color.FromRgb(21, 128, 61));
             res["StatusErrFg"]        = new SolidColorBrush(Color.FromRgb(185, 28, 28));
-            res["BtnBg"]              = new SolidColorBrush(Color.FromRgb(207, 213, 222)); // #CFD5DE
-            res["BtnBorder"]          = new SolidColorBrush(Color.FromRgb(157, 166, 180)); // #9DA6B4
-            res["BtnHoverBg"]         = new SolidColorBrush(Color.FromRgb(191, 199, 211)); // #BFC7D3
-            res["InputBg"]            = new SolidColorBrush(Color.FromRgb(236, 240, 244)); // #ECF0F4
+            res["BtnBg"]              = new SolidColorBrush(Color.FromRgb(233, 239, 247)); // #E9EFF7
+            res["BtnBorder"]          = new SolidColorBrush(Color.FromRgb(169, 184, 204)); // #A9B8CC
+            res["BtnHoverBg"]         = new SolidColorBrush(Color.FromRgb(214, 225, 239)); // #D6E1EF
+            res["InputBg"]            = new SolidColorBrush(Color.FromRgb(255, 255, 255)); // #FFFFFF
+
+            // Soft Vibrant Tinted Light KPI Cards & Pills
+            res["KpiElapsedBg"]       = new LinearGradientBrush(Color.FromRgb(220, 252, 231), Color.FromRgb(240, 253, 244), 90);
+            res["KpiElapsedBorder"]   = new SolidColorBrush(Color.FromRgb(22, 163, 74));
+            res["KpiElapsedTitleFg"]  = new SolidColorBrush(Color.FromRgb(21, 128, 61));
+            res["KpiRemainingBg"]     = new LinearGradientBrush(Color.FromRgb(254, 243, 199), Color.FromRgb(255, 251, 235), 90);
+            res["KpiRemainingBorder"] = new SolidColorBrush(Color.FromRgb(217, 119, 6));
+            res["KpiRemainingTitleFg"]= new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            res["KpiBreakBg"]         = new LinearGradientBrush(Color.FromRgb(255, 237, 213), Color.FromRgb(255, 247, 237), 90);
+            res["KpiBreakBorder"]     = new SolidColorBrush(Color.FromRgb(234, 88, 12));
+            res["KpiBreakTitleFg"]    = new SolidColorBrush(Color.FromRgb(194, 65, 12));
+            res["KpiProgramBg"]       = new LinearGradientBrush(Color.FromRgb(224, 242, 254), Color.FromRgb(240, 249, 255), 90);
+            res["KpiProgramBorder"]   = new SolidColorBrush(Color.FromRgb(2, 132, 199));
+            res["KpiProgramTitleFg"]  = new SolidColorBrush(Color.FromRgb(3, 105, 161));
+            res["KpiTotalBg"]         = new LinearGradientBrush(Color.FromRgb(224, 231, 255), Color.FromRgb(238, 242, 255), 90);
+            res["KpiTotalBorder"]     = new SolidColorBrush(Color.FromRgb(79, 70, 229));
+            res["KpiTotalTitleFg"]    = new SolidColorBrush(Color.FromRgb(55, 48, 163));
+            res["KpiClockBg"]         = new LinearGradientBrush(Color.FromRgb(241, 245, 249), Color.FromRgb(248, 250, 252), 90);
+            res["KpiClockBorder"]     = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+            res["ConnPillBg"]         = new SolidColorBrush(Color.FromRgb(220, 252, 231));
+            res["ConnPillBorder"]     = new SolidColorBrush(Color.FromRgb(22, 163, 74));
+            res["DskTagBg"]           = new SolidColorBrush(Color.FromRgb(219, 228, 240));
+            res["DangerSoftBg"]       = new SolidColorBrush(Color.FromRgb(254, 226, 226));
+            res["DangerSoftBorder"]   = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+            res["DangerSoftFg"]       = new SolidColorBrush(Color.FromRgb(185, 28, 28));
         }
         else
         {
-            // MIDNIGHT BROADCAST GLASS (Semerkand-TV Executive Dark Navy MCR)
-            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(11, 17, 28));    // #0B111C
+            // MIDNIGHT BROADCAST GLASS (Rich Color-Tinted Dark Navy MCR)
+            res["BgDeep"]             = new SolidColorBrush(Color.FromRgb(10, 16, 27));    // #0A101B
             res["BgTopBar"]           = new SolidColorBrush(Color.FromRgb(15, 23, 38));    // #0F1726
             res["BgToolbar"]          = new SolidColorBrush(Color.FromRgb(13, 20, 34));    // #0D1422
             res["BgCapsule"]          = new SolidColorBrush(Color.FromRgb(19, 29, 46));    // #131D2E
-            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(16, 24, 39));    // #101827
-            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(19, 29, 46));    // #131D2E
-            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(22, 34, 53));    // #162235
-            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(29, 43, 64));    // #1D2B40
+            res["BgGrid"]             = new SolidColorBrush(Color.FromRgb(15, 23, 38));    // #0F1726
+            res["BgGridAlt"]          = new SolidColorBrush(Color.FromRgb(19, 29, 47));    // #131D2F
+            res["BgHeader"]           = new SolidColorBrush(Color.FromRgb(22, 34, 54));    // #162236
+            res["GridLineBrush"]      = new SolidColorBrush(Color.FromRgb(29, 43, 66));    // #1D2B42
             res["BgPanel"]            = new SolidColorBrush(Color.FromRgb(15, 23, 38));    // #0F1726
             res["BgTile"]             = new SolidColorBrush(Color.FromRgb(18, 27, 43));    // #121B2B
-            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(13, 20, 34));    // #0D1422
+            res["BgRail"]             = new SolidColorBrush(Color.FromRgb(12, 19, 32));    // #0C1320
             res["BgDrawer"]           = new SolidColorBrush(Color.FromRgb(14, 22, 36));    // #0E1624
             res["BgCard"]             = new SolidColorBrush(Color.FromRgb(19, 28, 46));    // #131C2E
-            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(24, 35, 56));    // #182338
+            res["BgCardHeader"]       = new SolidColorBrush(Color.FromRgb(24, 36, 58));    // #18243A
             res["BgCardSub"]          = new SolidColorBrush(Color.FromRgb(14, 22, 36));    // #0E1624
-            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(31, 46, 70));    // #1F2E46
+            res["BorderSubtle"]       = new SolidColorBrush(Color.FromRgb(32, 48, 74));    // #20304A
             res["TextPrimary"]        = new SolidColorBrush(Color.FromRgb(241, 245, 249)); // #F1F5F9
             res["TextMuted"]          = new SolidColorBrush(Color.FromRgb(143, 163, 191)); // #8FA3BF
             res["TextHeaderAccent"]   = new SolidColorBrush(Color.FromRgb(203, 213, 225)); // #CBD5E1
@@ -106,9 +131,9 @@ public partial class MainWindow
             res["TileElapsedFg"]      = new SolidColorBrush(Color.FromRgb(74, 222, 128));  // Luminous Emerald
             res["TileElapsedSubFg"]   = new SolidColorBrush(Color.FromRgb(134, 239, 172));
             res["TileElapsedBorder"]  = new SolidColorBrush(Color.FromRgb(34, 197, 94));
-            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(248, 250, 252));
+            res["TileRemainingFg"]    = new SolidColorBrush(Color.FromRgb(251, 191, 36));  // Warm Gold
             res["TileRemainingSubFg"] = new SolidColorBrush(Color.FromRgb(148, 163, 184));
-            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(31, 46, 70));
+            res["TileRemainingBorder"]= new SolidColorBrush(Color.FromRgb(217, 119, 6));
             res["TileNeutralFg"]      = new SolidColorBrush(Color.FromRgb(248, 250, 252));
             res["TileMissingFg"]      = new SolidColorBrush(Color.FromRgb(248, 113, 113));
             res["TileMissingBorder"]  = new SolidColorBrush(Color.FromRgb(127, 29, 29));
@@ -123,6 +148,31 @@ public partial class MainWindow
             res["BtnBorder"]          = new SolidColorBrush(Color.FromRgb(43, 60, 86));    // #2B3C56
             res["BtnHoverBg"]         = new SolidColorBrush(Color.FromRgb(35, 51, 77));    // #23334D
             res["InputBg"]            = new SolidColorBrush(Color.FromRgb(10, 16, 26));    // #0A101A
+
+            // Rich Color-Tinted Dark KPI Cards & Pills
+            res["KpiElapsedBg"]       = new LinearGradientBrush(Color.FromRgb(12, 41, 30), Color.FromRgb(16, 27, 43), 90);
+            res["KpiElapsedBorder"]   = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+            res["KpiElapsedTitleFg"]  = new SolidColorBrush(Color.FromRgb(134, 239, 172));
+            res["KpiRemainingBg"]     = new LinearGradientBrush(Color.FromRgb(36, 26, 15), Color.FromRgb(17, 26, 42), 90);
+            res["KpiRemainingBorder"] = new SolidColorBrush(Color.FromRgb(217, 119, 6));
+            res["KpiRemainingTitleFg"]= new SolidColorBrush(Color.FromRgb(251, 191, 36));
+            res["KpiBreakBg"]         = new LinearGradientBrush(Color.FromRgb(38, 22, 16), Color.FromRgb(17, 26, 42), 90);
+            res["KpiBreakBorder"]     = new SolidColorBrush(Color.FromRgb(234, 88, 12));
+            res["KpiBreakTitleFg"]    = new SolidColorBrush(Color.FromRgb(251, 146, 60));
+            res["KpiProgramBg"]       = new LinearGradientBrush(Color.FromRgb(13, 33, 56), Color.FromRgb(17, 26, 42), 90);
+            res["KpiProgramBorder"]   = new SolidColorBrush(Color.FromRgb(2, 132, 199));
+            res["KpiProgramTitleFg"]  = new SolidColorBrush(Color.FromRgb(56, 189, 248));
+            res["KpiTotalBg"]         = new LinearGradientBrush(Color.FromRgb(22, 26, 54), Color.FromRgb(17, 26, 42), 90);
+            res["KpiTotalBorder"]     = new SolidColorBrush(Color.FromRgb(79, 70, 229));
+            res["KpiTotalTitleFg"]    = new SolidColorBrush(Color.FromRgb(165, 180, 252));
+            res["KpiClockBg"]         = new LinearGradientBrush(Color.FromRgb(19, 30, 48), Color.FromRgb(15, 23, 38), 90);
+            res["KpiClockBorder"]     = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+            res["ConnPillBg"]         = new SolidColorBrush(Color.FromRgb(13, 38, 29));
+            res["ConnPillBorder"]     = new SolidColorBrush(Color.FromRgb(31, 94, 63));
+            res["DskTagBg"]           = new SolidColorBrush(Color.FromRgb(11, 17, 28));
+            res["DangerSoftBg"]       = new SolidColorBrush(Color.FromRgb(42, 22, 29));
+            res["DangerSoftBorder"]   = new SolidColorBrush(Color.FromRgb(127, 29, 29));
+            res["DangerSoftFg"]       = new SolidColorBrush(Color.FromRgb(252, 165, 165));
         }
 
         ThemeDarkBtn.Background = light ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(37, 99, 235));
@@ -211,6 +261,7 @@ public partial class MainWindow
         UpdateSearchSourceButtonColors();
         UpdateBannerTabColors();
         UpdateLogoPresetHighlights(_lastLogoFileForTheme);
+        if (_lastGraphicsSummary != null) UpdateCgTallyButtons(_lastGraphicsSummary);
     }
 
     // =========================================================================
