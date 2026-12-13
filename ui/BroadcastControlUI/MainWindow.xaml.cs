@@ -367,17 +367,15 @@ public partial class MainWindow : Window
         var keys = new[] { "DAILYSYNC", "TRANSFERS", "LOGO", "BANNER", "SUBTITLE", "SEARCH", "CLOCK", "IMSAKIYE", "CLIPPLAYER", "PROPERTIES", "SETTINGS" };
         bool light = IsLightTheme;
         var activeBg = light
-            ? new SolidColorBrush(Color.FromRgb(184, 198, 214))
-            : new SolidColorBrush(Color.FromRgb(34, 41, 56));
+            ? new SolidColorBrush(Color.FromRgb(37, 99, 235))
+            : new SolidColorBrush(Color.FromRgb(29, 78, 216));
         var activeBorder = light
-            ? new SolidColorBrush(Color.FromRgb(0, 122, 135))
-            : new SolidColorBrush(Color.FromRgb(0, 153, 168));
-        var activeFg = light
-            ? new SolidColorBrush(Color.FromRgb(20, 32, 46))
-            : Brushes.White;
+            ? new SolidColorBrush(Color.FromRgb(96, 165, 250))
+            : new SolidColorBrush(Color.FromRgb(96, 165, 250));
+        var activeFg = Brushes.White;
         var mutedFg = light
             ? new SolidColorBrush(Color.FromRgb(64, 78, 96))
-            : new SolidColorBrush(Color.FromRgb(176, 183, 195));
+            : new SolidColorBrush(Color.FromRgb(148, 163, 184));
 
         foreach (var k in keys)
         {
@@ -570,7 +568,7 @@ public partial class MainWindow : Window
         TileElapsedProgress.Value = pct;
         HeroElapsedProgress.Value = pct;
 
-        // TILE 2: REMAINING (HH:MM:SS.FF in crisp white -> orange <30s -> red <10s + Hero cards)
+        // TILE 2: REMAINING (Warm Gold-Amber default matching mockup -> Vivid Red <10s)
         string remStr = FramesToDotTc(st.ClipRemainingFrames);
         TileRemainingText.Text = remStr;
         HeroRemainingTimeText.Text = remStr;
@@ -580,18 +578,16 @@ public partial class MainWindow : Window
             TileRemainingText.Foreground = IsLightTheme
                 ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
                 : new SolidColorBrush(Color.FromRgb(255, 68, 68));
-        else if (st.TransportState == "PLAYING" && st.ClipTotalFrames > 0 && remSec <= 30.0)
-            TileRemainingText.Foreground = IsLightTheme
-                ? new SolidColorBrush(Color.FromRgb(217, 119, 6))
-                : new SolidColorBrush(Color.FromRgb(255, 167, 38));
         else
-            TileRemainingText.Foreground = (Brush)Application.Current.Resources["TileRemainingFg"];
+            TileRemainingText.Foreground = IsLightTheme
+                ? new SolidColorBrush(Color.FromRgb(180, 83, 9))
+                : new SolidColorBrush(Color.FromRgb(251, 191, 36));
         HeroRemainingTimeText.Foreground = TileRemainingText.Foreground;
 
         // Live & Emergency Slate descriptive toggle labels + vivid ON-AIR highlights
         LiveOverrideBtn.Content = _liveOverrideActive
-            ? (IsEnglish ? "((•))  LIVE ON-AIR — EXIT" : "((•))  Canlı Yayında — Çık")
-            : (IsEnglish ? "((•))  Live Override (SDI)" : "((•))  Canlı Geçiş (SDI)");
+            ? (IsEnglish ? "🔴 LIVE — EXIT" : "🔴 Canlı — Çık")
+            : (IsEnglish ? "🔴 Live (SDI)" : "🔴 Canlı (SDI)");
         LiveOverrideBtn.Background = _liveOverrideActive
             ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
             : new LinearGradientBrush(Color.FromRgb(220, 38, 38), Color.FromRgb(153, 27, 27), 90);
@@ -600,8 +596,8 @@ public partial class MainWindow : Window
             : new SolidColorBrush(Color.FromRgb(248, 113, 113));
 
         EmergencySlateBtn.Content = _emergencySlateActive
-            ? (IsEnglish ? "🚨  EMERGENCY ON — OFF" : "🚨  Acil Yayında — Kapat")
-            : (IsEnglish ? "🚨  Emergency (Intro)" : "🚨  Acil Ekran (Intro)");
+            ? (IsEnglish ? "🚨 SLATE — OFF" : "🚨 Acil — Kapat")
+            : (IsEnglish ? "🚨 Emergency" : "🚨 Acil (Intro)");
         EmergencySlateBtn.Background = _emergencySlateActive
             ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
             : new LinearGradientBrush(Color.FromRgb(234, 88, 12), Color.FromRgb(194, 65, 12), 90);
@@ -798,17 +794,27 @@ public partial class MainWindow : Window
             TileProgramCard.ToolTip = "Akışta sıradaki program bulunamadı";
         }
 
-        // Hero ON-AIR & NEXT category + duration metadata
-        PlaylistItemDto? activeRow = activeIdx >= 0 && activeIdx < _playlist.Count ? _playlist[activeIdx] : null;
-        if (activeRow != null)
+        // Hero Left-Sidebar ON-AIR & NEXT time-range metadata (exact mockup format: 03:45:43 – 03:50:02 (00:00:19 kaldı))
+        if (RundownHeaderDateText != null)
         {
-            string cat = activeRow.Type == "LIVE" ? "CANLI YAYIN (SDI)" : (string.IsNullOrWhiteSpace(activeRow.Category) ? "Program" : activeRow.Category);
-            string fn = string.IsNullOrWhiteSpace(activeRow.FileIdText) ? "" : $" • {activeRow.FileIdText}";
-            HeroActiveCategoryText.Text = $"📁 {cat}{fn}";
+            var trCult = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            RundownHeaderDateText.Text = $"{now.ToString("dd.MM.yyyy (dddd)", trCult)}  ▾";
+        }
+
+        PlaylistItemDto? activeRow = activeIdx >= 0 && activeIdx < _playlist.Count ? _playlist[activeIdx] : null;
+        if (activeRow != null && isRunning)
+        {
+            var actStart = now.AddSeconds(-Math.Max(0, _lastClipCurrentFrames) / 25.0);
+            var actEnd = now.AddSeconds(Math.Max(0, _lastClipRemainingFrames) / 25.0);
+            HeroActiveCategoryText.Text = $"🕐 {actStart:HH:mm:ss} – {actEnd:HH:mm:ss} ({FramesToHms(Math.Max(0, _lastClipRemainingFrames))} kaldı)";
+        }
+        else if (activeRow != null)
+        {
+            HeroActiveCategoryText.Text = $"🕐 Süre: {FramesToHms(activeRow.DurationFrames)}";
         }
         else
         {
-            HeroActiveCategoryText.Text = "📁 Yayın Beklemede";
+            HeroActiveCategoryText.Text = "🕐 Yayın Beklemede";
         }
 
         PlaylistItemDto? nextRow = !string.IsNullOrEmpty(_lastCuedItemId)
@@ -816,13 +822,14 @@ public partial class MainWindow : Window
             : (activeIdx >= 0 && activeIdx + 1 < _playlist.Count ? _playlist[activeIdx + 1] : null);
         if (nextRow != null)
         {
-            string nCat = nextRow.Type == "LIVE" ? "CANLI YAYIN (SDI)" : (string.IsNullOrWhiteSpace(nextRow.Category) ? "Program / Klip" : nextRow.Category);
-            HeroNextCategoryText.Text = $"📁 {nCat}";
+            string ns = !string.IsNullOrWhiteSpace(nextRow.StartTimeText) ? nextRow.StartTimeText : now.AddSeconds(Math.Max(0, _lastClipRemainingFrames) / 25.0).ToString("HH:mm:ss");
+            var ne = now.AddSeconds((Math.Max(0, _lastClipRemainingFrames) + Math.Max(0, nextRow.DurationFrames)) / 25.0);
+            HeroNextCategoryText.Text = $"🕐 {ns} – {ne:HH:mm:ss} ({FramesToHms(nextRow.DurationFrames)})";
             HeroNextDurationText.Text = nextRow.DurationFrames > 0 ? FramesToHms(nextRow.DurationFrames) : "--:--:--";
         }
         else
         {
-            HeroNextCategoryText.Text = "📁 Sıradaki klip yok";
+            HeroNextCategoryText.Text = "🕐 Sıradaki klip yok";
             HeroNextDurationText.Text = "--:--:--";
         }
 
@@ -892,6 +899,7 @@ public partial class MainWindow : Window
             foreach (var it in items) _playlist.Add(it);
 
             RecalculateRundownTilesAndStartTimes();
+            ApplyRundownFilter();
 
             if (selectedId != null)
             {
@@ -2010,7 +2018,14 @@ public partial class MainWindow : Window
     // BROADCAST GRAPHICS / CG (LOGO, BANNER, SUBTITLE, CLOCK, IMSAKIYE)
     // =========================================================================
 
+    private string _rundownFilterMode = "ALL";
+
     private async void OpenDailyListPanelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenToolWindowAsync("DAILYSYNC");
+    }
+
+    private async void OpenDailyListPanelBorder_Click(object sender, MouseButtonEventArgs e)
     {
         await OpenToolWindowAsync("DAILYSYNC");
     }
@@ -2018,6 +2033,72 @@ public partial class MainWindow : Window
     private async void OpenTransfersPanelBtn_Click(object sender, RoutedEventArgs e)
     {
         await OpenToolWindowAsync("TRANSFERS");
+    }
+
+    private void RundownFilterChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string mode) return;
+        _rundownFilterMode = mode;
+
+        var res = Application.Current.Resources;
+        var activeBg = new SolidColorBrush(Color.FromRgb(37, 99, 235));
+        var activeBorder = new SolidColorBrush(Color.FromRgb(96, 165, 250));
+        var idleBg = (Brush)res["BtnBg"];
+        var idleBorder = (Brush)res["BtnBorder"];
+        var idleFg = (Brush)res["TextPrimary"];
+
+        foreach (var b in new[] { RundownFilterAllBtn, RundownFilterOnAirBtn, RundownFilterPendingBtn, RundownFilterDoneBtn, RundownFilterReklamBtn, RundownFilterProgramBtn, RundownFilterKlipBtn })
+        {
+            bool match = string.Equals(b.Tag?.ToString(), mode, StringComparison.OrdinalIgnoreCase);
+            b.Background = match ? activeBg : idleBg;
+            b.BorderBrush = match ? activeBorder : idleBorder;
+            b.Foreground = match ? Brushes.White : idleFg;
+        }
+        ApplyRundownFilter();
+    }
+
+    private void RundownSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (RundownSearchPlaceholder != null)
+            RundownSearchPlaceholder.Visibility = string.IsNullOrEmpty(RundownSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        ApplyRundownFilter();
+    }
+
+    private void ApplyRundownFilter()
+    {
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(_playlist);
+        if (view == null) return;
+
+        string q = RundownSearchBox?.Text?.Trim() ?? "";
+        string mode = _rundownFilterMode;
+
+        if (mode == "ALL" && string.IsNullOrEmpty(q))
+        {
+            view.Filter = null;
+            return;
+        }
+
+        view.Filter = obj =>
+        {
+            if (obj is not PlaylistItemDto it) return false;
+            bool modeOk = mode switch
+            {
+                "ON_AIR" => it.State == "ON_AIR",
+                "PENDING" => it.State is "READY" or "CUED",
+                "DONE" => it.State == "DONE",
+                "REKLAM" => it.IsCommercialBreak,
+                "PROGRAM" => it.IsProgramItem,
+                "MISSING" => it.FileMissing || it.State == "ERROR",
+                _ => true
+            };
+            if (!modeOk) return false;
+
+            if (string.IsNullOrEmpty(q)) return true;
+            return it.NameText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || it.FileIdText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || it.Category.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || it.RowNumber.ToString().Equals(q, StringComparison.Ordinal);
+        };
     }
 
     private async void TurnOffAllCgBtn_Click(object sender, RoutedEventArgs e)

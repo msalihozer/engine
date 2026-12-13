@@ -129,11 +129,11 @@ public partial class MainWindow
         {
             HeroMonitorStandbyOverlay.Visibility = Visibility.Collapsed;
             ProgramMonitorBody.Visibility = Visibility.Collapsed;
-            ToggleProgramMonitorBtn.Content = IsEnglish ? "⏹ Stop" : "⏹ Kapat";
+            ToggleProgramMonitorBtn.Content = "⏹";
             ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(153, 27, 27));
             MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94));
             MonitorStatusNote.Text = IsEnglish
-                ? "Active — isolated LAN preview (does not affect SDI 1)"
+                ? "Active — isolated LAN preview"
                 : "Açık — yayından bağımsız ön izleme";
             _lastMonitorSeq = 0;
             _programMonitorTimer?.Start();
@@ -158,12 +158,12 @@ public partial class MainWindow
             HeadphoneBtn.Background = (Brush)Application.Current.Resources["BtnBg"];
             HeadphoneBtn.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
         }
-        ToggleProgramMonitorBtn.Content = IsEnglish ? "▶ Open" : "▶ Aç";
+        ToggleProgramMonitorBtn.Content = "▶";
         ToggleProgramMonitorBtn.Background = new SolidColorBrush(Color.FromRgb(29, 78, 216));
-        MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+        MonitorLiveDot.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94));
         MonitorStatusNote.Text = IsEnglish
-            ? "Zero-impact live broadcast preview (click)"
-            : "Yayını etkilemeyen düşük bant ön izleme (tıkla)";
+            ? "Zero-impact live preview"
+            : "Yayını etkilemeyen ön izleme";
         LiveProgramMonitorImage.Source = null;
     }
 

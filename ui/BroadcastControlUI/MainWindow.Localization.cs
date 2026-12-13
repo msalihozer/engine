@@ -247,21 +247,20 @@ public partial class MainWindow
         LblTileNextWarning.Text = en ? "Next Warning" : "Sonraki Uyarı";
         LblTileCurrentTime.Text = en ? "Current Time" : "Güncel Saat";
 
-        LblBroadcastMonitorTitle.Text = en ? "Open Live Monitor" : "Canlı Yayın Ekranını Aç";
-        ToggleProgramMonitorBtn.Content = _programMonitorOpen
-            ? (en ? "⏹ Stop" : "⏹ Kapat")
-            : (en ? "▶ Open" : "▶ Aç");
+        LblBroadcastMonitorTitle.Text = en ? "Open Live Screen" : "Canlı Ekranı Aç";
+        ToggleProgramMonitorBtn.Content = _programMonitorOpen ? "⏹" : "▶";
         if (!_programMonitorOpen)
         {
             MonitorStatusNote.Text = en
-                ? "Zero-impact live broadcast preview (click)"
-                : "Yayını etkilemeyen düşük bant ön izleme (tıkla)";
+                ? "Zero-impact live preview"
+                : "Yayını etkilemeyen ön izleme";
         }
 
-        // Toolbar Buttons & Tooltips
-        BtnTransportPlay.Content = en ? "▶  Play" : "▶  Oynat";
-        BtnTransportStop.Content = en ? "■  Stop" : "■  Durdur";
-        BtnTransportNext.Content = en ? "⏭  Next" : "⏭  Sonraki";
+        // Bottom Executive Transport Dock & Rundown Header
+        BtnTransportPlay.Content = en ? "▶   Play" : "▶   Oynat";
+        BtnTransportPause.Content = en ? "⏸   Pause" : "⏸   Duraklat";
+        BtnTransportNext.Content = en ? "⏭   Next" : "⏭   Sonraki";
+        BtnTransportStop.Content = en ? "■   Stop" : "■   Durdur";
         BtnTransportCue.ToolTip = en ? "CUE — Queue selected item as next to air" : "CUE — Seçili satırı sıradaki (kafaya al) olarak hazırla";
         BtnTransportPlay.ToolTip = en ? "PLAY — Start / resume playback" : "OYNAT — Yayını başlat / devam ettir";
         BtnTransportPause.ToolTip = en ? "HOLD / PAUSE — Freeze current frame" : "DURAKLAT — Görüntüyü dondur";
@@ -269,32 +268,32 @@ public partial class MainWindow
         BtnTransportJump.ToolTip = en ? "JUMP — Immediately air selected item" : "ATLA (JUMP) — Seçili satırı hemen yayına al";
         BtnTransportStop.ToolTip = en ? "STOP — Stop playback" : "DURDUR — Yayını durdur";
 
-        BtnCut.Content = en ? "✂ Cut" : "✂ Kes";
-        BtnCopy.Content = en ? "📋 Copy" : "📋 Kopyala";
-        BtnPaste.Content = en ? "📌 Paste" : "📌 Yapıştır";
-        BtnInsertLive.Content = en ? "🔴 Add Live" : "🔴 Canlı Ekle";
-        BtnToggleMark.Content = en ? "🔖 Mark" : "🔖 İşaretle";
-        BtnGoToOnAir.Content = en ? "🎯 Go to On-Air" : "🎯 Yayına Git";
+        BtnCut.Content = "✂";
+        BtnCopy.Content = "📋";
+        BtnPaste.Content = "📌";
+        BtnInsertLive.Content = en ? "((•))  Add Live" : "((•))  Canlı Ekle";
+        BtnToggleMark.Content = en ? "🔖  Mark" : "🔖  İşaretle";
+        BtnGoToOnAir.Content = en ? "🎯  Go to On-Air" : "🎯  Yayına Git";
         LblMarkCountdownTitle.Text = en ? "🔖 TIME TO MARK" : "🔖 İŞARETE KALAN (MARK)";
         BtnGoToMark.Content = en ? "🎯 Go to Mark" : "🎯 İşarete Git";
         BtnClearMarks.Content = en ? "✕ Clear Mark" : "✕ İşareti Kaldır";
 
         LiveOverrideBtn.Content = _liveOverrideActive
-            ? (en ? "((•))  LIVE ON-AIR — EXIT" : "((•))  Canlı Yayında — Çık")
-            : (en ? "((•))  Live Override (SDI)" : "((•))  Canlı Geçiş (SDI)");
+            ? (en ? "🔴 LIVE — EXIT" : "🔴 Canlı — Çık")
+            : (en ? "🔴 Live (SDI)" : "🔴 Canlı (SDI)");
         LiveOverrideBtn.ToolTip = en
             ? "LIVE OVERRIDE — Temporarily bypass playlist and route SDI Input directly to SDI 1 On-Air (confirmation required)"
             : "CANLI YAYIN (OVERRIDE) — Akışı geçici olarak ezip SDI girişini anında yayına verir (onay ister)";
         EmergencySlateBtn.Content = _emergencySlateActive
-            ? (en ? "🚨  EMERGENCY ON — OFF" : "🚨  Acil Yayında — Kapat")
-            : (en ? "🚨  Emergency (Intro)" : "🚨  Acil Ekran (Intro)");
+            ? (en ? "🚨 SLATE — OFF" : "🚨 Acil — Kapat")
+            : (en ? "🚨 Emergency" : "🚨 Acil (Intro)");
         EmergencySlateBtn.ToolTip = en
             ? "EMERGENCY SLATE — Immediately cut program to failsafe intro loop (confirmation required)"
             : "ACİL EKRAN (INTRO) — Yayını anında kesip güvenli acil durum dolgusuna (Semerkand intro) geçer (onay ister)";
         BtnLoadPlaylist.Content = en ? "📅 Daily List" : "📅 Günlük Liste";
         BtnVerifyFiles.Content = en ? "✓ Check" : "✓ Kontrol Et";
-        BtnColumns.Content = en ? "⚙ Columns" : "⚙ Sütunlar";
-        BtnClearDone.Content = en ? "🧹 Clear Done" : "🧹 Bitenleri Temizle";
+        BtnColumns.Content = en ? "||| Columns" : "||| Sütunlar";
+        BtnClearDone.Content = en ? "🧹 Done" : "🧹 Bitenler";
         BtnClearPlaylist.Content = en ? "🗑 Clear" : "🗑 Temizle";
 
         // Rundown DataGrid Column Headers (NO ABBREVIATIONS!)
