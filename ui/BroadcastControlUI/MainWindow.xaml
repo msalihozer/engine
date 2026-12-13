@@ -1919,19 +1919,17 @@
                                         </Thumb>
 
                                         <StackPanel Grid.Row="5" Margin="0,2,0,0">
-                                            <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="7,4" Margin="0,0,0,5">
+                                            <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,4">
                                                 <TextBlock x:Name="SearchSelectedFullNameText" Text="Çift tıklayınca veya 'Altına Ekle' ile seçili satırın hemen altına eklenir."
-                                                           FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                           FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
                                             </Border>
-                                            <DockPanel>
-                                                <TextBlock x:Name="SearchStatusText" Text="Aramak için klip adı veya ID yazın..." FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                                                    <Button Content="🎬 Ön İzle" Style="{StaticResource McrButton}" Background="#0369A1" Foreground="White" BorderBrush="#38BDF8" Padding="8,6" FontSize="11" Margin="0,0,5,0" Click="SearchPreviewBtn_Click"/>
-                                                    <Button Content="🚀 Aktar" Style="{StaticResource McrButton}" Background="#D97706" Foreground="White" BorderBrush="#FBBF24" Padding="8,6" FontSize="11" Margin="0,0,5,0" Click="TransferSelectedSearchItems_Click" ToolTip="Seçili klibi 206 sunucusuna transfer et"/>
-                                                    <Button Content="➕ Altına Ekle" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Padding="10,6" FontSize="11" FontWeight="Bold" Margin="0,0,5,0" Click="SearchInsertAfterBtn_Click" ToolTip="Yayın listesinde seçili satırın hemen altına ekler (Varsayılan)"/>
-                                                    <Button Content="+ Sona" Style="{StaticResource McrButton}" Padding="7,6" FontSize="11" Click="SearchAddEndBtn_Click" ToolTip="Yayın listesinin en sonuna ekler"/>
-                                                </StackPanel>
-                                            </DockPanel>
+                                            <TextBlock x:Name="SearchStatusText" Text="Aramak için klip adı veya ID yazın..." FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="2,0,2,6"/>
+                                            <UniformGrid Columns="4">
+                                                <Button Content="🎬 Ön İzle" Style="{StaticResource McrButton}" Background="#0369A1" Foreground="White" BorderBrush="#38BDF8" Padding="4,7" FontSize="11.5" Margin="0,0,4,0" Click="SearchPreviewBtn_Click"/>
+                                                <Button Content="🚀 Aktar" Style="{StaticResource McrButton}" Background="#D97706" Foreground="White" BorderBrush="#FBBF24" Padding="4,7" FontSize="11.5" Margin="2,0,2,0" Click="TransferSelectedSearchItems_Click" ToolTip="Seçili klibi 206 sunucusuna transfer et"/>
+                                                <Button Content="➕ Altına Ekle" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Padding="4,7" FontSize="11.5" FontWeight="Bold" Margin="2,0,2,0" Click="SearchInsertAfterBtn_Click" ToolTip="Yayın listesinde seçili satırın hemen altına ekler (Varsayılan)"/>
+                                                <Button Content="+ Sona" Style="{StaticResource McrButton}" Padding="4,7" FontSize="11.5" Margin="4,0,0,0" Click="SearchAddEndBtn_Click" ToolTip="Yayın listesinin en sonuna ekler"/>
+                                            </UniformGrid>
                                         </StackPanel>
                                     </Grid>
                                 </ContentControl>
