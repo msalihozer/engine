@@ -806,15 +806,15 @@ public partial class MainWindow : Window
         {
             var actStart = now.AddSeconds(-Math.Max(0, _lastClipCurrentFrames) / 25.0);
             var actEnd = now.AddSeconds(Math.Max(0, _lastClipRemainingFrames) / 25.0);
-            HeroActiveCategoryText.Text = $"🕐 {actStart:HH:mm:ss} – {actEnd:HH:mm:ss} ({FramesToHms(Math.Max(0, _lastClipRemainingFrames))} kaldı)";
+            HeroActiveCategoryText.Text = $"{actStart:HH:mm:ss}–{actEnd:HH:mm:ss}";
         }
         else if (activeRow != null)
         {
-            HeroActiveCategoryText.Text = $"🕐 Süre: {FramesToHms(activeRow.DurationFrames)}";
+            HeroActiveCategoryText.Text = FramesToHms(activeRow.DurationFrames);
         }
         else
         {
-            HeroActiveCategoryText.Text = "🕐 Yayın Beklemede";
+            HeroActiveCategoryText.Text = "";
         }
 
         PlaylistItemDto? nextRow = !string.IsNullOrEmpty(_lastCuedItemId)
@@ -823,13 +823,12 @@ public partial class MainWindow : Window
         if (nextRow != null)
         {
             string ns = !string.IsNullOrWhiteSpace(nextRow.StartTimeText) ? nextRow.StartTimeText : now.AddSeconds(Math.Max(0, _lastClipRemainingFrames) / 25.0).ToString("HH:mm:ss");
-            var ne = now.AddSeconds((Math.Max(0, _lastClipRemainingFrames) + Math.Max(0, nextRow.DurationFrames)) / 25.0);
-            HeroNextCategoryText.Text = $"🕐 {ns} – {ne:HH:mm:ss} ({FramesToHms(nextRow.DurationFrames)})";
+            HeroNextCategoryText.Text = $"⏭ {ns}";
             HeroNextDurationText.Text = nextRow.DurationFrames > 0 ? FramesToHms(nextRow.DurationFrames) : "--:--:--";
         }
         else
         {
-            HeroNextCategoryText.Text = "🕐 Sıradaki klip yok";
+            HeroNextCategoryText.Text = "";
             HeroNextDurationText.Text = "--:--:--";
         }
 
@@ -2166,26 +2165,55 @@ public partial class MainWindow : Window
         CgHtmlToggleBtn.Background = _cgHtmlOn ? new SolidColorBrush(Color.FromRgb(198, 40, 40)) : onGreen;
         CgHtmlStatusText.Text = string.IsNullOrEmpty(g.HtmlStatus) ? (_cgHtmlOn ? "YAYINDA" : "Kapalı") : g.HtmlStatus;
 
-        // Sleek name-only CG on-air take-off pills (no verbose label!)
-        string logoShort = string.IsNullOrWhiteSpace(g.LogoFile) ? "Logo" : Path.GetFileNameWithoutExtension(g.LogoFile);
-        if (logoShort.Length > 22) logoShort = logoShort.Substring(0, 22) + "…";
-        QuickOffLogoBtn.Content = $"●  {logoShort}   ✕";
-        QuickOffLogoBtn.Visibility = _cgLogoOn ? Visibility.Visible : Visibility.Collapsed;
+        // Hardware-Console DSK Keyer Switches (Clean human-friendly names, always aligned, 1-click toggle ON/OFF!)
+        static string FriendlyLogoName(string? logoFile)
+        {
+            string f = Path.GetFileNameWithoutExtension(logoFile ?? "").Trim();
+            if (string.IsNullOrEmpty(f)) return "Logo";
+            if (f.Contains("Canli", StringComparison.OrdinalIgnoreCase)) return "Logo • Canlı";
+            if (f.Contains("Reklam", StringComparison.OrdinalIgnoreCase)) return "Logo • Reklam";
+            if (f.Contains("Tekrar", StringComparison.OrdinalIgnoreCase)) return "Logo • Tekrar";
+            if (f.Contains("Semerkand", StringComparison.OrdinalIgnoreCase)) return "Logo • Normal";
+            return f.Length > 14 ? f.Substring(0, 14) + "…" : f;
+        }
 
-        string banShort = string.IsNullOrWhiteSpace(g.BannerFile) ? "Bant" : Path.GetFileNameWithoutExtension(g.BannerFile);
-        if (banShort.Length > 22) banShort = banShort.Substring(0, 22) + "…";
-        QuickOffBannerBtn.Content = $"●  {banShort}   ✕";
-        QuickOffBannerBtn.Visibility = _cgBannerOn ? Visibility.Visible : Visibility.Collapsed;
+        var offBg = IsLightTheme ? new SolidColorBrush(Color.FromRgb(207, 213, 222)) : new SolidColorBrush(Color.FromRgb(19, 28, 44));
+        var offBorder = IsLightTheme ? new SolidColorBrush(Color.FromRgb(157, 166, 180)) : new SolidColorBrush(Color.FromRgb(31, 46, 70));
+        var offFg = IsLightTheme ? new SolidColorBrush(Color.FromRgb(75, 85, 99)) : new SolidColorBrush(Color.FromRgb(120, 138, 166));
 
-        QuickOffSubtitleBtn.Content = "●  Altyazı   ✕";
-        QuickOffSubtitleBtn.Visibility = _cgSubtitleOn ? Visibility.Visible : Visibility.Collapsed;
-        QuickOffClockBtn.Content = "●  Saat   ✕";
-        QuickOffClockBtn.Visibility = _cgClockOn ? Visibility.Visible : Visibility.Collapsed;
-        QuickOffHtmlBtn.Content = "●  İmsakiye   ✕";
-        QuickOffHtmlBtn.Visibility = _cgHtmlOn ? Visibility.Visible : Visibility.Collapsed;
+        void StyleKeyer(Button btn, bool on, string label, Color onBgRgb, Color onBorderRgb, Color onFgRgb)
+        {
+            btn.Visibility = Visibility.Visible;
+            btn.Content = on ? $"●  {label}   ✕" : $"○  {label}";
+            btn.Background = on ? new SolidColorBrush(onBgRgb) : offBg;
+            btn.BorderBrush = on ? new SolidColorBrush(onBorderRgb) : offBorder;
+            btn.Foreground = on ? new SolidColorBrush(onFgRgb) : offFg;
+            btn.BorderThickness = on ? new Thickness(2.5, 1, 1, 1) : new Thickness(1);
+        }
+
+        StyleKeyer(QuickOffLogoBtn, _cgLogoOn, _cgLogoOn ? FriendlyLogoName(g.LogoFile) : "Logo",
+            Color.FromRgb(14, 46, 32), Color.FromRgb(34, 197, 94), Color.FromRgb(187, 247, 208));
+
+        string banLabel = "Bant";
+        if (_cgBannerOn && !string.IsNullOrWhiteSpace(g.BannerFile))
+        {
+            string bf = Path.GetFileNameWithoutExtension(g.BannerFile);
+            banLabel = bf.Length > 14 ? "Bant • " + bf.Substring(0, 12) + "…" : "Bant • " + bf;
+        }
+        StyleKeyer(QuickOffBannerBtn, _cgBannerOn, banLabel,
+            Color.FromRgb(46, 20, 74), Color.FromRgb(192, 132, 252), Color.FromRgb(243, 232, 255));
+
+        StyleKeyer(QuickOffSubtitleBtn, _cgSubtitleOn, "Altyazı",
+            Color.FromRgb(12, 49, 64), Color.FromRgb(34, 211, 238), Color.FromRgb(207, 250, 254));
+
+        StyleKeyer(QuickOffClockBtn, _cgClockOn, "Saat",
+            Color.FromRgb(10, 48, 44), Color.FromRgb(52, 211, 153), Color.FromRgb(209, 250, 229));
+
+        StyleKeyer(QuickOffHtmlBtn, _cgHtmlOn, "İmsakiye",
+            Color.FromRgb(58, 34, 12), Color.FromRgb(245, 158, 11), Color.FromRgb(254, 243, 199));
 
         int activeCgCount = (_cgLogoOn ? 1 : 0) + (_cgBannerOn ? 1 : 0) + (_cgSubtitleOn ? 1 : 0) + (_cgClockOn ? 1 : 0) + (_cgHtmlOn ? 1 : 0);
-        ActiveCgQuickStrip.Visibility = activeCgCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ActiveCgQuickStrip.Visibility = Visibility.Visible;
         BtnTurnOffAllCg.Visibility = activeCgCount >= 2 ? Visibility.Visible : Visibility.Collapsed;
 
         HighlightLogoPreset(g.LogoFile);

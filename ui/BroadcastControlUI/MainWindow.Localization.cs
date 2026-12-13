@@ -294,12 +294,12 @@ public partial class MainWindow
         BtnClearDone.Content = en ? "🧹 Done" : "🧹 Bitenler";
         BtnClearPlaylist.Content = en ? "🗑 Clear" : "🗑 Temizle";
 
-        // Rundown DataGrid Column Headers (NO ABBREVIATIONS!)
-        ColNo.Header = en ? "Number" : "Sıra";
+        // Rundown DataGrid Column Headers (Crisp, Never-Clipping Broadcast Headers)
+        ColNo.Header = en ? "#" : "Sıra";
         ColStatus.Header = en ? "Symbol" : "Simge";
-        ColStartTime.Header = en ? "Start Time" : "Başlangıç Saati";
+        ColStartTime.Header = en ? "Start" : "Başlangıç";
         ColP1.Header = "Port 1";
-        ColSee.Header = en ? "File Status" : "Dosya Durumu";
+        ColSee.Header = en ? "Status" : "Durum";
         ColName.Header = en ? "Program / Clip Name" : "Program / Klip Adı";
         ColFileId.Header = en ? "File Identifier" : "Dosya Kimliği";
         ColTrimIn.Header = en ? "Trim In" : "Trim Giriş";
