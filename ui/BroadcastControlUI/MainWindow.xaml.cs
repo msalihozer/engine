@@ -804,9 +804,8 @@ public partial class MainWindow : Window
         PlaylistItemDto? activeRow = activeIdx >= 0 && activeIdx < _playlist.Count ? _playlist[activeIdx] : null;
         if (activeRow != null && isRunning)
         {
-            var actStart = now.AddSeconds(-Math.Max(0, _lastClipCurrentFrames) / 25.0);
             var actEnd = now.AddSeconds(Math.Max(0, _lastClipRemainingFrames) / 25.0);
-            HeroActiveCategoryText.Text = $"{actStart:HH:mm:ss}–{actEnd:HH:mm:ss}";
+            HeroActiveCategoryText.Text = $"→ {actEnd:HH:mm:ss}";
         }
         else if (activeRow != null)
         {
