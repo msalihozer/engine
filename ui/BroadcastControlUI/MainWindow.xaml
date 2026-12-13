@@ -53,8 +53,8 @@
                         <Button Content="⚙" Tag="SETTINGS" Width="30" Height="28" Padding="0" FontSize="13" Style="{StaticResource McrButton}" Click="RailPanelBtn_Click" ToolTip="Yönetici Ayarları &amp; Canlı Sağlık"/>
                     </StackPanel>
 
-                    <!-- Center: Connection + ON-AIR Tally + REF / MAM / MERKEZ / TRANSFER -->
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <!-- Technical status strip hidden from main header (available in Admin Settings & Liste health panels) -->
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="Collapsed">
                         <Border Background="{DynamicResource ConnPillBg}" BorderBrush="{DynamicResource ConnPillBorder}" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,8,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Border x:Name="ConnectionDot" Width="8" Height="8" CornerRadius="4" Background="#EF4444" Margin="0,0,6,0" VerticalAlignment="Center"/>
@@ -2764,7 +2764,7 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-                <TextBlock x:Name="BottomStatusRight" DockPanel.Dock="Right" Text="DROP: 0 | AUD: 0 | CPU: 0.0% | RAM: 0 MB"
+                <TextBlock x:Name="BottomStatusRight" DockPanel.Dock="Right" Visibility="Collapsed" Text="DROP: 0 | AUD: 0 | CPU: 0.0% | RAM: 0 MB"
                            FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextHeaderAccent}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Border Background="#16A34A" CornerRadius="2" Width="10" Height="10" Margin="0,0,4,0"/>
