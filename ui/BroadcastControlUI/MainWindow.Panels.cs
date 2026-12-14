@@ -904,10 +904,12 @@ public partial class MainWindow
     {
         _settings.BackupEngineHost = SetBackupEngineHostBox.Text.Trim();
         if (int.TryParse(SetBackupEnginePortBox.Text.Trim(), out int bp)) _settings.BackupEnginePort = bp;
+        if (SetAutoFailoverCheck != null) _settings.AutoFailoverToBackup = SetAutoFailoverCheck.IsChecked == true;
         _settings.BackupControllerUrl = SetBackupControllerBox.Text.Trim();
         _settings.BackupServiceUrl = SetBackupServiceBox.Text.Trim();
         _settings.Save();
-        SetBackupStatusText.Text = $"✓ Yedek sistem adresleri kaydedildi ({_settings.BackupEngineHost}:{_settings.BackupEnginePort}).";
+        string autoTxt = _settings.AutoFailoverToBackup ? "Otomatik geçiş: AÇIK" : "Otomatik geçiş: KAPALI";
+        SetBackupStatusText.Text = $"✓ Yedek sistem adresleri kaydedildi ({_settings.BackupEngineHost}:{_settings.BackupEnginePort} • {autoTxt}).";
         SetBackupStatusText.Foreground = ThemeOkBrush;
     }
 
@@ -922,15 +924,15 @@ public partial class MainWindow
         }
 
         if (MessageBox.Show(
-                $"Controller bağlantısını YEDEK yayın motoruna ({_settings.BackupEngineHost}:{_settings.BackupEnginePort}) geçirmek istediğinize emin misiniz?",
+                $"Controller bağlantısını YEDEK yayın motoruna ({_settings.BackupEngineHost}:{_settings.BackupEnginePort}) geçirmek istediğinize emin misiniz?\n(Ana motor adresi {_settings.EngineHost} korunur.)",
                 "Yedek Yayına Geçiş Onayı", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
-        _settings.EngineHost = _settings.BackupEngineHost;
-        _settings.EnginePort = _settings.BackupEnginePort;
-        _settings.Save();
-        ApplySettingsToUi();
-        await TryConnectAsync();
+        bool ok = await ConnectToTargetEngineAsync(_settings.BackupEngineHost, _settings.BackupEnginePort, isBackup: true, allowAutoResume: true);
+        SetBackupStatusText.Text = ok
+            ? $"⚡ Yedek yayın motoruna geçildi ({_settings.BackupEngineHost}:{_settings.BackupEnginePort})."
+            : $"⚠ Yedek yayın motoruna ({_settings.BackupEngineHost}:{_settings.BackupEnginePort}) bağlanılamadı.";
+        SetBackupStatusText.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
     }
 
     // =========================================================================

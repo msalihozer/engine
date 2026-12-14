@@ -33,7 +33,14 @@
                     <!-- Right: Alarm Bell + Theme + TR/EN + Quick Settings -->
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                         <Button x:Name="BtnTopAlarmSound" Content="🔔" Height="28" Padding="9,0" FontSize="12" FontWeight="SemiBold" Margin="0,0,6,0"
-                                Style="{StaticResource McrButton}" Click="ToggleAlarmSoundBtn_Click" ToolTip="Siyah ekran / donma / sessizlik / acil dolgu alarmlarında sesli uyarıyı aç/kapat"/>
+                                Style="{StaticResource McrButton}" Click="ToggleAlarmSoundBtn_Click"
+                                ToolTip="Kademeli artan sesli alarmı aç/kapat (Sağ tık: Artan ses testi)">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="🔊 Kademeli Artan Alarm Sesi Testi (S1 → S3 → S5)" Click="TestEscalatingAlarmBtn_Click"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
                         <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,6,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="ThemeDarkBtn" Content="🌙" Tag="DARK" Width="28" Height="22" Padding="0" FontSize="11"
@@ -2295,9 +2302,13 @@
                                                             <TextBox x:Name="SetBackupControllerBox" Style="{StaticResource DarkInput}" Margin="0,2,0,6" ToolTip="Ör. 192.168.3.210 veya yedek MCR PC adı"/>
                                                             <TextBlock Text="Yedek Transfer / Merkez Servis Adresi:" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
                                                             <TextBox x:Name="SetBackupServiceBox" Style="{StaticResource DarkInput}" Margin="0,2,0,8" ToolTip="Ör. http://192.168.3.203:8091"/>
-                                                            <UniformGrid Columns="2">
-                                                                <Button Content="💾 Yedek Adresleri Kaydet" Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" Padding="8,6" Margin="0,0,4,0" Click="SaveBackupSettingsBtn_Click"/>
-                                                                <Button Content="🔁 Yedek Yayına Bağlan" Style="{StaticResource McrButton}" Background="#B45309" Foreground="White" Padding="8,6" Margin="4,0,0,0" Click="ConnectBackupEngineBtn_Click"/>
+                                                            <CheckBox x:Name="SetAutoFailoverCheck" IsChecked="True" Margin="0,0,0,8"
+                                                                      Content="Bağlantı kopunca yedek motora otomatik geç (yoksa ana motora bağlan ve kaldığı yerden devam et)"
+                                                                      FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                            <UniformGrid Columns="3">
+                                                                <Button Content="💾 Kaydet" Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" Padding="6,6" Margin="0,0,4,0" Click="SaveBackupSettingsBtn_Click"/>
+                                                                <Button Content="🔁 Yedeğe Geç" Style="{StaticResource McrButton}" Background="#B45309" Foreground="White" Padding="6,6" Margin="2,0,2,0" Click="ConnectBackupEngineBtn_Click"/>
+                                                                <Button Content="🏠 Ana Motor" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" Padding="6,6" Margin="4,0,0,0" Click="ReturnPrimaryEngineBtn_Click"/>
                                                             </UniformGrid>
                                                             <TextBlock x:Name="SetBackupStatusText" Text="" FontSize="11" Foreground="{DynamicResource StatusOkFg}" Margin="0,4,0,0"/>
                                                         </StackPanel>

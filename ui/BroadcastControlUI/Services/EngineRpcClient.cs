@@ -28,7 +28,7 @@ public sealed class EngineRpcClient : IDisposable
     public int Port { get; private set; } = 9550;
     public bool IsConnected => _client?.Connected == true && _stream != null;
 
-    public async Task<bool> ConnectAsync(string host, int port, CancellationToken ct = default)
+    public async Task<bool> ConnectAsync(string host, int port, int timeoutMs = 1500, CancellationToken ct = default)
     {
         await _ioLock.WaitAsync(ct);
         try
@@ -38,7 +38,7 @@ public sealed class EngineRpcClient : IDisposable
             Port = port;
             var tcp = new TcpClient { NoDelay = true };
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(2));
+            cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 500, 10000)));
             await tcp.ConnectAsync(host, port, cts.Token);
             _client = tcp;
             _stream = tcp.GetStream();
@@ -70,7 +70,7 @@ public sealed class EngineRpcClient : IDisposable
         _client = null;
     }
 
-    public async Task<RpcResponse> CallAsync(string method, object? parameters = null, CancellationToken ct = default)
+    public async Task<RpcResponse> CallAsync(string method, object? parameters = null, CancellationToken ct = default, int timeoutMs = 4000)
     {
         await _ioLock.WaitAsync(ct);
         try
@@ -80,18 +80,22 @@ public sealed class EngineRpcClient : IDisposable
                 return new RpcResponse { Ok = false, Error = "Not connected to BroadcastEngineService" };
             }
 
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 1000, 30000)));
+            var callCt = cts.Token;
+
             long id = Interlocked.Increment(ref _nextId);
             var reqObj = new { id, method, @params = parameters ?? new { } };
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(reqObj);
             byte[] header = new byte[4];
             BinaryPrimitives.WriteUInt32BigEndian(header, (uint)payload.Length);
 
-            await _stream.WriteAsync(header, ct);
-            await _stream.WriteAsync(payload, ct);
-            await _stream.FlushAsync(ct);
+            await _stream.WriteAsync(header, callCt);
+            await _stream.WriteAsync(payload, callCt);
+            await _stream.FlushAsync(callCt);
 
             byte[] respHdr = new byte[4];
-            await ReadExactAsync(_stream, respHdr, ct);
+            await ReadExactAsync(_stream, respHdr, callCt);
             uint respLen = BinaryPrimitives.ReadUInt32BigEndian(respHdr);
             if (respLen == 0 || respLen > 32 * 1024 * 1024)
             {
@@ -100,7 +104,7 @@ public sealed class EngineRpcClient : IDisposable
             }
 
             byte[] respBuf = new byte[respLen];
-            await ReadExactAsync(_stream, respBuf, ct);
+            await ReadExactAsync(_stream, respBuf, callCt);
 
             using var doc = JsonDocument.Parse(respBuf);
             var root = doc.RootElement;

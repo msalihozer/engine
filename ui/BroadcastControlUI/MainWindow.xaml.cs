@@ -140,6 +140,7 @@ public partial class MainWindow : Window
         SetEnginePortBox.Text = _settings.EnginePort.ToString();
         SetBackupEngineHostBox.Text = _settings.BackupEngineHost;
         SetBackupEnginePortBox.Text = _settings.BackupEnginePort.ToString();
+        if (SetAutoFailoverCheck != null) SetAutoFailoverCheck.IsChecked = _settings.AutoFailoverToBackup;
         SetBackupControllerBox.Text = _settings.BackupControllerUrl;
         SetBackupServiceBox.Text = _settings.BackupServiceUrl;
         SetMamServerBox.Text = _settings.MamServer;
@@ -393,22 +394,14 @@ public partial class MainWindow : Window
 
     private async Task TryConnectAsync()
     {
-        bool ok = await _rpc.ConnectAsync(_settings.EngineHost, _settings.EnginePort);
-        UpdateConnectionIndicator(ok);
-        if (ok)
+        bool ok = await ConnectToTargetEngineAsync(_settings.EngineHost, _settings.EnginePort, isBackup: false, allowAutoResume: _snapHasState);
+        if (!ok)
         {
-            _ctrlLog.Info("Connection", $"Engine bağlandı: {_settings.EngineHost}:{_settings.EnginePort}");
-            await _rpc.CallAsync("playlist.verify_files");
-            await RefreshPlaylistAsync();
-            await RefreshHardwareConfigAsync();
-            await RefreshGraphicsAllAsync();
-            await RefreshLocalClipsAsync(false);
-            await RefreshLogsAsync();
-            _ = RunAllSystemChecksAsync();
-        }
-        else
-        {
-            _ctrlLog.Warn("Connection", $"Engine bağlantısı kurulamadı: {_settings.EngineHost}:{_settings.EnginePort}");
+            _activeEngineHost = _settings.EngineHost;
+            _activeEnginePort = _settings.EnginePort;
+            _isOnBackupEngine = false;
+            UpdateConnectionIndicator(false);
+            _ctrlLog.Warn("Connection", $"Engine bağlantısı kurulamadı: {_settings.EngineHost}:{_settings.EnginePort} — otomatik yeniden bağlanma aktif.");
             RefreshVisibleLogs();
         }
     }
@@ -417,17 +410,25 @@ public partial class MainWindow : Window
     {
         if (_wasConnected && !connected)
         {
-            _ctrlLog.Error("Connection", "Engine bağlantısı koptu!");
+            _ctrlLog.Error("Connection", $"Engine bağlantısı koptu ({ActiveEngineHost}:{ActiveEnginePort})! Otomatik kurtarma başlatıldı.");
             RefreshVisibleLogs();
         }
         _wasConnected = connected;
         ConnectionDot.Background = connected
-            ? new SolidColorBrush(Color.FromRgb(0, 230, 118))
+            ? (_isOnBackupEngine
+                ? new SolidColorBrush(Color.FromRgb(245, 158, 11))
+                : new SolidColorBrush(Color.FromRgb(0, 230, 118)))
             : new SolidColorBrush(Color.FromRgb(229, 57, 53));
         TopConnectionLabel.Text = connected
-            ? $"BAĞLI ({_settings.EngineHost}:{_settings.EnginePort} • SDI {_settings.SdiOutputChannel})"
-            : $"OFFLINE ({_settings.EngineHost}:{_settings.EnginePort})";
-        TopConnectionLabel.Foreground = connected ? ThemeOkBrush : ThemeErrBrush;
+            ? (_isOnBackupEngine
+                ? $"⚡ YEDEK BAĞLI ({ActiveEngineHost}:{ActiveEnginePort} • SDI {_settings.SdiOutputChannel})"
+                : $"BAĞLI ({ActiveEngineHost}:{ActiveEnginePort} • SDI {_settings.SdiOutputChannel})")
+            : (_reconnectAttemptCount > 0
+                ? $"YENİDEN BAĞLANIYOR (#{_reconnectAttemptCount} • {ActiveEngineHost})"
+                : $"OFFLINE ({ActiveEngineHost}:{ActiveEnginePort})");
+        TopConnectionLabel.Foreground = connected
+            ? (_isOnBackupEngine ? ThemeWarnBrush : ThemeOkBrush)
+            : ThemeErrBrush;
         if (!connected) UpdateBroadcastAlarmOffline();
     }
 
@@ -447,6 +448,7 @@ public partial class MainWindow : Window
             if (!_rpc.IsConnected)
             {
                 UpdateConnectionIndicator(false);
+                await HandleDisconnectedTickAsync();
                 return;
             }
 
@@ -454,6 +456,7 @@ public partial class MainWindow : Window
             if (!resp.Ok)
             {
                 UpdateConnectionIndicator(false);
+                await HandleDisconnectedTickAsync();
                 return;
             }
 
@@ -512,6 +515,8 @@ public partial class MainWindow : Window
     private void ApplyStatus(EngineStatusDto st)
     {
         if (!string.IsNullOrEmpty(st.ClipsDirectory)) _serverClipsDir = st.ClipsDirectory;
+
+        CapturePlaybackSnapshot(st);
 
         _liveOverrideActive = st.LiveOverride;
         _emergencySlateActive = st.EmergencySlate;
@@ -898,6 +903,7 @@ public partial class MainWindow : Window
 
             RecalculateRundownTilesAndStartTimes();
             ApplyRundownFilter();
+            CapturePlaylistSnapshot();
 
             if (selectedId != null)
             {
@@ -1048,7 +1054,7 @@ public partial class MainWindow : Window
         _headphoneActive = !_headphoneActive;
         if (_headphoneActive)
         {
-            _audioMonitor.Start(_settings.EngineHost, _settings.EnginePort, "program");
+            _audioMonitor.Start(ActiveEngineHost, ActiveEnginePort, "program");
             HeadphoneBtn.Background = new SolidColorBrush(Color.FromRgb(22, 163, 74));
             HeadphoneBtn.Foreground = Brushes.White;
             HeadphoneBtn.Content = "🔊";

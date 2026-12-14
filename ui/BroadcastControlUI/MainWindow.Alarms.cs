@@ -1,3 +1,4 @@
+using System.IO;
 using System.Media;
 using System.Windows;
 using System.Windows.Media;
@@ -12,8 +13,12 @@ public partial class MainWindow
     private bool _alarmFlashPhase;
     private string _currentAlarmCode = "";
     private bool _alarmAcknowledged;
+    private DateTime _alarmStartedUtc = DateTime.MinValue;
     private DateTime _lastAlarmBeepUtc = DateTime.MinValue;
+    private int _alarmEscalationLevel = 1;
     private int _alarmBeepInFlight;
+    private readonly object _alarmPlayerLock = new();
+    private SoundPlayer? _activeAlarmPlayer;
     private bool _hasEverConnected;
     private long _lastKnownAutoSkipCount = -1;
     private DateTime _autoSkipBannerUntilUtc = DateTime.MinValue;
@@ -28,7 +33,7 @@ public partial class MainWindow
 
     private void InitializeBroadcastAlarmSystem()
     {
-        _alarmFlashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
+        _alarmFlashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(480) };
         _alarmFlashTimer.Tick += AlarmFlashTimer_Tick;
         RefreshAlarmSoundButtons();
     }
@@ -36,6 +41,15 @@ public partial class MainWindow
     private void ShutdownBroadcastAlarmSystem()
     {
         _alarmFlashTimer?.Stop();
+        StopActiveAlarmSound();
+    }
+
+    private void StopActiveAlarmSound()
+    {
+        lock (_alarmPlayerLock)
+        {
+            try { _activeAlarmPlayer?.Stop(); } catch { }
+        }
     }
 
     private void RefreshAlarmSoundButtons()
@@ -63,16 +77,44 @@ public partial class MainWindow
         _settings.AlarmSoundEnabled = !_settings.AlarmSoundEnabled;
         _settings.Save();
         RefreshAlarmSoundButtons();
-        _ctrlLog.Info("Alarm", _settings.AlarmSoundEnabled ? "MCR sesli alarm uyarısı AÇILDI." : "MCR sesli alarm uyarısı KAPATILDI.");
+        _ctrlLog.Info("Alarm", _settings.AlarmSoundEnabled ? "MCR sesli alarm uyarısı AÇILDI (kademeli artan ses)." : "MCR sesli alarm uyarısı KAPATILDI.");
         if (_settings.AlarmSoundEnabled)
         {
-            TriggerAlarmBeepAsync(isRecovery: true);
+            TriggerAlarmBeepAsync(isRecovery: true, escalationLevel: 1, gain: 0.28);
         }
+        else
+        {
+            StopActiveAlarmSound();
+        }
+    }
+
+    private void TestEscalatingAlarmBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (Interlocked.CompareExchange(ref _alarmBeepInFlight, 1, 0) != 0)
+            return;
+
+        _ctrlLog.Info("Alarm", "Kademeli artan alarm sesi testi başlatıldı (S1 %22 → S3 %62 → S5 %100).");
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                PlayEscalationWaveSync(level: 1, gain: 0.22, isRecovery: false);
+                Thread.Sleep(240);
+                PlayEscalationWaveSync(level: 3, gain: 0.62, isRecovery: false);
+                Thread.Sleep(220);
+                PlayEscalationWaveSync(level: 5, gain: 1.00, isRecovery: false);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _alarmBeepInFlight, 0);
+            }
+        });
     }
 
     private void AckBroadcastAlarmBtn_Click(object sender, RoutedEventArgs e)
     {
         _alarmAcknowledged = true;
+        StopActiveAlarmSound();
         if (_currentAlarmCode == "AUTO_SKIP_NOTICE")
         {
             _autoSkipBannerUntilUtc = DateTime.MinValue;
@@ -80,20 +122,82 @@ public partial class MainWindow
             return;
         }
         BtnAckBroadcastAlarm.Content = "✓ Onaylandı (Sessiz)";
+        if (_alarmFlashTimer != null) _alarmFlashTimer.Interval = TimeSpan.FromMilliseconds(480);
+        UpdateAlarmBadgeText();
         BroadcastAlarmBanner.Background = IsWarningSeverityAlarm(_currentAlarmCode) ? AlarmWarnAckBrush : AlarmCritAckBrush;
-        _ctrlLog.Info("Alarm", $"Operatör alarmı onayladı/susturdu: {_currentAlarmCode}");
+        _ctrlLog.Info("Alarm", $"Operatör alarmı onayladı/susturdu: {_currentAlarmCode} (Seviye {_alarmEscalationLevel})");
     }
 
     private static bool IsWarningSeverityAlarm(string code) =>
         code is "AUDIO_SILENCE" or "AUTO_SKIP_NOTICE";
 
+    private (int Level, double Gain, double RepeatSec, int FlashMs) ComputeAlarmEscalation()
+    {
+        if (_currentAlarmCode == "AUTO_SKIP_NOTICE")
+            return (1, 0.30, 6.0, 500);
+
+        double elapsed = _alarmStartedUtc == DateTime.MinValue
+            ? 0.0
+            : Math.Max(0.0, (DateTime.UtcNow - _alarmStartedUtc).TotalSeconds);
+
+        bool warn = IsWarningSeverityAlarm(_currentAlarmCode);
+        if (warn)
+        {
+            // Warning alarms (e.g. AUDIO_SILENCE) ramp smoothly from 20% to 68% (capped at Level 3)
+            double gain = Math.Clamp(0.20 + (elapsed / 24.0) * 0.48, 0.20, 0.68);
+            if (elapsed < 7.0) return (1, gain, 3.2, 500);
+            if (elapsed < 16.0) return (2, gain, 2.5, 380);
+            return (3, gain, 2.0, 300);
+        }
+
+        // Critical broadcast alarms escalate smoothly from 20% (Level 1) to 100% (Level 5)
+        double critGain = Math.Clamp(0.20 + (elapsed / 36.0) * 0.80, 0.20, 1.00);
+        if (elapsed < 6.0) return (1, critGain, 3.2, 500);
+        if (elapsed < 13.0) return (2, critGain, 2.5, 380);
+        if (elapsed < 22.0) return (3, critGain, 1.9, 280);
+        if (elapsed < 32.0) return (4, critGain, 1.4, 200);
+        return (5, critGain, 1.0, 150);
+    }
+
+    private void UpdateAlarmBadgeText()
+    {
+        string baseLabel = _currentAlarmCode switch
+        {
+            "AUTO_SKIP_NOTICE" => "⚡ OTO KURTARMA",
+            "AUDIO_SILENCE" => "🔇 SES ALARMI",
+            "FAILSAFE_LOOP" => "🚨 ACİL INTRO",
+            _ => "🚨 YAYIN ALARMI"
+        };
+
+        if (_alarmAcknowledged)
+        {
+            BroadcastAlarmBadgeText.Text = $"{baseLabel} • ONAYLI";
+            return;
+        }
+
+        if (_currentAlarmCode == "AUTO_SKIP_NOTICE")
+        {
+            BroadcastAlarmBadgeText.Text = baseLabel;
+            return;
+        }
+
+        var esc = ComputeAlarmEscalation();
+        int pct = (int)Math.Round(esc.Gain * 100.0);
+        BroadcastAlarmBadgeText.Text = $"{baseLabel} • S{esc.Level} %{pct}";
+    }
+
     private void UpdateBroadcastAlarmOffline()
     {
         if (!_hasEverConnected) return;
+        string detail = !string.IsNullOrWhiteSpace(_reconnectStatusDetail)
+            ? _reconnectStatusDetail
+            : $"Hedef: {ActiveEngineHost}:{ActiveEnginePort} — Motor bağlantısı otomatik yeniden kuruluyor...";
         ApplyActiveBroadcastAlarm(
             "ENGINE_OFFLINE",
-            "YAYIN MOTORU (206) BAĞLANTISI KOPTU!",
-            $"Hedef: {_settings.EngineHost}:{_settings.EnginePort} — Motor bağlantısı yeniden kuruluyor...");
+            _isOnBackupEngine
+                ? $"YEDEK YAYIN MOTORU ({ActiveEngineHost}) BAĞLANTISI KOPTU!"
+                : $"YAYIN MOTORU ({_settings.EngineHost}) BAĞLANTISI KOPTU!",
+            detail);
     }
 
     private void UpdateBroadcastAlarmState(EngineStatusDto st)
@@ -190,22 +294,23 @@ public partial class MainWindow
         bool isNewStage = !string.Equals(_currentAlarmCode, code, StringComparison.Ordinal);
         if (isNewStage)
         {
+            bool wasAlreadyAlarming = !string.IsNullOrEmpty(_currentAlarmCode) && _currentAlarmCode != "AUTO_SKIP_NOTICE";
             _currentAlarmCode = code;
             _alarmAcknowledged = false;
             _alarmFlashPhase = true;
             _lastAlarmBeepUtc = DateTime.MinValue;
+            // Preserve escalation ramp if alarm worsens from one fault into another (e.g. SILENCE -> BLACK_SCREEN)
+            if (!wasAlreadyAlarming || _alarmStartedUtc == DateTime.MinValue || code == "AUTO_SKIP_NOTICE")
+            {
+                _alarmStartedUtc = DateTime.UtcNow;
+                _alarmEscalationLevel = 1;
+            }
             BtnAckBroadcastAlarm.Content = "🔇 Sesi Sustur / Onayla (ACK)";
             _ctrlLog.Error("Alarm", $"[{code}] {title} ({detail})");
             RefreshVisibleLogs();
         }
 
-        BroadcastAlarmBadgeText.Text = code switch
-        {
-            "AUTO_SKIP_NOTICE" => "⚡ OTO KURTARMA",
-            "AUDIO_SILENCE" => "🔇 SES ALARMI",
-            "FAILSAFE_LOOP" => "🚨 ACİL INTRO",
-            _ => "🚨 YAYIN ALARMI"
-        };
+        UpdateAlarmBadgeText();
         BroadcastAlarmTitleText.Text = title;
         BroadcastAlarmDetailText.Text = detail;
 
@@ -216,6 +321,7 @@ public partial class MainWindow
 
         if (_alarmFlashTimer != null && !_alarmFlashTimer.IsEnabled)
         {
+            _alarmFlashTimer.Interval = TimeSpan.FromMilliseconds(500);
             _alarmFlashTimer.Start();
         }
 
@@ -224,8 +330,13 @@ public partial class MainWindow
             UpdateAlarmBannerVisual();
             if (_settings.AlarmSoundEnabled)
             {
+                var esc = ComputeAlarmEscalation();
+                _alarmEscalationLevel = esc.Level;
                 _lastAlarmBeepUtc = DateTime.UtcNow;
-                TriggerAlarmBeepAsync(isRecovery: code == "AUTO_SKIP_NOTICE");
+                TriggerAlarmBeepAsync(
+                    isRecovery: code == "AUTO_SKIP_NOTICE",
+                    escalationLevel: esc.Level,
+                    gain: esc.Gain);
             }
         }
     }
@@ -241,7 +352,10 @@ public partial class MainWindow
         }
         _currentAlarmCode = "";
         _alarmAcknowledged = false;
+        _alarmStartedUtc = DateTime.MinValue;
+        _alarmEscalationLevel = 1;
         _alarmFlashTimer?.Stop();
+        StopActiveAlarmSound();
         BroadcastAlarmBanner.Visibility = Visibility.Collapsed;
     }
 
@@ -253,15 +367,30 @@ public partial class MainWindow
             return;
         }
 
+        var esc = ComputeAlarmEscalation();
+        _alarmEscalationLevel = esc.Level;
+
+        // Dynamically accelerate visual flash rate as alarm escalates
+        if (!_alarmAcknowledged && _alarmFlashTimer != null)
+        {
+            int targetMs = esc.FlashMs;
+            if ((int)_alarmFlashTimer.Interval.TotalMilliseconds != targetMs)
+                _alarmFlashTimer.Interval = TimeSpan.FromMilliseconds(targetMs);
+        }
+
         _alarmFlashPhase = !_alarmFlashPhase;
+        UpdateAlarmBadgeText();
         UpdateAlarmBannerVisual();
 
-        // Periodic audible alert every 3 seconds while unacknowledged
+        // Escalating audible alert: volume increases, tone intensifies, interval shortens until ACK
         if (!_alarmAcknowledged && _settings.AlarmSoundEnabled &&
-            (DateTime.UtcNow - _lastAlarmBeepUtc).TotalSeconds >= 3.0)
+            (DateTime.UtcNow - _lastAlarmBeepUtc).TotalSeconds >= esc.RepeatSec)
         {
             _lastAlarmBeepUtc = DateTime.UtcNow;
-            TriggerAlarmBeepAsync(isRecovery: _currentAlarmCode == "AUTO_SKIP_NOTICE");
+            TriggerAlarmBeepAsync(
+                isRecovery: _currentAlarmCode == "AUTO_SKIP_NOTICE",
+                escalationLevel: esc.Level,
+                gain: esc.Gain);
         }
     }
 
@@ -278,7 +407,7 @@ public partial class MainWindow
             : (_alarmFlashPhase ? AlarmCritOnBrush : AlarmCritOffBrush);
     }
 
-    private void TriggerAlarmBeepAsync(bool isRecovery)
+    private void TriggerAlarmBeepAsync(bool isRecovery, int escalationLevel = 1, double gain = 0.25)
     {
         if (Interlocked.CompareExchange(ref _alarmBeepInFlight, 1, 0) != 0)
             return;
@@ -287,27 +416,143 @@ public partial class MainWindow
         {
             try
             {
-                if (isRecovery)
-                {
-                    Console.Beep(740, 110);
-                    Thread.Sleep(50);
-                    Console.Beep(1046, 160);
-                }
-                else
-                {
-                    Console.Beep(920, 130);
-                    Thread.Sleep(60);
-                    Console.Beep(1240, 150);
-                }
-            }
-            catch
-            {
-                try { SystemSounds.Exclamation.Play(); } catch { }
+                PlayEscalationWaveSync(escalationLevel, gain, isRecovery);
             }
             finally
             {
                 Interlocked.Exchange(ref _alarmBeepInFlight, 0);
             }
         });
+    }
+
+    private void PlayEscalationWaveSync(int level, double gain, bool isRecovery)
+    {
+        try
+        {
+            (double FreqHz, int DurMs, int GapMs)[] pattern;
+            double harmonicRichness;
+
+            if (isRecovery)
+            {
+                pattern = [(740.0, 100, 45), (1046.5, 160, 0)];
+                harmonicRichness = 0.08;
+            }
+            else
+            {
+                switch (Math.Clamp(level, 1, 5))
+                {
+                    case 1:
+                        pattern = [(820.0, 120, 65), (1046.5, 130, 0)];
+                        harmonicRichness = 0.08;
+                        break;
+                    case 2:
+                        pattern = [(880.0, 120, 55), (1174.7, 145, 0)];
+                        harmonicRichness = 0.14;
+                        break;
+                    case 3:
+                        pattern = [(932.3, 110, 45), (1244.5, 110, 45), (1480.0, 150, 0)];
+                        harmonicRichness = 0.22;
+                        break;
+                    case 4:
+                        pattern = [(987.8, 100, 38), (1396.9, 100, 38), (1760.0, 165, 0)];
+                        harmonicRichness = 0.30;
+                        break;
+                    default:
+                        pattern = [(1046.5, 95, 32), (1568.0, 95, 32), (1046.5, 95, 32), (1975.5, 180, 0)];
+                        harmonicRichness = 0.38;
+                        break;
+                }
+            }
+
+            byte[] wav = BuildToneSequenceWav(pattern, Math.Clamp(gain, 0.10, 1.00), harmonicRichness);
+            using var ms = new MemoryStream(wav);
+            using var player = new SoundPlayer(ms);
+            lock (_alarmPlayerLock)
+            {
+                _activeAlarmPlayer = player;
+            }
+            try
+            {
+                player.PlaySync();
+            }
+            finally
+            {
+                lock (_alarmPlayerLock)
+                {
+                    if (ReferenceEquals(_activeAlarmPlayer, player))
+                        _activeAlarmPlayer = null;
+                }
+            }
+        }
+        catch
+        {
+            try { SystemSounds.Exclamation.Play(); } catch { }
+        }
+    }
+
+    private static byte[] BuildToneSequenceWav((double FreqHz, int DurMs, int GapMs)[] notes, double gain, double harmonicRichness)
+    {
+        const int sampleRate = 44100;
+        const short bitsPerSample = 16;
+        const short channels = 1;
+
+        int totalSamples = 0;
+        foreach (var n in notes)
+        {
+            totalSamples += (int)(sampleRate * (n.DurMs / 1000.0));
+            totalSamples += (int)(sampleRate * (n.GapMs / 1000.0));
+        }
+
+        int dataBytes = totalSamples * (bitsPerSample / 8) * channels;
+        using var ms = new MemoryStream(44 + dataBytes);
+        using var bw = new BinaryWriter(ms);
+
+        // Standard RIFF/WAVE PCM header
+        bw.Write("RIFF"u8);
+        bw.Write(36 + dataBytes);
+        bw.Write("WAVE"u8);
+        bw.Write("fmt "u8);
+        bw.Write(16);
+        bw.Write((short)1); // PCM
+        bw.Write(channels);
+        bw.Write(sampleRate);
+        bw.Write(sampleRate * channels * (bitsPerSample / 8));
+        bw.Write((short)(channels * (bitsPerSample / 8)));
+        bw.Write(bitsPerSample);
+        bw.Write("data"u8);
+        bw.Write(dataBytes);
+
+        // Normalize waveform peak before scaling by gain so 1.00 is loud & distortion-free
+        double h1 = 1.0;
+        double h2 = harmonicRichness * 0.65;
+        double h3 = harmonicRichness * 0.35;
+        double norm = 1.0 / (h1 + h2 + h3);
+        double maxAmp = 31000.0 * gain * norm;
+        int fadeSamples = (int)(sampleRate * 0.006); // 6 ms click-free attack/release
+
+        foreach (var n in notes)
+        {
+            int toneSamples = (int)(sampleRate * (n.DurMs / 1000.0));
+            double omega = 2.0 * Math.PI * n.FreqHz / sampleRate;
+            for (int i = 0; i < toneSamples; i++)
+            {
+                double env = 1.0;
+                if (i < fadeSamples)
+                    env = 0.5 * (1.0 - Math.Cos(Math.PI * i / fadeSamples));
+                else if (i >= toneSamples - fadeSamples)
+                    env = 0.5 * (1.0 - Math.Cos(Math.PI * (toneSamples - 1 - i) / fadeSamples));
+
+                double phase = omega * i;
+                double sample = (h1 * Math.Sin(phase)) + (h2 * Math.Sin(2.0 * phase)) + (h3 * Math.Sin(3.0 * phase));
+                short pcm = (short)Math.Clamp(Math.Round(sample * env * maxAmp), short.MinValue, short.MaxValue);
+                bw.Write(pcm);
+            }
+
+            int gapSamples = (int)(sampleRate * (n.GapMs / 1000.0));
+            for (int i = 0; i < gapSamples; i++)
+                bw.Write((short)0);
+        }
+
+        return ms.ToArray();
     }
 }

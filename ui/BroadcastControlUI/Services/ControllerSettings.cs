@@ -45,6 +45,7 @@ public sealed class ControllerSettings
     // Yedek Sistem (Backup / Failover) Adresleri
     public string BackupEngineHost { get; set; } = "192.168.3.207";
     public int BackupEnginePort { get; set; } = 9550;
+    public bool AutoFailoverToBackup { get; set; } = true;
     public string BackupControllerUrl { get; set; } = "";
     public string BackupServiceUrl { get; set; } = "";
 
