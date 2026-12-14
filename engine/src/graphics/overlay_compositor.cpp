@@ -2063,15 +2063,11 @@ void OverlayCompositor::CompositeSubtitleLayer(uint8_t* dst, int dst_w, int dst_
     UpdateSubtitleSpriteIfNeeded();
     std::shared_ptr<SubtitleStrip> strip;
     int tw = 0, th = 0;
-    bool draining = false;
-    int drain_copies = 0;
     {
         std::lock_guard<std::mutex> lock(subtitle_mutex_);
         strip = subtitle_text_strip_;
         tw = subtitle_text_width_;
         th = subtitle_text_height_;
-        draining = subtitle_draining_;
-        drain_copies = subtitle_drain_copies_;
     }
     if (!strip || strip->chunks.empty() || tw <= 0 || th <= 0) return;
 
@@ -2082,27 +2078,33 @@ void OverlayCompositor::CompositeSubtitleLayer(uint8_t* dst, int dst_w, int dst_
         const int stride_w = std::max(1, tw + gap);
 
         double cur_x = 0.0;
+        int max_k = 0;
         {
             std::lock_guard<std::mutex> lock(subtitle_mutex_);
-            subtitle_scroll_x_ -= static_cast<double>(cfg.scroll_speed) / fps;
-            if (!subtitle_draining_) {
+            if (cfg.enabled) {
+                subtitle_scroll_x_ -= static_cast<double>(cfg.scroll_speed) / fps;
                 while (subtitle_scroll_x_ <= -static_cast<double>(stride_w)) {
                     subtitle_scroll_x_ += static_cast<double>(stride_w);
                 }
-            } else {
+                max_k = 64;
+            } else if (subtitle_draining_) {
+                subtitle_scroll_x_ -= static_cast<double>(cfg.scroll_speed) / fps;
                 double last_tail = subtitle_scroll_x_ + static_cast<double>(std::max(0, subtitle_drain_copies_ - 1)) * stride_w + tw;
                 if (last_tail <= 0.0) {
                     subtitle_draining_ = false;
                     subtitle_drain_copies_ = 0;
+                    max_k = 0; // Drain complete: draw ZERO text so bar fades out cleanly without 1-frame flash
+                } else {
+                    max_k = std::max(0, subtitle_drain_copies_);
                 }
+            } else {
+                // Disabled and drain already completed: bar is fading out; never wrap or draw text
+                max_k = 0;
             }
             cur_x = subtitle_scroll_x_;
-            draining = subtitle_draining_;
-            drain_copies = subtitle_drain_copies_;
         }
 
         // Draw continuous chain copies across the screen (or only remaining copies during graceful drain-out)
-        int max_k = draining ? std::max(0, drain_copies) : 64;
         for (int k = 0; k < max_k; ++k) {
             int copy_x = static_cast<int>(std::lround(cur_x)) + k * stride_w;
             if (copy_x >= dst_w) break;
