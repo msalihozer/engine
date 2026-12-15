@@ -391,8 +391,10 @@ public sealed class ScheduledBannerDto
     public string Status { get; set; } = "Bekliyor";
 }
 
-public sealed class PlaylistItemDto
+public sealed class PlaylistItemDto : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("type")] public string Type { get; set; } = "CLIP";
     [JsonPropertyName("title")] public string Title { get; set; } = "";
@@ -410,8 +412,22 @@ public sealed class PlaylistItemDto
     [JsonPropertyName("warning_text")] public string WarningText { get; set; } = "";
 
     // Computed display fields for Cinegy-style Rundown Grid
-    [JsonIgnore] public int RowNumber { get; set; }
-    [JsonIgnore] public string StartTimeText { get; set; } = "";
+    private int _rowNumber;
+    [JsonIgnore]
+    public int RowNumber
+    {
+        get => _rowNumber;
+        set { if (_rowNumber != value) { _rowNumber = value; PropertyChanged?.Invoke(this, new(nameof(RowNumber))); } }
+    }
+
+    private string _startTimeText = "";
+    [JsonIgnore]
+    public string StartTimeText
+    {
+        get => _startTimeText;
+        set { if (_startTimeText != value) { _startTimeText = value; PropertyChanged?.Invoke(this, new(nameof(StartTimeText))); } }
+    }
+
     [JsonIgnore] public bool IsMarked { get; set; }
 
     [JsonIgnore]

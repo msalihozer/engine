@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace broadcast {
@@ -481,6 +482,105 @@ std::string PlaylistEngine::AddClipEx(const std::string& file_path, const std::s
     return item.id;
 }
 
+std::vector<std::string> PlaylistEngine::AddItemsBatch(const std::vector<BatchItemSpec>& specs) {
+    std::vector<std::string> added_ids;
+    if (specs.empty()) return added_ids;
+
+    // Deduplicate disk probes across repeated clips (e.g. intros & ad spots) and skip FFmpeg on missing files
+    std::unordered_map<std::string, ClipMetadata> probe_cache;
+    std::vector<PlaylistItem> built_items;
+    built_items.reserve(specs.size());
+    added_ids.reserve(specs.size());
+
+    for (const auto& spec : specs) {
+        if (spec.is_live) {
+            PlaylistItem item;
+            item.id = GenerateItemId();
+            item.type = PlaylistItemType::LiveSdi;
+            item.title = spec.title.empty() ? "LIVE SDI IN" : spec.title;
+            item.duration_frames = std::max<int64_t>(0, spec.expected_duration_frames);
+            item.logo_file = spec.logo_file;
+            item.category = spec.category;
+            item.state = PlaylistItemState::Ready;
+            added_ids.push_back(item.id);
+            built_items.push_back(std::move(item));
+            continue;
+        }
+
+        std::string resolved_path = spec.file_path;
+        if (!resolved_path.empty()) {
+            std::filesystem::path fp = Utf8ToPath(resolved_path);
+            if (!fp.is_absolute() && !config_.clips_directory.empty()) {
+                resolved_path = PathToUtf8(Utf8ToPath(config_.clips_directory) / fp);
+            }
+        }
+
+        auto cache_it = probe_cache.find(resolved_path);
+        if (cache_it == probe_cache.end()) {
+            ClipMetadata meta;
+            std::error_code ec;
+            if (resolved_path.empty() || !std::filesystem::exists(Utf8ToPath(resolved_path), ec)) {
+                meta.valid = false;
+                meta.error = "Dosya diskte bulunamadı";
+            } else {
+                meta = MxfProbe::ProbeFile(resolved_path);
+            }
+            cache_it = probe_cache.emplace(resolved_path, std::move(meta)).first;
+        }
+        const ClipMetadata& meta = cache_it->second;
+
+        PlaylistItem item;
+        item.id = GenerateItemId();
+        item.type = PlaylistItemType::Clip;
+        item.file_path = resolved_path;
+        item.loop = spec.loop;
+        item.logo_file = spec.logo_file;
+        item.category = spec.category;
+
+        if (!meta.valid) {
+            if (!spec.allow_missing) continue;
+            item.title = !spec.title.empty() ? spec.title : PathToUtf8(Utf8ToPath(resolved_path).filename());
+            item.in_frame = std::max<int64_t>(0, spec.in_frame);
+            int64_t dur = std::max<int64_t>(0, spec.expected_duration_frames);
+            item.out_frame = (spec.out_frame > item.in_frame) ? spec.out_frame : (item.in_frame + dur);
+            item.duration_frames = std::max<int64_t>(0, item.out_frame - item.in_frame);
+            item.file_missing = true;
+            item.error_message = meta.error.empty() ? "Dosya diskte bulunamadı" : meta.error;
+            item.state = PlaylistItemState::Ready;
+        } else {
+            item.title = !spec.title.empty() ? spec.title : meta.file_name;
+            item.in_frame = std::max<int64_t>(0, spec.in_frame);
+            item.out_frame = (spec.out_frame > item.in_frame && spec.out_frame <= meta.duration_frames)
+                                 ? spec.out_frame
+                                 : meta.duration_frames;
+            item.duration_frames = std::max<int64_t>(0, item.out_frame - item.in_frame);
+            item.file_missing = false;
+            if (!meta.broadcast_compliant && !meta.compliance_note.empty()) {
+                item.warning_text = meta.compliance_note;
+            }
+            item.state = PlaylistItemState::Ready;
+        }
+
+        added_ids.push_back(item.id);
+        built_items.push_back(std::move(item));
+    }
+
+    if (!built_items.empty()) {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        for (auto& it : built_items) {
+            playlist_.push_back(std::move(it));
+        }
+        if (transport_state_ == TransportState::Playing && cued_index_ < 0) {
+            TriggerPrerollNextLocked();
+        }
+    }
+
+    SaveState();
+    BC_LOG_INFO("PlaylistEngine", "Batch added " + std::to_string(added_ids.size()) +
+                                  " items to rundown (unique files probed=" + std::to_string(probe_cache.size()) + ").");
+    return added_ids;
+}
+
 bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* title,
                                 const std::string* logo_file, const std::string* category,
                                 const int64_t* in_frame, const int64_t* out_frame,
@@ -532,6 +632,7 @@ bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* t
 int PlaylistEngine::VerifyPlaylistFiles() {
     std::vector<PlaylistItem> snapshot = GetPlaylist();
     int missing_count = 0;
+    std::unordered_map<std::string, ClipMetadata> probe_cache;
 
     for (auto& it : snapshot) {
         if (it.type != PlaylistItemType::Clip) continue;
@@ -547,7 +648,11 @@ int PlaylistEngine::VerifyPlaylistFiles() {
             missing_count++;
             err_msg = "Dosya diskte yok: " + it.file_path;
         } else if (it.file_missing || it.duration_frames <= 0) {
-            ClipMetadata meta = MxfProbe::ProbeFile(it.file_path);
+            auto cit = probe_cache.find(it.file_path);
+            if (cit == probe_cache.end()) {
+                cit = probe_cache.emplace(it.file_path, MxfProbe::ProbeFile(it.file_path)).first;
+            }
+            const ClipMetadata& meta = cit->second;
             if (!meta.valid) {
                 now_missing = true;
                 missing_count++;

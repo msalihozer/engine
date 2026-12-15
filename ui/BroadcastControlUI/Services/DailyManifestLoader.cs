@@ -401,6 +401,7 @@ public static class DailyManifestLoader
                 }
             }
 
+            res.Items.Sort((a, b) => a.OrderNo.CompareTo(b.OrderNo));
             res.Ok = true;
         }
         catch (Exception ex)

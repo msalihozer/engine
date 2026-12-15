@@ -503,7 +503,9 @@
                             <DataGrid x:Name="PlaylistGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                                       SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                                      CanUserResizeColumns="True" CanUserReorderColumns="True"
+                                      CanUserResizeColumns="True" CanUserReorderColumns="True" CanUserSortColumns="False"
+                                      EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling"
                                       Background="{DynamicResource BgGrid}" Foreground="{DynamicResource TextPrimary}"
                                       BorderThickness="0"
                                       HorizontalGridLinesBrush="{DynamicResource GridLineBrush}" VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
@@ -893,6 +895,7 @@
                                         <!-- UZATILABİLİR CANLI DOSYA & TRANSFER TABLOSU -->
                                         <DataGrid x:Name="DailySyncGrid" Grid.Row="4" AutoGenerateColumns="False" IsReadOnly="True"
                                                   SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                                  CanUserSortColumns="False"
                                                   EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                                   Background="{DynamicResource BgGrid}" Foreground="{DynamicResource TextPrimary}"
                                                   BorderBrush="{DynamicResource BorderSubtle}" HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"

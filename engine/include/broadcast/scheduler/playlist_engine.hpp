@@ -174,6 +174,19 @@ public:
     void PushCapturedFrame(MediaFramePtr frame);
 
     // Playlist Management
+    struct BatchItemSpec {
+        bool is_live = false;
+        std::string file_path;
+        std::string title;
+        int64_t in_frame = 0;
+        int64_t out_frame = -1;
+        bool loop = false;
+        std::string logo_file;
+        std::string category;
+        bool allow_missing = true;
+        int64_t expected_duration_frames = 0;
+    };
+
     std::vector<PlaylistItem> GetPlaylist() const;
     std::string AddClip(const std::string& file_path, int64_t in_frame = 0, int64_t out_frame = -1, bool loop = false, std::string* error_out = nullptr);
     std::string AddClipEx(const std::string& file_path, const std::string& title_override,
@@ -181,6 +194,7 @@ public:
                           const std::string& logo_file, const std::string& category,
                           bool allow_missing, int64_t expected_duration_frames,
                           int insert_index, std::string* error_out = nullptr);
+    std::vector<std::string> AddItemsBatch(const std::vector<BatchItemSpec>& specs);
     std::string AddLiveItem(const std::string& title, int64_t duration_frames = 0, int insert_index = -1, const std::string& logo_file = "");
     bool RemoveItem(const std::string& item_id);
     bool MoveItem(const std::string& item_id, size_t to_index);

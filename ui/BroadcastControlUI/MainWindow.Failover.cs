@@ -18,6 +18,10 @@ public partial class MainWindow
     private string _reconnectStatusDetail = "";
     private bool _resumeInProgress;
 
+    // Preserve true clip elapsed TC display when a clip is auto-resumed via in_frame seek
+    private string _resumedClipItemId = "";
+    private long _resumedClipBaseOffsetFrames;
+
     // Continuous playback & playlist snapshot for seamless "resume from where it left off"
     private sealed class PlaylistSnapshotItem
     {
@@ -317,6 +321,7 @@ public partial class MainWindow
                     _snapClipCurrentFrame + offlineFrames);
 
                 var targetItem = _playlist[targetIdx];
+                long origInFrame = targetItem.InFrame;
 
                 if (!string.Equals(targetItem.Type, "LIVE", StringComparison.OrdinalIgnoreCase) &&
                     resumeInFrame > targetItem.InFrame)
@@ -326,6 +331,13 @@ public partial class MainWindow
                         item_id = targetItem.Id,
                         in_frame = resumeInFrame
                     }, timeoutMs: 4000);
+                    _resumedClipItemId = targetItem.Id;
+                    _resumedClipBaseOffsetFrames = Math.Max(0, resumeInFrame - origInFrame);
+                }
+                else
+                {
+                    _resumedClipItemId = "";
+                    _resumedClipBaseOffsetFrames = 0;
                 }
 
                 var jumpResp = await _rpc.CallAsync("transport.jump", new { item_id = targetItem.Id }, timeoutMs: 5000);
@@ -335,7 +347,7 @@ public partial class MainWindow
                 }
 
                 await RestoreActiveOverlaysAfterRecoveryAsync();
-                await RefreshPlaylistAsync();
+                await RefreshPlaylistAsync(forceRebuild: true);
 
                 string tc = FramesToDotTc(resumeInFrame);
                 _ctrlLog.Warn("Failover",
@@ -365,48 +377,85 @@ public partial class MainWindow
 
         string firstNewItemId = "";
         string targetTitle = _snapPlaylist[targetIdx].Title;
+        long origTargetIn = _snapPlaylist[targetIdx].InFrame;
+        var batchPayload = new List<object>(_snapPlaylist.Count - targetIdx);
 
         for (int i = targetIdx; i < _snapPlaylist.Count; i++)
         {
             var src = _snapPlaylist[i];
-            RpcResponse addResp;
-            if (string.Equals(src.Type, "LIVE", StringComparison.OrdinalIgnoreCase))
+            bool isLive = string.Equals(src.Type, "LIVE", StringComparison.OrdinalIgnoreCase);
+            long inF = (!isLive && i == targetIdx) ? resumeInFrame : src.InFrame;
+            string fileRef = isLive ? "" : (string.IsNullOrWhiteSpace(src.FilePath) ? src.Title : Path.GetFileName(src.FilePath));
+            batchPayload.Add(new
             {
-                addResp = await _rpc.CallAsync("playlist.add_live", new
-                {
-                    title = string.IsNullOrWhiteSpace(src.Title) ? "CANLI YAYIN (SDI)" : src.Title,
-                    duration_frames = src.DurationFrames,
-                    logo_file = src.LogoFile ?? ""
-                }, timeoutMs: 4000);
-            }
-            else
-            {
-                long inF = (i == targetIdx) ? resumeInFrame : src.InFrame;
-                string fileRef = string.IsNullOrWhiteSpace(src.FilePath) ? src.Title : Path.GetFileName(src.FilePath);
-                addResp = await _rpc.CallAsync("playlist.add_clip", new
-                {
-                    path = fileRef,
-                    title = src.Title,
-                    in_frame = inF,
-                    out_frame = src.OutFrame,
-                    loop = src.Loop,
-                    logo_file = src.LogoFile ?? "",
-                    category = src.Category ?? "",
-                    allow_missing = true,
-                    expected_duration_frames = src.DurationFrames
-                }, timeoutMs: 4000);
-            }
+                is_live = isLive,
+                path = fileRef,
+                title = isLive && string.IsNullOrWhiteSpace(src.Title) ? "CANLI YAYIN (SDI)" : src.Title,
+                in_frame = inF,
+                out_frame = src.OutFrame,
+                loop = src.Loop,
+                logo_file = src.LogoFile ?? "",
+                category = src.Category ?? "",
+                allow_missing = true,
+                expected_duration_frames = src.DurationFrames
+            });
+        }
 
-            if (i == targetIdx && addResp.Ok && addResp.Result.TryGetProperty("item_id", out var idEl))
+        var batchResp = await _rpc.CallAsync("playlist.add_batch", new { items = batchPayload }, timeoutMs: 25000);
+        if (batchResp.Ok)
+        {
+            if (batchResp.Result.TryGetProperty("first_item_id", out var fidEl))
+                firstNewItemId = fidEl.GetString() ?? "";
+        }
+        else
+        {
+            for (int i = targetIdx; i < _snapPlaylist.Count; i++)
             {
-                firstNewItemId = idEl.GetString() ?? "";
+                var src = _snapPlaylist[i];
+                RpcResponse addResp;
+                if (string.Equals(src.Type, "LIVE", StringComparison.OrdinalIgnoreCase))
+                {
+                    addResp = await _rpc.CallAsync("playlist.add_live", new
+                    {
+                        title = string.IsNullOrWhiteSpace(src.Title) ? "CANLI YAYIN (SDI)" : src.Title,
+                        duration_frames = src.DurationFrames,
+                        logo_file = src.LogoFile ?? ""
+                    }, timeoutMs: 6000);
+                }
+                else
+                {
+                    long inF = (i == targetIdx) ? resumeInFrame : src.InFrame;
+                    string fileRef = string.IsNullOrWhiteSpace(src.FilePath) ? src.Title : Path.GetFileName(src.FilePath);
+                    addResp = await _rpc.CallAsync("playlist.add_clip", new
+                    {
+                        path = fileRef,
+                        title = src.Title,
+                        in_frame = inF,
+                        out_frame = src.OutFrame,
+                        loop = src.Loop,
+                        logo_file = src.LogoFile ?? "",
+                        category = src.Category ?? "",
+                        allow_missing = true,
+                        expected_duration_frames = src.DurationFrames
+                    }, timeoutMs: 6000);
+                }
+
+                if (i == targetIdx && addResp.Ok && addResp.Result.TryGetProperty("item_id", out var idEl))
+                {
+                    firstNewItemId = idEl.GetString() ?? "";
+                }
             }
         }
 
-        await _rpc.CallAsync("playlist.verify_files", timeoutMs: 5000);
+        await _rpc.CallAsync("playlist.verify_files", timeoutMs: 12000);
 
         if (!string.IsNullOrEmpty(firstNewItemId))
         {
+            if (resumeInFrame > origTargetIn)
+            {
+                _resumedClipItemId = firstNewItemId;
+                _resumedClipBaseOffsetFrames = Math.Max(0, resumeInFrame - origTargetIn);
+            }
             var jr = await _rpc.CallAsync("transport.jump", new { item_id = firstNewItemId }, timeoutMs: 5000);
             if (!jr.Ok) await _rpc.CallAsync("transport.play", timeoutMs: 4000);
         }
@@ -415,7 +464,7 @@ public partial class MainWindow
             await _rpc.CallAsync("transport.play", timeoutMs: 4000);
         }
 
-        await RefreshPlaylistAsync();
+        await RefreshPlaylistAsync(forceRebuild: true);
         string tc = FramesToDotTc(resumeInFrame);
         _ctrlLog.Warn("Failover",
             $"▶ YEDEK/YENİ MOTOR AKTARIMI & DEVAM ({ActiveEngineHost}:{ActiveEnginePort}): {_snapPlaylist.Count - targetIdx} klip yüklendi → {targetTitle} @ {tc} (+{offlineSec:F1} sn)");

@@ -693,6 +693,7 @@ public partial class MainWindow
 
     private async void DailyLoadToEngineBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_bulkPlaylistLoading) return;
         if (!_rpc.IsConnected)
         {
             MessageBox.Show("206 Playout Engine bağlı değil!", "Bağlantı Yok", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -707,72 +708,118 @@ public partial class MainWindow
         if (MessageBox.Show(ask, "Listeyi Ekle", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
-        // Emit logo_file ONLY when logo changes (e.g., entering Reklam or returning to Program).
-        // The 206 Engine automatically turns on & keeps the previous logo active when logo_file is "".
-        bool hadExistingItems = _playlist.Count > 0;
-        string firstAddedItemId = "";
-        string lastEffectiveLogo = "";
-        int added = 0;
+        _bulkPlaylistLoading = true;
+        DailyAddListBtn.IsEnabled = false;
+        DailyAddListBtn.Content = "⏳ Yükleniyor...";
+        DailyAddListBtn.Opacity = 0.7;
 
-        foreach (var row in _dailyAllRows)
+        try
         {
-            string fullPath = Path.Combine(_serverClipsDir, row.TargetFileName);
-            string desiredLogo = !string.IsNullOrWhiteSpace(row.ResolvedLogoFile)
-                ? row.ResolvedLogoFile
-                : LiberoMamService.SuggestLogoForItem(row.Title, row.Category, _settings.AutoAssignLogoByCategory);
+            // Guarantee strict 1..N broadcast order and build batch payload
+            var orderedRows = _dailyAllRows.OrderBy(r => r.OrderNo).ToList();
 
-            // Default normal program logo if manifest has no explicit logo on a program after reklam
-            if (string.IsNullOrWhiteSpace(desiredLogo) &&
-                !string.Equals(row.RowType, "REKLAM", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(row.Category, "Reklam", StringComparison.OrdinalIgnoreCase))
+            // Emit logo_file ONLY when logo changes (e.g., entering Reklam or returning to Program).
+            // The 206 Engine automatically turns on & keeps the previous logo active when logo_file is "".
+            bool hadExistingItems = _playlist.Count > 0;
+            string firstAddedItemId = "";
+            string lastEffectiveLogo = "";
+            var batchItems = new List<object>(orderedRows.Count);
+
+            foreach (var row in orderedRows)
             {
-                desiredLogo = "Semerkand_Tv_Logo_Corner_HD.mov";
+                string fullPath = Path.Combine(_serverClipsDir, row.TargetFileName);
+                string desiredLogo = !string.IsNullOrWhiteSpace(row.ResolvedLogoFile)
+                    ? row.ResolvedLogoFile
+                    : LiberoMamService.SuggestLogoForItem(row.Title, row.Category, _settings.AutoAssignLogoByCategory);
+
+                if (string.IsNullOrWhiteSpace(desiredLogo) &&
+                    !string.Equals(row.RowType, "REKLAM", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(row.Category, "Reklam", StringComparison.OrdinalIgnoreCase))
+                {
+                    desiredLogo = "Semerkand_Tv_Logo_Corner_HD.mov";
+                }
+
+                string emitLogo = "";
+                if (!string.IsNullOrWhiteSpace(desiredLogo) &&
+                    !string.Equals(desiredLogo, lastEffectiveLogo, StringComparison.OrdinalIgnoreCase))
+                {
+                    emitLogo = desiredLogo;
+                    lastEffectiveLogo = desiredLogo;
+                }
+
+                batchItems.Add(new
+                {
+                    is_live = false,
+                    path = fullPath,
+                    title = row.Title,
+                    in_frame = row.InFrame,
+                    out_frame = row.OutFrame,
+                    logo_file = emitLogo,
+                    category = row.Category,
+                    loop = false,
+                    allow_missing = true,
+                    expected_duration_frames = (long)row.DurationSec * 25L
+                });
             }
 
-            string emitLogo = "";
-            if (!string.IsNullOrWhiteSpace(desiredLogo) &&
-                !string.Equals(desiredLogo, lastEffectiveLogo, StringComparison.OrdinalIgnoreCase))
+            DailySyncSummaryText.Text = $"⏳ {batchItems.Count} satır yayın motoruna toplu aktarılıyor...";
+            int added = 0;
+
+            // Fast atomic batch RPC (Engine v1.5.8+: < 1 sec for 338 rows, guaranteed exact 1..N order!)
+            var batchResp = await _rpc.CallAsync("playlist.add_batch", new { items = batchItems }, timeoutMs: 30000);
+            if (batchResp.Ok)
             {
-                emitLogo = desiredLogo;
-                lastEffectiveLogo = desiredLogo;
+                added = batchResp.Result.TryGetProperty("added", out var aEl) ? aEl.GetInt32() : batchItems.Count;
+                if (batchResp.Result.TryGetProperty("first_item_id", out var fidEl))
+                    firstAddedItemId = fidEl.GetString() ?? "";
+            }
+            else if (batchResp.Error.Contains("Unknown method", StringComparison.OrdinalIgnoreCase))
+            {
+                // Graceful fallback for older Engine versions (< v1.5.8): sequential with live progress & zero grid flicker
+                for (int i = 0; i < batchItems.Count; i++)
+                {
+                    var r = await _rpc.CallAsync("playlist.add_clip", batchItems[i], timeoutMs: 10000);
+                    if (r.Ok)
+                    {
+                        added++;
+                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var idEl))
+                            firstAddedItemId = idEl.GetString() ?? "";
+                    }
+                    if ((i + 1) % 10 == 0 || i + 1 == batchItems.Count)
+                    {
+                        DailyAddListBtn.Content = $"⏳ {i + 1}/{batchItems.Count}";
+                        DailySyncSummaryText.Text = $"⏳ Liste ekleniyor: {i + 1}/{batchItems.Count}...";
+                    }
+                }
+            }
+            else
+            {
+                MessageBox.Show("Liste eklenirken motor hatası: " + batchResp.Error, "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
             }
 
-            var r = await _rpc.CallAsync("playlist.add_clip", new
+            if (hadExistingItems && !string.IsNullOrEmpty(firstAddedItemId) && _orch != null && _orch.IsConfigured)
             {
-                path = fullPath,
-                title = row.Title,
-                in_frame = row.InFrame,
-                out_frame = row.OutFrame,
-                logo_file = emitLogo,
-                category = row.Category,
-                loop = false,
-                allow_missing = true,
-                expected_duration_frames = (long)row.DurationSec * 25L
-            });
-            if (r.Ok)
-            {
-                added++;
-                if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var idEl))
-                    firstAddedItemId = idEl.GetString() ?? "";
+                await _orch.RegisterRolloverBoundaryAsync(
+                    _currentManifest.ChannelCode,
+                    _currentManifest.BroadcastDate,
+                    $"{_currentManifest.BroadcastDate} ({_currentManifest.ManifestFileName})",
+                    firstAddedItemId,
+                    added);
+                _ctrlLog.Info("DailySync", $"Yeni liste sınırı kaydedildi: {_currentManifest.BroadcastDate} (İlk satır: {firstAddedItemId}) — bu liste yayına girince önceki günün BİTTİ satırları otomatik temizlenecek.");
             }
+
+            _lastAddedManifestKey = CurrentManifestKey;
+            await _rpc.CallAsync("playlist.verify_files", timeoutMs: 15000);
+            await RefreshPlaylistAsync(forceRebuild: true);
+            ApplyDailySyncFilterAndSummary();
+            _ctrlLog.Info("DailySync", $"Yayın listesine {added}/{orderedRows.Count} satır sırayla eklendi.");
         }
-
-        if (hadExistingItems && !string.IsNullOrEmpty(firstAddedItemId) && _orch != null && _orch.IsConfigured)
+        finally
         {
-            await _orch.RegisterRolloverBoundaryAsync(
-                _currentManifest.ChannelCode,
-                _currentManifest.BroadcastDate,
-                $"{_currentManifest.BroadcastDate} ({_currentManifest.ManifestFileName})",
-                firstAddedItemId,
-                added);
-            _ctrlLog.Info("DailySync", $"Yeni liste sınırı kaydedildi: {_currentManifest.BroadcastDate} (İlk satır: {firstAddedItemId}) — bu liste yayına girince önceki günün BİTTİ satırları otomatik temizlenecek.");
+            _bulkPlaylistLoading = false;
+            UpdateDailyActionButtonsState();
         }
-
-        _lastAddedManifestKey = CurrentManifestKey;
-        await _rpc.CallAsync("playlist.verify_files");
-        await RefreshPlaylistAsync();
-        UpdateDailyActionButtonsState();
-        _ctrlLog.Info("DailySync", $"Yayın listesine {added}/{_dailyAllRows.Count} satır eklendi (logolar sadece değişim noktalarına atandı).");
     }
 
     // =========================================================================

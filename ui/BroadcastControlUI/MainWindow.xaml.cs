@@ -49,6 +49,8 @@ public partial class MainWindow : Window
 
     private bool _wasConnected;
     private bool _pollingBusy;
+    private bool _bulkPlaylistLoading;
+    private string _lastPlaylistFingerprint = "";
     private bool _liveOverrideActive;
     private bool _emergencySlateActive;
     private bool _headphoneActive;
@@ -441,7 +443,7 @@ public partial class MainWindow : Window
 
     private async void TelemetryTimer_Tick(object? sender, EventArgs e)
     {
-        if (_pollingBusy) return;
+        if (_pollingBusy || _bulkPlaylistLoading) return;
         _pollingBusy = true;
         try
         {
@@ -563,12 +565,26 @@ public partial class MainWindow : Window
         TopGenlockText.Foreground = refOk ? ThemeOkBrush : ThemeErrBrush;
 
         // TILE 1: ELAPSED (HH:MM:SS.FF in bright green + progress bar + Hero ON-AIR card)
-        string elapsedStr = FramesToDotTc(st.ClipCurrentFrame);
+        if (!string.IsNullOrEmpty(_resumedClipItemId) &&
+            (!string.Equals(st.ActiveItemId, _resumedClipItemId, StringComparison.OrdinalIgnoreCase) ||
+             st.TransportState == "STOPPED"))
+        {
+            _resumedClipItemId = "";
+            _resumedClipBaseOffsetFrames = 0;
+        }
+        long resumeOffset = (!string.IsNullOrEmpty(_resumedClipItemId) &&
+                             string.Equals(st.ActiveItemId, _resumedClipItemId, StringComparison.OrdinalIgnoreCase))
+            ? _resumedClipBaseOffsetFrames
+            : 0;
+        long displayElapsedFrames = st.ClipCurrentFrame + resumeOffset;
+        long displayTotalFrames = st.ClipTotalFrames + resumeOffset;
+
+        string elapsedStr = FramesToDotTc(displayElapsedFrames);
         TileElapsedText.Text = elapsedStr;
         HeroElapsedTimeText.Text = elapsedStr;
         TileElapsedClipText.Text = string.IsNullOrEmpty(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
-        double pct = st.ClipTotalFrames > 0
-            ? Math.Clamp(100.0 * st.ClipCurrentFrame / st.ClipTotalFrames, 0.0, 100.0)
+        double pct = displayTotalFrames > 0
+            ? Math.Clamp(100.0 * displayElapsedFrames / displayTotalFrames, 0.0, 100.0)
             : 0.0;
         TileElapsedProgress.Value = pct;
         HeroElapsedProgress.Value = pct;
@@ -880,20 +896,51 @@ public partial class MainWindow : Window
         BottomStatusLeft.Text = $"Liste: {_playlist.Count} öğe | Eksik Dosya: {missingTotal} | Uyarı: {warningTotal}";
     }
 
-    private async Task RefreshPlaylistAsync()
+    private static string BuildPlaylistFingerprint(IList<PlaylistItemDto> items)
+    {
+        var sb = new System.Text.StringBuilder(items.Count * 48);
+        sb.Append(items.Count).Append('|');
+        for (int i = 0; i < items.Count; i++)
+        {
+            var it = items[i];
+            sb.Append(it.Id).Append(':')
+              .Append(it.State).Append(':')
+              .Append(it.FileMissing ? '1' : '0').Append(':')
+              .Append(it.InFrame).Append(':')
+              .Append(it.OutFrame).Append(':')
+              .Append(it.DurationFrames).Append(':')
+              .Append(it.LogoFile).Append(':')
+              .Append(it.Title).Append(':')
+              .Append(it.IsMarked ? '1' : '0').Append('|');
+        }
+        return sb.ToString();
+    }
+
+    private async Task RefreshPlaylistAsync(bool forceRebuild = false)
     {
         var resp = await _rpc.CallAsync("playlist.get");
         if (!resp.Ok || !resp.Result.TryGetProperty("items", out var itemsEl)) return;
         var items = JsonSerializer.Deserialize<List<PlaylistItemDto>>(itemsEl.GetRawText()) ?? new();
 
-        var prevSel = PlaylistGrid.SelectedItem as PlaylistItemDto;
-        string? selectedId = prevSel?.Id;
-        string? selectedPath = prevSel?.FilePath;
-        int prevSelIdx = PlaylistGrid.SelectedIndex;
         var liveIds = new HashSet<string>(items.Select(x => x.Id), StringComparer.OrdinalIgnoreCase);
         _markedItemIds.RemoveWhere(id => !liveIds.Contains(id));
         foreach (var it in items)
             it.IsMarked = _markedItemIds.Contains(it.Id);
+
+        string fp = BuildPlaylistFingerprint(items);
+        bool structureChanged = forceRebuild || fp != _lastPlaylistFingerprint || items.Count != _playlist.Count;
+        if (!structureChanged)
+        {
+            // Avoid tearing down & re-adding 338 DataGrid rows every 600ms when playlist hasn't changed!
+            RecalculateRundownTilesAndStartTimes();
+            return;
+        }
+        _lastPlaylistFingerprint = fp;
+
+        var prevSel = PlaylistGrid.SelectedItem as PlaylistItemDto;
+        string? selectedId = prevSel?.Id;
+        string? selectedPath = prevSel?.FilePath;
+        int prevSelIdx = PlaylistGrid.SelectedIndex;
 
         _suppressPlaylistSelectionChanged = true;
         try
@@ -1381,6 +1428,7 @@ public partial class MainWindow : Window
 
     private async void LoadPlaylistBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_bulkPlaylistLoading) return;
         if (!_rpc.IsConnected)
         {
             MessageBox.Show("Liste yüklemek için önce Engine bağlantısı kurulmalıdır.", "Bağlı Değil", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1393,9 +1441,10 @@ public partial class MainWindow : Window
         };
         if (dlg.ShowDialog() != true) return;
 
+        _bulkPlaylistLoading = true;
         try
         {
-            var entries = PlaylistFileService.LoadFromFile(dlg.FileName, _serverClipsDir);
+            var entries = await Task.Run(() => PlaylistFileService.LoadFromFile(dlg.FileName, _serverClipsDir));
             if (entries.Count == 0)
             {
                 MessageBox.Show("Dosyada geçerli yayın öğesi bulunamadı.", "Boş Liste", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1404,42 +1453,78 @@ public partial class MainWindow : Window
 
             bool hadExistingItems = _playlist.Count > 0;
             string firstAddedItemId = "";
-            int added = 0;
+            var batchItems = new List<object>(entries.Count);
             foreach (var ent in entries)
             {
-                if (ent.IsLive)
+                string logo = !string.IsNullOrEmpty(ent.LogoFile)
+                    ? ent.LogoFile
+                    : LiberoMamService.SuggestLogoForItem(ent.Title, ent.Category, _settings.AutoAssignLogoByCategory);
+                batchItems.Add(new
                 {
-                    var r = await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames });
-                    if (r.Ok)
+                    is_live = ent.IsLive,
+                    path = ent.FilePath,
+                    title = ent.Title,
+                    logo_file = logo,
+                    category = ent.Category,
+                    loop = ent.Loop,
+                    allow_missing = true,
+                    expected_duration_frames = ent.DurationFrames
+                });
+            }
+
+            BottomStatusLeft.Text = $"⏳ Liste yükleniyor ({batchItems.Count} öğe)...";
+            int added = 0;
+            var batchResp = await _rpc.CallAsync("playlist.add_batch", new { items = batchItems }, timeoutMs: 30000);
+            if (batchResp.Ok)
+            {
+                added = batchResp.Result.TryGetProperty("added", out var aEl) ? aEl.GetInt32() : batchItems.Count;
+                if (batchResp.Result.TryGetProperty("first_item_id", out var fidEl))
+                    firstAddedItemId = fidEl.GetString() ?? "";
+            }
+            else if (batchResp.Error.Contains("Unknown method", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var ent in entries)
+                {
+                    if (ent.IsLive)
                     {
-                        added++;
-                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var lid))
-                            firstAddedItemId = lid.GetString() ?? "";
+                        var r = await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames }, timeoutMs: 10000);
+                        if (r.Ok)
+                        {
+                            added++;
+                            if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var lid))
+                                firstAddedItemId = lid.GetString() ?? "";
+                        }
                     }
-                }
-                else
-                {
-                    string logo = !string.IsNullOrEmpty(ent.LogoFile)
-                        ? ent.LogoFile
-                        : LiberoMamService.SuggestLogoForItem(ent.Title, ent.Category, _settings.AutoAssignLogoByCategory);
-                    var r = await _rpc.CallAsync("playlist.add_clip", new
+                    else
                     {
-                        path = ent.FilePath,
-                        title = ent.Title,
-                        logo_file = logo,
-                        category = ent.Category,
-                        loop = ent.Loop,
-                        allow_missing = true,
-                        expected_duration_frames = ent.DurationFrames
-                    });
-                    if (r.Ok)
-                    {
-                        added++;
-                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var cid))
-                            firstAddedItemId = cid.GetString() ?? "";
+                        string logo = !string.IsNullOrEmpty(ent.LogoFile)
+                            ? ent.LogoFile
+                            : LiberoMamService.SuggestLogoForItem(ent.Title, ent.Category, _settings.AutoAssignLogoByCategory);
+                        var r = await _rpc.CallAsync("playlist.add_clip", new
+                        {
+                            path = ent.FilePath,
+                            title = ent.Title,
+                            logo_file = logo,
+                            category = ent.Category,
+                            loop = ent.Loop,
+                            allow_missing = true,
+                            expected_duration_frames = ent.DurationFrames
+                        }, timeoutMs: 10000);
+                        if (r.Ok)
+                        {
+                            added++;
+                            if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var cid))
+                                firstAddedItemId = cid.GetString() ?? "";
+                        }
                     }
                 }
             }
+            else
+            {
+                MessageBox.Show("Liste ekleme hatası: " + batchResp.Error, "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
             if (hadExistingItems && !string.IsNullOrEmpty(firstAddedItemId) && _orch != null && _orch.IsConfigured)
             {
                 await _orch.RegisterRolloverBoundaryAsync(
@@ -1449,13 +1534,17 @@ public partial class MainWindow : Window
                     firstAddedItemId,
                     added);
             }
-            await _rpc.CallAsync("playlist.verify_files");
-            await RefreshPlaylistAsync();
+            await _rpc.CallAsync("playlist.verify_files", timeoutMs: 15000);
+            await RefreshPlaylistAsync(forceRebuild: true);
             _ctrlLog.Info("Operator", $"Liste yüklendi: {Path.GetFileName(dlg.FileName)} ({added} öğe)");
         }
         catch (Exception ex)
         {
             MessageBox.Show("Liste okuma hatası: " + ex.Message, "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _bulkPlaylistLoading = false;
         }
     }
 
@@ -2072,6 +2161,10 @@ public partial class MainWindow : Window
     {
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(_playlist);
         if (view == null) return;
+
+        // Broadcast rundown must ALWAYS remain in strict 1..N playback order
+        if (view.SortDescriptions.Count > 0)
+            view.SortDescriptions.Clear();
 
         string q = RundownSearchBox?.Text?.Trim() ?? "";
         string mode = _rundownFilterMode;

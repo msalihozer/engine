@@ -802,6 +802,40 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         return res;
     }
 
+    if (method == "playlist.add_batch") {
+        const auto* items_val = params.Find("items");
+        if (!items_val || !items_val->IsArray()) {
+            ok = false;
+            err = "items array is required";
+            return JsonValue::MakeObject();
+        }
+        std::vector<PlaylistEngine::BatchItemSpec> specs;
+        specs.reserve(items_val->AsArray().size());
+        for (const auto& elem : items_val->AsArray()) {
+            if (!elem.IsObject()) continue;
+            PlaylistEngine::BatchItemSpec sp;
+            sp.is_live = elem.Find("is_live") && elem.Find("is_live")->AsBool(false);
+            sp.file_path = elem.Find("path") ? elem.Find("path")->AsString("") : "";
+            sp.title = elem.Find("title") ? elem.Find("title")->AsString("") : "";
+            sp.in_frame = elem.Find("in_frame") ? elem.Find("in_frame")->AsInt(0) : 0;
+            sp.out_frame = elem.Find("out_frame") ? elem.Find("out_frame")->AsInt(-1) : -1;
+            sp.loop = elem.Find("loop") && elem.Find("loop")->AsBool(false);
+            sp.logo_file = elem.Find("logo_file") ? elem.Find("logo_file")->AsString("") : "";
+            sp.category = elem.Find("category") ? elem.Find("category")->AsString("") : "";
+            sp.allow_missing = elem.Find("allow_missing") ? elem.Find("allow_missing")->AsBool(true) : true;
+            sp.expected_duration_frames = elem.Find("expected_duration_frames") ? elem.Find("expected_duration_frames")->AsInt(0) : 0;
+            specs.push_back(std::move(sp));
+        }
+        auto ids = engine_.AddItemsBatch(specs);
+        JsonValue res = JsonValue::MakeObject();
+        res["added"] = static_cast<int64_t>(ids.size());
+        res["first_item_id"] = ids.empty() ? "" : ids.front();
+        JsonValue id_arr = JsonValue::MakeArray();
+        for (const auto& iid : ids) id_arr.PushBack(iid);
+        res["item_ids"] = std::move(id_arr);
+        return res;
+    }
+
     if (method == "playlist.update_item") {
         std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
         std::string title_v, logo_v, cat_v;
