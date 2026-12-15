@@ -763,7 +763,6 @@ public partial class MainWindow
             // Emit logo_file ONLY when logo changes (e.g., entering Reklam or returning to Program).
             // The 206 Engine automatically turns on & keeps the previous logo active when logo_file is "".
             bool hadExistingItems = _playlist.Count > 0;
-            string firstAddedItemId = "";
             string lastEffectiveLogo = "";
             var batchItems = new List<object>(orderedRows.Count);
 
@@ -804,55 +803,39 @@ public partial class MainWindow
                 });
             }
 
-            DailySyncSummaryText.Text = $"⏳ {batchItems.Count} satır yayın motoruna toplu aktarılıyor...";
-            int added = 0;
-
-            // Fast atomic batch RPC (Engine v1.5.8+: < 1 sec for 338 rows, guaranteed exact 1..N order!)
-            var batchResp = await _rpc.CallAsync("playlist.add_batch", new { items = batchItems }, timeoutMs: 30000);
-            if (batchResp.Ok)
-            {
-                added = batchResp.Result.TryGetProperty("added", out var aEl) ? aEl.GetInt32() : batchItems.Count;
-                if (batchResp.Result.TryGetProperty("first_item_id", out var fidEl))
-                    firstAddedItemId = fidEl.GetString() ?? "";
-            }
-            else if (batchResp.Error.Contains("Unknown method", StringComparison.OrdinalIgnoreCase))
-            {
-                // Graceful fallback for older Engine versions (< v1.5.8): sequential with live progress & zero grid flicker
-                for (int i = 0; i < batchItems.Count; i++)
+            DailySyncSummaryText.Text = $"⏳ {batchItems.Count} satır yayın motoruna aktarılıyor (0/{batchItems.Count})...";
+            var (batchOk, added, firstAddedItemId, batchErr) = await AddPlaylistItemsChunkedAsync(
+                batchItems,
+                onProgress: (done, total) =>
                 {
-                    var r = await _rpc.CallAsync("playlist.add_clip", batchItems[i], timeoutMs: 10000);
-                    if (r.Ok)
-                    {
-                        added++;
-                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var idEl))
-                            firstAddedItemId = idEl.GetString() ?? "";
-                    }
-                    if ((i + 1) % 10 == 0 || i + 1 == batchItems.Count)
-                    {
-                        DailyAddListBtn.Content = $"⏳ {i + 1}/{batchItems.Count}";
-                        DailySyncSummaryText.Text = $"⏳ Liste ekleniyor: {i + 1}/{batchItems.Count}...";
-                    }
-                }
-            }
-            else
+                    DailyAddListBtn.Content = $"⏳ {done}/{total}";
+                    DailySyncSummaryText.Text = $"⏳ Liste ekleniyor: {done}/{total}...";
+                });
+
+            if (!batchOk)
             {
-                MessageBox.Show("Liste eklenirken motor hatası: " + batchResp.Error, "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"Liste eklenirken motor hatası ({added}/{batchItems.Count} eklendi): {batchErr}", "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+                await RefreshPlaylistAsync(forceRebuild: true);
                 return;
             }
 
             if (hadExistingItems && !string.IsNullOrEmpty(firstAddedItemId) && _orch != null && _orch.IsConfigured)
             {
-                await _orch.RegisterRolloverBoundaryAsync(
-                    _currentManifest.ChannelCode,
-                    _currentManifest.BroadcastDate,
-                    $"{_currentManifest.BroadcastDate} ({_currentManifest.ManifestFileName})",
-                    firstAddedItemId,
-                    added);
-                _ctrlLog.Info("DailySync", $"Yeni liste sınırı kaydedildi: {_currentManifest.BroadcastDate} (İlk satır: {firstAddedItemId}) — bu liste yayına girince önceki günün BİTTİ satırları otomatik temizlenecek.");
+                try
+                {
+                    await _orch.RegisterRolloverBoundaryAsync(
+                        _currentManifest.ChannelCode,
+                        _currentManifest.BroadcastDate,
+                        $"{_currentManifest.BroadcastDate} ({_currentManifest.ManifestFileName})",
+                        firstAddedItemId,
+                        added);
+                    _ctrlLog.Info("DailySync", $"Yeni liste sınırı kaydedildi: {_currentManifest.BroadcastDate} (İlk satır: {firstAddedItemId}) — bu liste yayına girince önceki günün BİTTİ satırları otomatik temizlenecek.");
+                }
+                catch { }
             }
 
             _lastAddedManifestKey = CurrentManifestKey;
-            await _rpc.CallAsync("playlist.verify_files", timeoutMs: 15000);
+            await _rpc.CallAsync("playlist.verify_files", timeoutMs: 45000);
             await RefreshPlaylistAsync(forceRebuild: true);
             ApplyDailySyncFilterAndSummary();
             _ctrlLog.Info("DailySync", $"Yayın listesine {added}/{orderedRows.Count} satır sırayla eklendi.");

@@ -375,7 +375,6 @@ public partial class MainWindow
             startIdx,
             _snapClipCurrentFrame + offlineFrames);
 
-        string firstNewItemId = "";
         string targetTitle = _snapPlaylist[targetIdx].Title;
         long origTargetIn = _snapPlaylist[targetIdx].InFrame;
         var batchPayload = new List<object>(_snapPlaylist.Count - targetIdx);
@@ -401,53 +400,24 @@ public partial class MainWindow
             });
         }
 
-        var batchResp = await _rpc.CallAsync("playlist.add_batch", new { items = batchPayload }, timeoutMs: 25000);
-        if (batchResp.Ok)
-        {
-            if (batchResp.Result.TryGetProperty("first_item_id", out var fidEl))
-                firstNewItemId = fidEl.GetString() ?? "";
-        }
-        else
-        {
-            for (int i = targetIdx; i < _snapPlaylist.Count; i++)
+        var (_, _, firstNewItemId, _) = await AddPlaylistItemsChunkedAsync(
+            batchPayload,
+            legacyFallbackCall: idx =>
             {
-                var src = _snapPlaylist[i];
-                RpcResponse addResp;
+                var src = _snapPlaylist[targetIdx + idx];
                 if (string.Equals(src.Type, "LIVE", StringComparison.OrdinalIgnoreCase))
                 {
-                    addResp = await _rpc.CallAsync("playlist.add_live", new
+                    return _rpc.CallAsync("playlist.add_live", new
                     {
                         title = string.IsNullOrWhiteSpace(src.Title) ? "CANLI YAYIN (SDI)" : src.Title,
                         duration_frames = src.DurationFrames,
                         logo_file = src.LogoFile ?? ""
-                    }, timeoutMs: 6000);
+                    }, timeoutMs: 10000);
                 }
-                else
-                {
-                    long inF = (i == targetIdx) ? resumeInFrame : src.InFrame;
-                    string fileRef = string.IsNullOrWhiteSpace(src.FilePath) ? src.Title : Path.GetFileName(src.FilePath);
-                    addResp = await _rpc.CallAsync("playlist.add_clip", new
-                    {
-                        path = fileRef,
-                        title = src.Title,
-                        in_frame = inF,
-                        out_frame = src.OutFrame,
-                        loop = src.Loop,
-                        logo_file = src.LogoFile ?? "",
-                        category = src.Category ?? "",
-                        allow_missing = true,
-                        expected_duration_frames = src.DurationFrames
-                    }, timeoutMs: 6000);
-                }
+                return _rpc.CallAsync("playlist.add_clip", batchPayload[idx], timeoutMs: 10000);
+            });
 
-                if (i == targetIdx && addResp.Ok && addResp.Result.TryGetProperty("item_id", out var idEl))
-                {
-                    firstNewItemId = idEl.GetString() ?? "";
-                }
-            }
-        }
-
-        await _rpc.CallAsync("playlist.verify_files", timeoutMs: 12000);
+        await _rpc.CallAsync("playlist.verify_files", timeoutMs: 30000);
 
         if (!string.IsNullOrEmpty(firstNewItemId))
         {

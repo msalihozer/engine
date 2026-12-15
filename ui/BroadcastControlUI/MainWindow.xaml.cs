@@ -1468,6 +1468,73 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Sends large playlists to BroadcastEngineService in safe 25-item atomic batches so spinning-disk MXF probing
+    /// NEVER triggers a 30s RPC timeout, while keeping strict 1..N order and live progress updates.
+    /// Automatically falls back to sequential add_clip on older Engine versions (&lt; v1.5.8).
+    /// </summary>
+    private async Task<(bool Ok, int Added, string FirstItemId, string Error)> AddPlaylistItemsChunkedAsync(
+        List<object> batchItems,
+        Action<int, int>? onProgress = null,
+        Func<int, Task<RpcResponse>>? legacyFallbackCall = null)
+    {
+        if (batchItems.Count == 0) return (true, 0, "", "");
+
+        const int chunkSize = 25;
+        int total = batchItems.Count;
+        int added = 0;
+        string firstItemId = "";
+        bool useLegacy = false;
+
+        for (int offset = 0; offset < total; offset += chunkSize)
+        {
+            int count = Math.Min(chunkSize, total - offset);
+            if (!useLegacy)
+            {
+                var slice = batchItems.GetRange(offset, count);
+                var resp = await _rpc.CallAsync("playlist.add_batch", new { items = slice }, timeoutMs: 45000);
+                if (resp.Ok)
+                {
+                    added += resp.Result.TryGetProperty("added", out var aEl) ? aEl.GetInt32() : count;
+                    if (string.IsNullOrEmpty(firstItemId) && resp.Result.TryGetProperty("first_item_id", out var fidEl))
+                        firstItemId = fidEl.GetString() ?? "";
+                    onProgress?.Invoke(Math.Min(offset + count, total), total);
+                    continue;
+                }
+                if (resp.Error.Contains("Unknown method", StringComparison.OrdinalIgnoreCase))
+                {
+                    useLegacy = true;
+                }
+                else
+                {
+                    return (false, added, firstItemId, resp.Error);
+                }
+            }
+
+            // Legacy sequential fallback (< v1.5.8)
+            for (int i = offset; i < offset + count; i++)
+            {
+                var r = legacyFallbackCall != null
+                    ? await legacyFallbackCall(i)
+                    : await _rpc.CallAsync("playlist.add_clip", batchItems[i], timeoutMs: 15000);
+                if (r.Ok)
+                {
+                    added++;
+                    if (string.IsNullOrEmpty(firstItemId) && r.Result.TryGetProperty("item_id", out var idEl))
+                        firstItemId = idEl.GetString() ?? "";
+                }
+                else if (!_rpc.IsConnected)
+                {
+                    return (false, added, firstItemId, r.Error);
+                }
+                if ((i + 1) % 10 == 0 || i + 1 == total)
+                    onProgress?.Invoke(i + 1, total);
+            }
+        }
+
+        return (true, added, firstItemId, "");
+    }
+
     private async Task LoadPlaylistFromFilePathAsync(string filePath)
     {
         if (_bulkPlaylistLoading) return;
@@ -1529,7 +1596,6 @@ public partial class MainWindow : Window
                 hadExistingItems = false;
             }
 
-            string firstAddedItemId = "";
             string lastEffectiveLogo = "";
             var batchItems = new List<object>(entries.Count);
 
@@ -1573,38 +1639,27 @@ public partial class MainWindow : Window
                 });
             }
 
-            BottomStatusLeft.Text = $"⏳ Manuel liste yükleniyor: {fileName} ({batchItems.Count} satır)...";
-            int added = 0;
-            var batchResp = await _rpc.CallAsync("playlist.add_batch", new { items = batchItems }, timeoutMs: 30000);
-            if (batchResp.Ok)
-            {
-                added = batchResp.Result.TryGetProperty("added", out var aEl) ? aEl.GetInt32() : batchItems.Count;
-                if (batchResp.Result.TryGetProperty("first_item_id", out var fidEl))
-                    firstAddedItemId = fidEl.GetString() ?? "";
-            }
-            else if (batchResp.Error.Contains("Unknown method", StringComparison.OrdinalIgnoreCase))
-            {
-                for (int i = 0; i < batchItems.Count; i++)
+            BottomStatusLeft.Text = $"⏳ Manuel liste yükleniyor: {fileName} (0/{batchItems.Count})...";
+            var (batchOk, added, firstAddedItemId, batchErr) = await AddPlaylistItemsChunkedAsync(
+                batchItems,
+                onProgress: (done, total) =>
+                {
+                    BottomStatusLeft.Text = $"⏳ Manuel liste yükleniyor: {done}/{total} ({fileName})...";
+                    if (BtnQuickManualPlaylist != null)
+                        BtnQuickManualPlaylist.Content = $"⏳ {done}/{total}";
+                },
+                legacyFallbackCall: i =>
                 {
                     var ent = entries[i];
-                    RpcResponse r = ent.IsLive
-                        ? await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames, logo_file = ent.LogoFile }, timeoutMs: 10000)
-                        : await _rpc.CallAsync("playlist.add_clip", batchItems[i], timeoutMs: 10000);
-                    if (r.Ok)
-                    {
-                        added++;
-                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var cid))
-                            firstAddedItemId = cid.GetString() ?? "";
-                    }
-                    if ((i + 1) % 15 == 0 || i + 1 == batchItems.Count)
-                    {
-                        BottomStatusLeft.Text = $"⏳ Manuel liste yükleniyor: {i + 1}/{batchItems.Count} ({fileName})...";
-                    }
-                }
-            }
-            else
+                    return ent.IsLive
+                        ? _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames, logo_file = ent.LogoFile }, timeoutMs: 15000)
+                        : _rpc.CallAsync("playlist.add_clip", batchItems[i], timeoutMs: 15000);
+                });
+
+            if (!batchOk)
             {
-                MessageBox.Show("Liste ekleme hatası: " + batchResp.Error, "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"Liste ekleme hatası ({added}/{batchItems.Count} eklendi): {batchErr}", "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+                await RefreshPlaylistAsync(forceRebuild: true);
                 return;
             }
 
@@ -1622,7 +1677,7 @@ public partial class MainWindow : Window
                 catch { /* Offline-safe: Orchestrator unreachable should not block manual load */ }
             }
 
-            await _rpc.CallAsync("playlist.verify_files", timeoutMs: 15000);
+            await _rpc.CallAsync("playlist.verify_files", timeoutMs: 45000);
             await RefreshPlaylistAsync(forceRebuild: true);
             BottomStatusLeft.Text = $"✓ Manuel liste yüklendi: {fileName} ({added}/{entries.Count} satır)";
             _ctrlLog.Info("Operator", $"Manuel liste yüklendi: {fileName} ({added}/{entries.Count} satır, temizle={clearFirst})");

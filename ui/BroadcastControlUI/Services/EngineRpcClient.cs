@@ -81,7 +81,7 @@ public sealed class EngineRpcClient : IDisposable
             }
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 1000, 30000)));
+            cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 1000, 120000)));
             var callCt = cts.Token;
 
             long id = Interlocked.Increment(ref _nextId);
