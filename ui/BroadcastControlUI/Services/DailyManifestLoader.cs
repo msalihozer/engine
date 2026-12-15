@@ -413,6 +413,38 @@ public static class DailyManifestLoader
         return res;
     }
 
+    public static DailyManifestLoadResult LoadFromLocalFile(
+        string filePath,
+        string channelCode,
+        IEnumerable<string>? availableLogoFiles = null)
+    {
+        string ext = Path.GetExtension(filePath).ToLowerInvariant();
+        DateTime dt = DateTime.Today;
+        // Try to infer DD.MM.YYYY or YYYY-MM-DD from filename (e.g. 15.12.2026_ListA.lpl)
+        var fn = Path.GetFileName(filePath);
+        var mTr = Regex.Match(fn, @"(\d{2})\.(\d{2})\.(\d{4})");
+        if (mTr.Success && int.TryParse(mTr.Groups[1].Value, out int d1) &&
+            int.TryParse(mTr.Groups[2].Value, out int m1) && int.TryParse(mTr.Groups[3].Value, out int y1))
+        {
+            try { dt = new DateTime(y1, m1, d1); } catch { }
+        }
+        else
+        {
+            var mIso = Regex.Match(fn, @"(\d{4})-(\d{2})-(\d{2})");
+            if (mIso.Success && int.TryParse(mIso.Groups[1].Value, out int y2) &&
+                int.TryParse(mIso.Groups[2].Value, out int m2) && int.TryParse(mIso.Groups[3].Value, out int d2))
+            {
+                try { dt = new DateTime(y2, m2, d2); } catch { }
+            }
+        }
+
+        if (ext == ".json")
+            return ParseManifestJson(filePath, dt, channelCode, availableLogoFiles);
+        if (ext == ".csv")
+            return ParseCsvFile(filePath, dt, channelCode, availableLogoFiles);
+        return ParseLplFallback(filePath, dt, channelCode, availableLogoFiles);
+    }
+
     private static DailyManifestLoadResult ParseLplFallback(
         string filePath,
         DateTime date,
@@ -444,25 +476,47 @@ public static class DailyManifestLoader
                 int seq = 0;
                 foreach (var it in doc.RootElement.EnumerateArray())
                 {
+                    if (it.ValueKind != JsonValueKind.Object) continue;
                     seq++;
-                    string fid = GetStr(it, "FileID");
+                    string fid = GetStr(it, "FileId");
+                    if (string.IsNullOrWhiteSpace(fid)) fid = GetStr(it, "FileID");
+                    if (string.IsNullOrWhiteSpace(fid)) fid = GetStr(it, "FileName");
                     if (string.IsNullOrWhiteSpace(fid)) fid = GetStr(it, "Title");
                     if (string.IsNullOrWhiteSpace(fid)) continue;
-                    string logo = GetStr(it, "Logo");
-                    int durSec = (int)Math.Round(GetLong(it, "Duration", 0) / 1000.0);
+
+                    string title = GetStr(it, "Title");
+                    if (string.IsNullOrWhiteSpace(title)) title = GetStr(it, "FileName");
+                    if (string.IsNullOrWhiteSpace(title)) title = fid;
+
+                    string logo = GetStr(it, "LogoName");
+                    if (string.IsNullOrWhiteSpace(logo)) logo = GetStr(it, "Logo");
+
+                    long durRaw = GetLong(it, "Duration", 0);
+                    if (durRaw <= 0 && it.TryGetProperty("MediaInfoOnServer1", out var mi1) && mi1.ValueKind == JsonValueKind.Object)
+                        durRaw = GetLong(mi1, "Duration", 0);
+                    int durSec = durRaw > 100000
+                        ? (int)Math.Round(durRaw / 1000.0)
+                        : (durRaw > 0 ? (int)Math.Round(durRaw / 25.0) : 0);
+
+                    long tc1 = GetLong(it, "Tc1", 0);
+                    long tc2 = GetLong(it, "Tc2", 0);
                     string targetFn = fid.Contains('.') ? fid : fid + ".mxf";
+                    string cat = PlaylistFileService.InferCategoryFromClipName(title, targetFn);
 
                     res.Items.Add(new DailySyncRow
                     {
                         OrderNo = seq,
                         StartTime = GetStr(it, "StartTime"),
                         DurationSec = durSec,
-                        RowType = "PROGRAM",
-                        Title = GetStr(it, "Title", fid),
+                        RowType = cat == "Reklam" ? "REKLAM" : "PROGRAM",
+                        Category = cat,
+                        Title = title,
                         LplFileId = fid,
                         TargetFileName = targetFn,
                         LogoName = logo,
-                        ResolvedLogoFile = ResolveLogoFileName(logo, availableLogoFiles)
+                        ResolvedLogoFile = ResolveLogoFileName(logo, availableLogoFiles),
+                        InFrame = tc1 > 0 ? tc1 : 0,
+                        OutFrame = tc2 > tc1 ? tc2 : -1
                     });
                 }
             }
@@ -471,7 +525,7 @@ public static class DailyManifestLoader
         catch (Exception ex)
         {
             res.Ok = false;
-            res.Error = $"LPL fallback okuma hatası: {ex.Message}";
+            res.Error = $"LPL okuma hatası: {ex.Message}";
         }
         return res;
     }

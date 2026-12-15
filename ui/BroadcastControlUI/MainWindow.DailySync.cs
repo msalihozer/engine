@@ -502,6 +502,48 @@ public partial class MainWindow
             $"Günlük liste yüklendi: {loaded.BroadcastDate} {loaded.ChannelCode} ({loaded.ManifestFileName}{csvInfo}, {loaded.Items.Count} satır)");
     }
 
+    private async void DailyLoadLocalFileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Bilgisayardan / USB'den Manuel Yayın Listesi Aç (.lpl / .json / .csv)",
+            Filter = "Libero & Yayın Listeleri (*.lpl;*.json;*.csv)|*.lpl;*.json;*.csv|Libero LPL (*.lpl)|*.lpl|Tüm Dosyalar (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        string channel = string.IsNullOrWhiteSpace(DailySyncChannelCombo.Text)
+            ? _settings.PlaylistChannelCode
+            : DailySyncChannelCombo.Text.Trim();
+
+        DailySyncSummaryText.Text = $"Manuel dosya okunuyor ({Path.GetFileName(dlg.FileName)})...";
+        DailySyncDiffBanner.Visibility = Visibility.Collapsed;
+
+        var knownLogos = _logoFiles.Select(l => l.FileName).ToList();
+        var loaded = await Task.Run(() =>
+            DailyManifestLoader.LoadFromLocalFile(dlg.FileName, channel, knownLogos));
+
+        if (!loaded.Ok || loaded.Items.Count == 0)
+        {
+            string err = string.IsNullOrWhiteSpace(loaded.Error) ? "Dosyada geçerli yayın satırı bulunamadı." : loaded.Error;
+            DailySyncSummaryText.Text = err;
+            MessageBox.Show(err, "Manuel Liste Okuma Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _currentManifest = loaded;
+        _dailyAllRows = loaded.Items;
+        _lastAddedManifestKey = "";
+        RebuildManifestClipIndex(loaded.Items);
+
+        // Check physical existence directly on 206 Engine (works even if NAS / Orchestrator are completely offline!)
+        await CheckDailyRowsAgainstEngineAsync();
+
+        ApplyDailySyncFilterAndSummary();
+        DailySyncDiffBanner.Visibility = Visibility.Visible;
+        DailySyncDiffText.Text = $"📂 Manuel dosya yüklendi: {loaded.ManifestFileName} ({loaded.Items.Count} satır) — '➕ Listeyi Ekle' ile doğrudan yayına ekleyebilirsiniz.";
+        _ctrlLog.Info("DailySync", $"Manuel liste dosyası açıldı: {loaded.ManifestFileName} ({loaded.Items.Count} satır)");
+    }
+
     private async Task CheckDailyRowsAgainstEngineAsync()
     {
         if (!_rpc.IsConnected || _dailyAllRows.Count == 0)

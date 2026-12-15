@@ -1436,35 +1436,136 @@ public partial class MainWindow : Window
         }
         var dlg = new OpenFileDialog
         {
-            Title = "Yayın Akışı (Playlist) Yükle",
-            Filter = "Tüm Yayın Listeleri (*.json;*.xml;*.lpl;*.xpl;*.m3u;*.csv;*.txt)|*.json;*.xml;*.lpl;*.xpl;*.m3u;*.csv;*.txt|Tüm Dosyalar (*.*)|*.*"
+            Title = "Manuel Yayın Akışı (Playlist) Yükle (.lpl / .json / .csv)",
+            Filter = "Libero & Yayın Listeleri (*.lpl;*.json;*.csv;*.xml;*.xpl;*.m3u;*.txt)|*.lpl;*.json;*.csv;*.xml;*.xpl;*.m3u;*.txt|Libero LPL (*.lpl)|*.lpl|Tüm Dosyalar (*.*)|*.*"
         };
         if (dlg.ShowDialog() != true) return;
+        await LoadPlaylistFromFilePathAsync(dlg.FileName);
+    }
+
+    private void PlaylistGrid_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            bool valid = files != null && files.Any(f =>
+                Path.GetExtension(f).ToLowerInvariant() is ".lpl" or ".json" or ".csv" or ".xml" or ".xpl" or ".m3u" or ".txt");
+            e.Effects = valid ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    private async void PlaylistGrid_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+        string? file = files?.FirstOrDefault(f =>
+            Path.GetExtension(f).ToLowerInvariant() is ".lpl" or ".json" or ".csv" or ".xml" or ".xpl" or ".m3u" or ".txt");
+        if (!string.IsNullOrEmpty(file))
+        {
+            e.Handled = true;
+            await LoadPlaylistFromFilePathAsync(file);
+        }
+    }
+
+    private async Task LoadPlaylistFromFilePathAsync(string filePath)
+    {
+        if (_bulkPlaylistLoading) return;
+        if (!_rpc.IsConnected)
+        {
+            MessageBox.Show("Liste yüklemek için önce Yayın Motoru (206) bağlantısı olmalıdır.", "Bağlı Değil", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
 
         _bulkPlaylistLoading = true;
+        if (BtnQuickManualPlaylist != null)
+        {
+            BtnQuickManualPlaylist.IsEnabled = false;
+            BtnQuickManualPlaylist.Content = "⏳ Yükleniyor...";
+        }
+
         try
         {
-            var entries = await Task.Run(() => PlaylistFileService.LoadFromFile(dlg.FileName, _serverClipsDir));
+            var knownLogos = _logoFiles.Select(l => l.FileName).ToList();
+            var entries = await Task.Run(() => PlaylistFileService.LoadFromFile(filePath, _serverClipsDir, knownLogos));
             if (entries.Count == 0)
             {
                 MessageBox.Show("Dosyada geçerli yayın öğesi bulunamadı.", "Boş Liste", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
+            string fileName = Path.GetFileName(filePath);
+            bool clearFirst = false;
             bool hadExistingItems = _playlist.Count > 0;
+
+            if (hadExistingItems)
+            {
+                var choice = MessageBox.Show(
+                    $"'{fileName}' dosyasında {entries.Count} satır bulundu.\n\n" +
+                    $"• EVET  → Mevcut listenin ALTINA ekle (önerilen)\n" +
+                    $"• HAYIR → Mevcut listeyi TEMİZLE ve bu listeyi sıfırdan yükle\n" +
+                    $"• İPTAL → Vazgeç",
+                    "Manuel Liste Yükleme",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.Yes);
+                if (choice == MessageBoxResult.Cancel) return;
+                clearFirst = (choice == MessageBoxResult.No);
+            }
+            else
+            {
+                var okLoad = MessageBox.Show(
+                    $"'{fileName}' dosyası ({entries.Count} satır) yayın motoruna yüklensin mi?",
+                    "Manuel Liste Yükleme",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.Yes);
+                if (okLoad != MessageBoxResult.Yes) return;
+            }
+
+            if (clearFirst)
+            {
+                await _rpc.CallAsync("playlist.clear", timeoutMs: 8000);
+                hadExistingItems = false;
+            }
+
             string firstAddedItemId = "";
+            string lastEffectiveLogo = "";
             var batchItems = new List<object>(entries.Count);
+
             foreach (var ent in entries)
             {
-                string logo = !string.IsNullOrEmpty(ent.LogoFile)
-                    ? ent.LogoFile
-                    : LiberoMamService.SuggestLogoForItem(ent.Title, ent.Category, _settings.AutoAssignLogoByCategory);
+                string emitLogo;
+                if (ent.HasExplicitLogoSchedule)
+                {
+                    // Libero .lpl files already mark exact logo transition points — preserve them cleanly!
+                    emitLogo = ent.LogoFile;
+                }
+                else
+                {
+                    string desiredLogo = !string.IsNullOrEmpty(ent.LogoFile)
+                        ? ent.LogoFile
+                        : LiberoMamService.SuggestLogoForItem(ent.Title, ent.Category, _settings.AutoAssignLogoByCategory);
+                    if (!string.IsNullOrWhiteSpace(desiredLogo) &&
+                        !string.Equals(desiredLogo, lastEffectiveLogo, StringComparison.OrdinalIgnoreCase))
+                    {
+                        emitLogo = desiredLogo;
+                        lastEffectiveLogo = desiredLogo;
+                    }
+                    else
+                    {
+                        emitLogo = "";
+                    }
+                }
+
                 batchItems.Add(new
                 {
                     is_live = ent.IsLive,
                     path = ent.FilePath,
                     title = ent.Title,
-                    logo_file = logo,
+                    in_frame = ent.InFrame,
+                    out_frame = ent.OutFrame,
+                    logo_file = emitLogo,
                     category = ent.Category,
                     loop = ent.Loop,
                     allow_missing = true,
@@ -1472,7 +1573,7 @@ public partial class MainWindow : Window
                 });
             }
 
-            BottomStatusLeft.Text = $"⏳ Liste yükleniyor ({batchItems.Count} öğe)...";
+            BottomStatusLeft.Text = $"⏳ Manuel liste yükleniyor: {fileName} ({batchItems.Count} satır)...";
             int added = 0;
             var batchResp = await _rpc.CallAsync("playlist.add_batch", new { items = batchItems }, timeoutMs: 30000);
             if (batchResp.Ok)
@@ -1483,39 +1584,21 @@ public partial class MainWindow : Window
             }
             else if (batchResp.Error.Contains("Unknown method", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var ent in entries)
+                for (int i = 0; i < batchItems.Count; i++)
                 {
-                    if (ent.IsLive)
+                    var ent = entries[i];
+                    RpcResponse r = ent.IsLive
+                        ? await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames, logo_file = ent.LogoFile }, timeoutMs: 10000)
+                        : await _rpc.CallAsync("playlist.add_clip", batchItems[i], timeoutMs: 10000);
+                    if (r.Ok)
                     {
-                        var r = await _rpc.CallAsync("playlist.add_live", new { title = ent.Title, duration_frames = ent.DurationFrames }, timeoutMs: 10000);
-                        if (r.Ok)
-                        {
-                            added++;
-                            if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var lid))
-                                firstAddedItemId = lid.GetString() ?? "";
-                        }
+                        added++;
+                        if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var cid))
+                            firstAddedItemId = cid.GetString() ?? "";
                     }
-                    else
+                    if ((i + 1) % 15 == 0 || i + 1 == batchItems.Count)
                     {
-                        string logo = !string.IsNullOrEmpty(ent.LogoFile)
-                            ? ent.LogoFile
-                            : LiberoMamService.SuggestLogoForItem(ent.Title, ent.Category, _settings.AutoAssignLogoByCategory);
-                        var r = await _rpc.CallAsync("playlist.add_clip", new
-                        {
-                            path = ent.FilePath,
-                            title = ent.Title,
-                            logo_file = logo,
-                            category = ent.Category,
-                            loop = ent.Loop,
-                            allow_missing = true,
-                            expected_duration_frames = ent.DurationFrames
-                        }, timeoutMs: 10000);
-                        if (r.Ok)
-                        {
-                            added++;
-                            if (string.IsNullOrEmpty(firstAddedItemId) && r.Result.TryGetProperty("item_id", out var cid))
-                                firstAddedItemId = cid.GetString() ?? "";
-                        }
+                        BottomStatusLeft.Text = $"⏳ Manuel liste yükleniyor: {i + 1}/{batchItems.Count} ({fileName})...";
                     }
                 }
             }
@@ -1527,16 +1610,22 @@ public partial class MainWindow : Window
 
             if (hadExistingItems && !string.IsNullOrEmpty(firstAddedItemId) && _orch != null && _orch.IsConfigured)
             {
-                await _orch.RegisterRolloverBoundaryAsync(
-                    _settings.PlaylistChannelCode,
-                    DateTime.Today.ToString("yyyy-MM-dd"),
-                    Path.GetFileName(dlg.FileName),
-                    firstAddedItemId,
-                    added);
+                try
+                {
+                    await _orch.RegisterRolloverBoundaryAsync(
+                        _settings.PlaylistChannelCode,
+                        DateTime.Today.ToString("yyyy-MM-dd"),
+                        fileName,
+                        firstAddedItemId,
+                        added);
+                }
+                catch { /* Offline-safe: Orchestrator unreachable should not block manual load */ }
             }
+
             await _rpc.CallAsync("playlist.verify_files", timeoutMs: 15000);
             await RefreshPlaylistAsync(forceRebuild: true);
-            _ctrlLog.Info("Operator", $"Liste yüklendi: {Path.GetFileName(dlg.FileName)} ({added} öğe)");
+            BottomStatusLeft.Text = $"✓ Manuel liste yüklendi: {fileName} ({added}/{entries.Count} satır)";
+            _ctrlLog.Info("Operator", $"Manuel liste yüklendi: {fileName} ({added}/{entries.Count} satır, temizle={clearFirst})");
         }
         catch (Exception ex)
         {
@@ -1545,6 +1634,11 @@ public partial class MainWindow : Window
         finally
         {
             _bulkPlaylistLoading = false;
+            if (BtnQuickManualPlaylist != null)
+            {
+                BtnQuickManualPlaylist.IsEnabled = true;
+                BtnQuickManualPlaylist.Content = "📂  Liste Yükle (.lpl)";
+            }
         }
     }
 

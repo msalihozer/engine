@@ -410,9 +410,12 @@
                     <Border x:Name="ActiveCgQuickStrip" Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,7" Margin="0,0,0,8">
                         <StackPanel>
                             <DockPanel LastChildFill="True">
-                                <!-- Right: Big Canlı Ekran Button + Audio -->
+                                <!-- Right: Manual Playlist Load (.lpl) + Big Canlı Ekran Button -->
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                                     <Button x:Name="HeadphoneBtn" Content="🔇" Visibility="Collapsed" Style="{StaticResource HeroActionBtn}" Height="40" Padding="11,0" FontSize="14" Margin="0,0,6,0" Click="HeadphoneBtn_Click" ToolTip="Program sesini dinle / sustur"/>
+                                    <Button x:Name="BtnQuickManualPlaylist" Content="📂  Liste Yükle (.lpl)" Style="{StaticResource HeroActionBtn}"
+                                            Background="#0F766E" Foreground="White" BorderBrush="#2DD4BF" Height="40" Padding="14,0" FontSize="12.5" FontWeight="Bold" Margin="0,0,8,0"
+                                            Click="LoadPlaylistBtn_Click" ToolTip="Bağlantı olmasa bile bilgisayardan / USB'den manuel .lpl, .json, .csv yayın listesi yükle (listeye sürükle-bırak da çalışır)"/>
                                     <Button x:Name="ToggleProgramMonitorBtn" Content="📺  Canlı Ekran" Style="{StaticResource HeroActionBtn}"
                                             Background="#1D4ED8" Foreground="White" BorderBrush="#60A5FA" Height="40" Padding="16,0" FontSize="13" FontWeight="Bold"
                                             Click="ToggleProgramMonitorBtn_Click" ToolTip="Yayını etkilemeyen canlı SDI ön izleme ekranını aç / kapat"/>
@@ -510,6 +513,7 @@
                                       BorderThickness="0"
                                       HorizontalGridLinesBrush="{DynamicResource GridLineBrush}" VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
                                       FontSize="13.5" RowHeight="38"
+                                      AllowDrop="True" PreviewDragOver="PlaylistGrid_PreviewDragOver" Drop="PlaylistGrid_Drop"
                                       SelectionChanged="PlaylistGrid_SelectionChanged"
                                       MouseDoubleClick="PlaylistGrid_MouseDoubleClick">
                     <DataGrid.ContextMenu>
@@ -880,7 +884,7 @@
                                                 <Button x:Name="DailyTransferMissingBtn" Content="🚀 Eksikleri Aktar" Style="{StaticResource McrButton}" Background="#D97706" Foreground="White" BorderBrush="#FBBF24" Margin="0,0,3,0" Padding="5,6" FontSize="11" FontWeight="SemiBold" Click="DailyEnqueueMissingBtn_Click"/>
                                                 <Button x:Name="DailyAddListBtn" Content="➕ Listeyi Ekle" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Margin="2,0,2,0" Padding="5,6" FontSize="11" FontWeight="SemiBold" Click="DailyLoadToEngineBtn_Click"/>
                                                 <Button Content="🔄 Yenile" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#60A5FA" Margin="2,0,2,0" Padding="5,6" FontSize="11" Click="DailyRefreshTransfersBtn_Click"/>
-                                                <Button Content="📂 Dosyadan" Style="{StaticResource McrButton}" Padding="5,6" FontSize="11" Margin="3,0,0,0" Click="LoadPlaylistBtn_Click" ToolTip="Harici .lpl / .csv / .mxf dosyasından manuel liste yükle"/>
+                                                <Button Content="📂 Dosyadan (.lpl)" Style="{StaticResource McrButton}" Background="#0F766E" Foreground="White" BorderBrush="#2DD4BF" Padding="5,6" FontSize="11" FontWeight="SemiBold" Margin="3,0,0,0" Click="DailyLoadLocalFileBtn_Click" ToolTip="NAS/Merkez bağlantısı olmadan bilgisayardan .lpl / .json / .csv açıp 206'da kontrol et ve ekle"/>
                                             </UniformGrid>
                                             <Border x:Name="DailySyncDiffBanner" Visibility="Collapsed" Background="{DynamicResource BannerWarnBg}" BorderBrush="{DynamicResource BannerWarnBorder}" BorderThickness="1" CornerRadius="3" Padding="6,4" Margin="0,0,0,5">
                                                 <TextBlock x:Name="DailySyncDiffText" Text="" FontSize="10" Foreground="{DynamicResource BannerWarnFg}" TextWrapping="Wrap"/>
