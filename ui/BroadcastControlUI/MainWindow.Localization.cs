@@ -366,7 +366,9 @@ public partial class MainWindow
         CtxPaste.Header = en ? "📌 Paste (Ctrl+V)" : "📌 Yapıştır (Ctrl+V)";
         CtxDelete.Header = en ? "🗑 Delete (Del)" : "🗑 Sil (Del)";
         CtxInsertLive.Header = en ? "🔴 Add Live (SDI)" : "🔴 Canlı Yayın (LIVE) Ekle";
-        CtxTransferClip.Header = en ? "🚀 Transfer File to 206" : "🚀 Dosyayı Transfer Et";
+        CtxTransferClip.Header = en ? "🚀 Transfer Selected File to 206" : "🚀 Seçili Dosyayı Transfer Et";
+        if (CtxTransferAllMissing != null)
+            CtxTransferAllMissing.Header = en ? "📦 Transfer All Missing in Rundown" : "📦 Listedeki Tüm Eksikleri Otomatik Çek";
         CtxPreviewClip.Header = en ? "🎬 Preview & Trim Clip" : "🎬 Ön İzle & Trim Yap";
         CtxProps.Header = en ? "📋 Properties" : "📋 Özellikleri Aç";
         CtxCue.Header = en ? "▼ CUE as Next Item" : "▼ Sıradaki Olarak CUE Et (Kafaya Al)";

@@ -1029,6 +1029,32 @@ public partial class MainWindow
                 : (IsEnglish ? "🔖 Mark for Countdown (Ctrl+M)" : "🔖 İşaretle (Mark / Kalan Süre) — Ctrl+M");
         }
 
+        // Always count unique missing clips across the ENTIRE rundown so bulk-transfer works from any right-click
+        int totalUniqueMissing = _playlist
+            .Where(x => x.Type != "LIVE" && (x.FileMissing || x.State == "ERROR") && !string.IsNullOrWhiteSpace(x.FilePath))
+            .Select(x => Path.GetFileName(x.FilePath))
+            .Where(fn => !string.IsNullOrWhiteSpace(fn))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+
+        if (CtxTransferAllMissing != null)
+        {
+            if (totalUniqueMissing > 0)
+            {
+                CtxTransferAllMissing.IsEnabled = true;
+                CtxTransferAllMissing.Header = IsEnglish
+                    ? $"📦 Auto-Transfer All Missing in List ({totalUniqueMissing} clips)"
+                    : $"📦 Listedeki Tüm Eksikleri Otomatik Çek ({totalUniqueMissing} klip)";
+            }
+            else
+            {
+                CtxTransferAllMissing.IsEnabled = false;
+                CtxTransferAllMissing.Header = IsEnglish
+                    ? "✓ No Missing Files in Rundown"
+                    : "✓ Listede Eksik Dosya Yok";
+            }
+        }
+
         var clips = selAll
             .Where(x => x.Type != "LIVE" && !string.IsNullOrWhiteSpace(x.FilePath))
             .ToList();
@@ -1036,22 +1062,22 @@ public partial class MainWindow
         if (clips.Count == 0)
         {
             CtxTransferClip.IsEnabled = false;
-            CtxTransferClip.Header = IsEnglish ? "🚀 Transfer File (Select a clip)" : "🚀 Dosyayı Transfer Et (Klip seçin)";
+            CtxTransferClip.Header = IsEnglish ? "🚀 Transfer Selected File (Select a clip)" : "🚀 Seçili Dosyayı Transfer Et (Klip seçin)";
             return;
         }
 
-        int missingCount = clips.Count(x => x.FileMissing);
+        int missingCount = clips.Count(x => x.FileMissing || x.State == "ERROR");
         if (missingCount == 0)
         {
             CtxTransferClip.IsEnabled = false;
-            CtxTransferClip.Header = IsEnglish ? "✓ File Already on Server (No Transfer Needed)" : "✓ Dosya Sunucuda Mevcut (Transfer Gerekmez)";
+            CtxTransferClip.Header = IsEnglish ? "✓ Selected File Already on Server" : "✓ Seçili Dosya Sunucuda Mevcut (Transfer Gerekmez)";
         }
         else
         {
             CtxTransferClip.IsEnabled = true;
             CtxTransferClip.Header = missingCount == 1
-                ? (IsEnglish ? "🚀 Transfer File to 206" : "🚀 Dosyayı Transfer Et")
-                : (IsEnglish ? $"🚀 Transfer Missing Files ({missingCount})" : $"🚀 Eksik Dosyaları Transfer Et ({missingCount})");
+                ? (IsEnglish ? "🚀 Transfer Selected File to 206" : "🚀 Seçili Dosyayı Transfer Et")
+                : (IsEnglish ? $"🚀 Transfer Selected Missing Files ({missingCount})" : $"🚀 Seçili Eksikleri Transfer Et ({missingCount})");
         }
     }
 
@@ -1068,6 +1094,53 @@ public partial class MainWindow
             return;
         }
 
+        // Dosya 206 sunucusunda zaten var ise transfer yapma!
+        var targets = selected.Where(x => x.FileMissing || x.State == "ERROR").ToList();
+        if (targets.Count == 0)
+        {
+            BottomStatusLeft.Text = "✓ Seçili dosya(lar) 206 yayın sunucusunda zaten mevcut — transfer yapılmadı.";
+            return;
+        }
+
+        await QueuePlaylistItemsForTransferAsync(targets, resolvePathsLocally: targets.Count <= 5);
+    }
+
+    private async void TransferAllMissingPlaylistItems_Click(object sender, RoutedEventArgs e)
+    {
+        var missingAll = _playlist
+            .Where(x => x.Type != "LIVE" && (x.FileMissing || x.State == "ERROR") && !string.IsNullOrWhiteSpace(x.FilePath))
+            .ToList();
+
+        if (missingAll.Count == 0)
+        {
+            BottomStatusLeft.Text = "✓ Yayın listesinde eksik dosya yok.";
+            return;
+        }
+
+        // Deduplicate by filename while keeping the earliest scheduled row first
+        var uniqueTargets = missingAll
+            .GroupBy(x => Path.GetFileName(x.FilePath), StringComparer.OrdinalIgnoreCase)
+            .Where(g => !string.IsNullOrWhiteSpace(g.Key))
+            .Select(g => g.First())
+            .ToList();
+
+        if (uniqueTargets.Count > 1)
+        {
+            var ask = MessageBox.Show(
+                $"Yayın listesinde {uniqueTargets.Count} adet benzersiz eksik klip ({missingAll.Count} satır) bulundu.\n\n" +
+                $"Tamamı otomatik transfer kuyruğuna alınıp sağdaki '🚀 Transfer' panelinde takip edilsin mi?",
+                "Listedeki Eksikleri Otomatik Çek",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.Yes);
+            if (ask != MessageBoxResult.Yes) return;
+        }
+
+        await QueuePlaylistItemsForTransferAsync(uniqueTargets, resolvePathsLocally: uniqueTargets.Count <= 5);
+    }
+
+    private async Task QueuePlaylistItemsForTransferAsync(List<PlaylistItemDto> targets, bool resolvePathsLocally)
+    {
         if (_orch == null || !_orch.IsConfigured)
         {
             MessageBox.Show("Merkez Orchestrator / Transfer API anahtarı (CONTROLLER_API_KEY) ayarlı değil.\nAyarlar panelinden kontrol edin.",
@@ -1075,18 +1148,20 @@ public partial class MainWindow
             return;
         }
 
-        // Dosya 206 sunucusunda zaten var ise transfer yapma!
-        var targets = selected.Where(x => x.FileMissing).ToList();
-        if (targets.Count == 0)
-        {
-            BottomStatusLeft.Text = "✓ Seçili dosya(lar) 206 yayın sunucusunda zaten mevcut — transfer yapılmadı.";
-            return;
-        }
+        // Deduplicate by filename so repeated spots/intros aren't queued multiple times
+        var deduped = targets
+            .Where(x => !string.IsNullOrWhiteSpace(x.FilePath))
+            .GroupBy(x => Path.GetFileName(x.FilePath), StringComparer.OrdinalIgnoreCase)
+            .Where(g => !string.IsNullOrWhiteSpace(g.Key))
+            .Select(g => g.First())
+            .ToList();
 
-        BottomStatusLeft.Text = $"🚀 Transfer hazırlanıyor ({targets.Count} klip için kaynak yol çözülüyor)...";
-        var rowsToQueue = new List<DailySyncRow>();
+        if (deduped.Count == 0) return;
 
-        foreach (var it in targets)
+        BottomStatusLeft.Text = $"🚀 Transfer kuyruğu hazırlanıyor ({deduped.Count} benzersiz eksik klip)...";
+        var rowsToQueue = new List<DailySyncRow>(deduped.Count);
+
+        foreach (var it in deduped)
         {
             string fn = Path.GetFileName(it.FilePath);
             if (string.IsNullOrWhiteSpace(fn)) continue;
@@ -1111,8 +1186,9 @@ public partial class MainWindow
                 if (expectedSize <= 0) expectedSize = manifestRow.ExpectedSizeBytes;
             }
 
-            // If we still don't have MAM ID or source hint, resolve from 172.30.6.70 Archive / Libero MAM DB
-            if (!mamId.HasValue && string.IsNullOrWhiteSpace(sourceHint))
+            // For single/small selections, optionally pre-resolve path locally; for bulk lists,
+            // 202 Transfer Service resolves MAM SQL + 172.30.6.70 Archive directly in parallel without UI lag!
+            if (resolvePathsLocally && !mamId.HasValue && string.IsNullOrWhiteSpace(sourceHint))
             {
                 var (resolvedPath, _) = await ResolvePreviewFromArchiveOrMamAsync(fn, it.NameText, null, null, manifestRow: manifestRow);
                 if (!string.IsNullOrWhiteSpace(resolvedPath))
@@ -1227,7 +1303,12 @@ public partial class MainWindow
         if (IsToolWindowOpen("DAILYSYNC"))
             _ = RefreshDailyTransferStatusesAsync();
 
+        // Automatically open right-hand Transfer panel so operator sees queued/active jobs live!
+        if (!IsToolWindowOpen("TRANSFERS") && !_floatingWindows.ContainsKey("TRANSFERS"))
+            await OpenToolWindowAsync("TRANSFERS");
+
         await RefreshTransferMonitorAsync();
+        _ = RefreshTransferLogsAsync();
         var trackedNames = rows.Select(r => r.TargetFileName).Distinct(StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var trackedIds = jobs.Select(j => j.Id).ToHashSet();
         _ = TrackManualTransfersAsync(bDate, channel, trackedIds, trackedNames);
@@ -2087,8 +2168,9 @@ public partial class MainWindow
 
                 if (anyNewlyDone && _rpc.IsConnected)
                 {
-                    await _rpc.CallAsync("playlist.verify_files");
-                    await RefreshPlaylistAsync();
+                    await _rpc.CallAsync("playlist.verify_files", timeoutMs: 30000);
+                    await RefreshPlaylistAsync(forceRebuild: true);
+                    await RefreshTransferMonitorAsync();
                     if (IsToolWindowOpen("PROPERTIES")) PopulateSelectedItemProperties();
                 }
 

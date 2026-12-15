@@ -529,7 +529,9 @@
                             <Separator/>
                             <MenuItem x:Name="CtxInsertLive" Header="🔴 Canlı Yayın (LIVE) Ekle"
                                       Background="#991B1B" Foreground="#FFFFFF" FontWeight="Bold" Click="InsertLiveBelowBtn_Click"/>
-                            <MenuItem x:Name="CtxTransferClip" Header="🚀 Dosyayı Transfer Et" FontWeight="SemiBold" Click="TransferSelectedPlaylistItems_Click"/>
+                            <MenuItem x:Name="CtxTransferClip" Header="🚀 Seçili Dosyayı Transfer Et" FontWeight="SemiBold" Click="TransferSelectedPlaylistItems_Click"/>
+                            <MenuItem x:Name="CtxTransferAllMissing" Header="📦 Listedeki Tüm Eksikleri Otomatik Çek"
+                                      Background="#B45309" Foreground="#FFFFFF" FontWeight="Bold" Click="TransferAllMissingPlaylistItems_Click"/>
                             <Separator/>
                             <MenuItem x:Name="CtxPreviewClip" Header="🎬 Ön İzle &amp; Trim Yap" Click="PreviewSelectedPlaylistItem_Click"/>
                             <MenuItem x:Name="CtxProps" Header="📋 Özellikleri Aç" Click="OpenPropsForSelected_Click"/>
