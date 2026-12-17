@@ -882,11 +882,12 @@
                                         </Border>
 
                                         <StackPanel Grid.Row="2">
-                                            <UniformGrid Columns="4" Margin="0,0,0,5">
-                                                <Button x:Name="DailyTransferMissingBtn" Content="🚀 Eksikleri Aktar" Style="{StaticResource McrButton}" Background="#D97706" Foreground="White" BorderBrush="#FBBF24" Margin="0,0,3,0" Padding="5,6" FontSize="11" FontWeight="SemiBold" Click="DailyEnqueueMissingBtn_Click"/>
-                                                <Button x:Name="DailyAddListBtn" Content="➕ Listeyi Ekle" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Margin="2,0,2,0" Padding="5,6" FontSize="11" FontWeight="SemiBold" Click="DailyLoadToEngineBtn_Click"/>
-                                                <Button Content="🔄 Yenile" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#60A5FA" Margin="2,0,2,0" Padding="5,6" FontSize="11" Click="DailyRefreshTransfersBtn_Click"/>
-                                                <Button Content="📂 Dosyadan (.lpl)" Style="{StaticResource McrButton}" Background="#0F766E" Foreground="White" BorderBrush="#2DD4BF" Padding="5,6" FontSize="11" FontWeight="SemiBold" Margin="3,0,0,0" Click="DailyLoadLocalFileBtn_Click" ToolTip="NAS/Merkez bağlantısı olmadan bilgisayardan .lpl / .json / .csv açıp 206'da kontrol et ve ekle"/>
+                                            <UniformGrid Columns="5" Margin="0,0,0,5">
+                                                <Button x:Name="DailyTransferMissingBtn" Content="🚀 Eksikleri Aktar" Style="{StaticResource McrButton}" Background="#D97706" Foreground="White" BorderBrush="#FBBF24" Margin="0,0,2,0" Padding="4,6" FontSize="10.5" FontWeight="SemiBold" Click="DailyEnqueueMissingBtn_Click"/>
+                                                <Button x:Name="DailyAddListBtn" Content="➕ Listeyi Ekle" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Margin="2,0,2,0" Padding="4,6" FontSize="10.5" FontWeight="SemiBold" Click="DailyLoadToEngineBtn_Click"/>
+                                                <Button Content="🔄 Yenile" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#60A5FA" Margin="2,0,2,0" Padding="4,6" FontSize="10.5" Click="DailyRefreshTransfersBtn_Click"/>
+                                                <Button Content="📂 Dosyadan" Style="{StaticResource McrButton}" Background="#0F766E" Foreground="White" BorderBrush="#2DD4BF" Padding="4,6" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,2,0" Click="DailyLoadLocalFileBtn_Click" ToolTip="NAS/Merkez bağlantısı olmadan bilgisayardan .lpl / .json / .csv açıp 206'da kontrol et ve ekle"/>
+                                                <Button x:Name="DailyCleanupClipsBtn" Content="🧹 Disk Temizle" Style="{StaticResource McrButton}" Background="#6D28D9" Foreground="White" BorderBrush="#A78BFA" Padding="4,6" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,0,0" Click="CleanupUnusedClipsBtn_Click" ToolTip="Bugün/yarın listesinde veya yayında OLMAYAN eski klipleri analiz et ve kontrollü temizle"/>
                                             </UniformGrid>
                                             <Border x:Name="DailySyncDiffBanner" Visibility="Collapsed" Background="{DynamicResource BannerWarnBg}" BorderBrush="{DynamicResource BannerWarnBorder}" BorderThickness="1" CornerRadius="3" Padding="6,4" Margin="0,0,0,5">
                                                 <TextBlock x:Name="DailySyncDiffText" Text="" FontSize="10" Foreground="{DynamicResource BannerWarnFg}" TextWrapping="Wrap"/>
@@ -1097,19 +1098,22 @@
                                             </StackPanel>
                                         </Border>
 
-                                        <!-- 2. DURDURMA / İPTAL / TEKRAR DENE KONTROL ÇUBUĞU -->
-                                        <UniformGrid Columns="4" Margin="0,0,0,6">
-                                            <Button x:Name="BtnCancelSelectedTransfer" Content="⏹ Seçiliyi İptal Et" Style="{StaticResource McrButton}"
-                                                    Background="#991B1B" Foreground="White" BorderBrush="#F87171" Padding="5,6" FontSize="11" FontWeight="Bold" Margin="0,0,4,0"
+                                        <!-- 2. DURDURMA / İPTAL / TEKRAR DENE / TEMİZLE KONTROL ÇUBUĞU -->
+                                        <UniformGrid Columns="5" Margin="0,0,0,6">
+                                            <Button x:Name="BtnCancelSelectedTransfer" Content="⏹ İptal Et" Style="{StaticResource McrButton}"
+                                                    Background="#991B1B" Foreground="White" BorderBrush="#F87171" Padding="4,6" FontSize="10.5" FontWeight="Bold" Margin="0,0,2,0"
                                                     Click="CancelSelectedTransferBtn_Click" ToolTip="Seçili aktif veya sıradaki transferi durdurur / iptal eder (TRF-402)"/>
-                                            <Button x:Name="BtnRetrySelectedTransfer" Content="🔄 Tekrar Dene" Style="{StaticResource McrButton}"
-                                                    Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Padding="5,6" FontSize="11" FontWeight="SemiBold" Margin="2,0,2,0"
+                                            <Button x:Name="BtnRetrySelectedTransfer" Content="🔄 Tekrar" Style="{StaticResource McrButton}"
+                                                    Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Padding="4,6" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,2,0"
                                                     Click="RetrySelectedTransferBtn_Click" ToolTip="Hatalı veya iptal edilmiş seçili transferi yeniden kuyruğa alır"/>
-                                            <Button x:Name="BtnCancelAllTransfers" Content="⛔ Tümünü Durdur" Style="{StaticResource McrButton}"
-                                                    Background="#7F1D1D" Foreground="White" BorderBrush="#EF4444" Padding="5,6" FontSize="11" FontWeight="Bold" Margin="2,0,2,0"
+                                            <Button x:Name="BtnCancelAllTransfers" Content="⛔ Tümünü Dur." Style="{StaticResource McrButton}"
+                                                    Background="#7F1D1D" Foreground="White" BorderBrush="#EF4444" Padding="4,6" FontSize="10.5" FontWeight="Bold" Margin="2,0,2,0"
                                                     Click="CancelAllActiveTransfersBtn_Click" ToolTip="Çalışan ve sırada bekleyen TÜM transferleri iptal eder"/>
+                                            <Button x:Name="BtnClearFinishedTransfers" Content="🧹 Temizle" Style="{StaticResource McrButton}"
+                                                    Background="#475569" Foreground="White" BorderBrush="#94A3B8" Padding="4,6" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,2,0"
+                                                    Click="ClearFinishedTransfersBtn_Click" ToolTip="Tamamlanmış, iptal edilmiş ve hatalı kayıtları transfer alanından temizler (aktif aktarımlara dokunmaz)"/>
                                             <Button Content="↻ Yenile" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#60A5FA"
-                                                    Padding="5,6" FontSize="11" Margin="4,0,0,0" Click="RefreshTransfersPanelBtn_Click"/>
+                                                    Padding="4,6" FontSize="10.5" Margin="2,0,0,0" Click="RefreshTransfersPanelBtn_Click"/>
                                         </UniformGrid>
 
                                         <!-- 3. FİLTRE ÇUBUĞU -->

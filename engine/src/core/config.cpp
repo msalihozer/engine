@@ -46,6 +46,9 @@ EngineConfig EngineConfig::LoadFromFile(const std::string& path, std::string* er
         if (auto* v = hw->Find("sdi_output_mirror_channel")) cfg.sdi_output_mirror_channel = static_cast<int>(v->AsInt(cfg.sdi_output_mirror_channel));
         if (auto* v = hw->Find("sdi_input_channel")) cfg.sdi_input_channel = static_cast<int>(v->AsInt(cfg.sdi_input_channel));
         if (auto* v = hw->Find("sdi_input_secondary_channel")) cfg.sdi_input_secondary_channel = static_cast<int>(v->AsInt(cfg.sdi_input_secondary_channel));
+        if (auto* v = hw->Find("shared_card_mode")) cfg.shared_card_mode = v->AsBool(cfg.shared_card_mode);
+        if (auto* v = hw->Find("card_clock_master")) cfg.card_clock_master = v->AsBool(cfg.card_clock_master);
+        if (auto* v = hw->Find("shared_live_input_shm")) cfg.shared_live_input_shm = v->AsString(cfg.shared_live_input_shm);
         if (auto* v = hw->Find("reference_source")) cfg.reference_source = v->AsString(cfg.reference_source);
         if (auto* v = hw->Find("pixel_format")) {
             cfg.format.pixel_format = (v->AsString("UYVY") == "V210") ? PixelFormat::V210_10BIT : PixelFormat::UYVY_8BIT;
@@ -182,6 +185,9 @@ bool EngineConfig::SaveToFile(const std::string& path, std::string* error_out) c
     hw["sdi_output_mirror_channel"] = sdi_output_mirror_channel;
     hw["sdi_input_channel"] = sdi_input_channel;
     hw["sdi_input_secondary_channel"] = sdi_input_secondary_channel;
+    hw["shared_card_mode"] = shared_card_mode;
+    hw["card_clock_master"] = card_clock_master;
+    hw["shared_live_input_shm"] = shared_live_input_shm;
     hw["reference_source"] = reference_source;
     hw["pixel_format"] = (format.pixel_format == PixelFormat::V210_10BIT) ? "V210" : "UYVY";
     hw["bypass_relay_on_shutdown"] = bypass_relay_on_shutdown;

@@ -18,9 +18,39 @@
 #include <avrt.h>
 #endif
 
+#include <chrono>
 #include <cstring>
 
 namespace broadcast {
+
+namespace {
+#ifdef _WIN32
+constexpr uint32_t kLiveSdiShmMagic = 0x53444933u; // 'SDI3'
+constexpr size_t kLiveSdiMaxVideoBytes = 1920u * 1080u * 4u; // Covers 8-bit UYVY (4.14 MB) & 10-bit V210 (5.53 MB)
+constexpr size_t kLiveSdiMaxAudioBytes = 2048u * 16u * sizeof(int32_t); // Up to 16ch 48kHz @ 25fps
+
+struct LiveSdiShmSlot {
+    uint64_t frame_seq;
+    uint32_t video_bytes;
+    uint32_t audio_samples;
+    uint32_t audio_channels;
+    uint32_t reserved;
+    uint8_t video_data[kLiveSdiMaxVideoBytes];
+    uint8_t audio_data[kLiveSdiMaxAudioBytes];
+};
+
+struct LiveSdiShmBlock {
+    uint32_t magic;
+    uint32_t version;
+    std::atomic<uint32_t> active_slot;
+    std::atomic<uint32_t> sdi_locked;
+    std::atomic<uint64_t> frame_seq;
+    uint32_t width;
+    uint32_t height;
+    LiveSdiShmSlot slots[2];
+};
+#endif
+} // namespace
 
 struct AjaNtv2Backend::Impl {
 #ifdef BROADCAST_ENABLE_AJA
@@ -40,6 +70,12 @@ struct AjaNtv2Backend::Impl {
     bool has_mirror_output = false;
     bool has_capture_channel = false;
     bool has_secondary_input = false;
+    bool shared_live_publisher = false;
+    bool shared_live_subscriber = false;
+#ifdef _WIN32
+    HANDLE live_shm_handle = nullptr;
+    LiveSdiShmBlock* live_shm = nullptr;
+#endif
 };
 
 AjaNtv2Backend::AjaNtv2Backend() : impl_(std::make_unique<Impl>()) {}
@@ -114,54 +150,84 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
 
     const NTV2Standard ntv2_std = ::GetNTV2StandardFromVideoFormat(impl_->ntv2_format);
 
-    // Inspect previous card owner & take exclusive OEM control (prevents AJA Control Panel / AJAAgent interference!)
-    ULWord prev_sig = 0;
-    int32_t prev_pid = 0;
-    impl_->card.GetStreamingApplication(prev_sig, prev_pid);
-    if (prev_sig != 0 || prev_pid != 0) {
-        char sig_str[5] = {
-            static_cast<char>((prev_sig >> 24) & 0xFF),
-            static_cast<char>((prev_sig >> 16) & 0xFF),
-            static_cast<char>((prev_sig >> 8) & 0xFF),
-            static_cast<char>(prev_sig & 0xFF),
-            '\0'
-        };
-        BC_LOG_WARN("AjaNtv2", "Previous AJA card owner detected: sig='" + std::string(sig_str) +
-                               "' pid=" + std::to_string(prev_pid) + " — taking exclusive OEM control.");
-    }
+    impl_->shared_live_publisher = (impl_->has_capture_channel && !config_.shared_live_input_shm.empty());
+    impl_->shared_live_subscriber = (!impl_->has_capture_channel && !config_.shared_live_input_shm.empty());
+
+    const bool shared_mode = config_.shared_card_mode;
+    const bool is_clock_master = !shared_mode || config_.card_clock_master;
+
 #ifdef _WIN32
     impl_->app_pid = static_cast<int32_t>(GetCurrentProcessId());
 #else
     impl_->app_pid = 1;
 #endif
-    impl_->stream_acquired = impl_->card.AcquireStreamForApplication(impl_->app_signature, impl_->app_pid);
-    if (!impl_->stream_acquired) {
-        BC_LOG_WARN("AjaNtv2", "AcquireStreamForApplication returned false (another app holds stream lock); forcing OEM task mode.");
-    }
 
-    // Stop any stale AutoCirculate on ALL 4 channels and disable all FrameStores before clean setup
-    for (int ch = 0; ch < 4; ++ch) {
-        impl_->card.AutoCirculateStop(static_cast<NTV2Channel>(ch));
-    }
-    NTV2ChannelSet prev_enabled;
-    if (impl_->card.GetEnabledChannels(prev_enabled) && !prev_enabled.empty()) {
-        impl_->card.DisableChannels(prev_enabled);
-    }
+    if (!shared_mode) {
+        // Exclusive single-channel mode: take full card ownership & wipe stale routing
+        ULWord prev_sig = 0;
+        int32_t prev_pid = 0;
+        impl_->card.GetStreamingApplication(prev_sig, prev_pid);
+        if (prev_sig != 0 || prev_pid != 0) {
+            char sig_str[5] = {
+                static_cast<char>((prev_sig >> 24) & 0xFF),
+                static_cast<char>((prev_sig >> 16) & 0xFF),
+                static_cast<char>((prev_sig >> 8) & 0xFF),
+                static_cast<char>(prev_sig & 0xFF),
+                '\0'
+            };
+            BC_LOG_WARN("AjaNtv2", "Previous AJA card owner detected: sig='" + std::string(sig_str) +
+                                   "' pid=" + std::to_string(prev_pid) + " — taking exclusive OEM control.");
+        }
+        impl_->stream_acquired = impl_->card.AcquireStreamForApplication(impl_->app_signature, impl_->app_pid);
+        if (!impl_->stream_acquired) {
+            BC_LOG_WARN("AjaNtv2", "AcquireStreamForApplication returned false (another app holds stream lock); forcing OEM task mode.");
+        }
 
-    // Take full clean OEM control (MultiFormatMode=true matches AJA Corvid44 simultaneous In/Out)
-    impl_->card.SetTaskMode(NTV2_OEM_TASKS);
-    impl_->card.SetMultiFormatMode(true);
-    impl_->card.ClearRouting();
+        for (int ch = 0; ch < 4; ++ch) {
+            impl_->card.AutoCirculateStop(static_cast<NTV2Channel>(ch));
+        }
+        NTV2ChannelSet prev_enabled;
+        if (impl_->card.GetEnabledChannels(prev_enabled) && !prev_enabled.empty()) {
+            impl_->card.DisableChannels(prev_enabled);
+        }
 
-    // Disable mechanical SDI bypass watchdog relays if present so relays NEVER click into bypass mid-clip
-    if (impl_->card.features().HasSDIRelays()) {
-        impl_->card.SetSDIWatchdogEnable(false, 0);
-        impl_->card.SetSDIWatchdogEnable(false, 1);
-        BC_LOG_INFO("AjaNtv2", "Hardware SDI bypass relays detected; watchdog auto-bypass disabled.");
+        impl_->card.SetTaskMode(NTV2_OEM_TASKS);
+        impl_->card.SetMultiFormatMode(true);
+        impl_->card.ClearRouting();
+
+        if (impl_->card.features().HasSDIRelays()) {
+            impl_->card.SetSDIWatchdogEnable(false, 0);
+            impl_->card.SetSDIWatchdogEnable(false, 1);
+            BC_LOG_INFO("AjaNtv2", "Hardware SDI bypass relays detected; watchdog auto-bypass disabled.");
+        }
+    } else {
+        // Multi-channel shared Corvid44 mode (e.g. HD on SDI1 + WAY on SDI2):
+        // NEVER clear routing or stop/disable OTHER channels! Touch ONLY our own channel!
+        BC_LOG_INFO("AjaNtv2", "Shared Corvid44 multi-channel mode active (Out=SDI" +
+                               std::to_string(config_.sdi_output_channel) +
+                               ", ClockMaster=" + std::string(is_clock_master ? "true" : "false") +
+                               ", LiveIn=" + (impl_->has_capture_channel ? ("SDI" + std::to_string(config_.sdi_input_channel))
+                                                                         : (impl_->shared_live_subscriber ? "SHM" : "NONE")) + ").");
+        impl_->card.AutoCirculateStop(impl_->playout_channel);
+        if (impl_->has_capture_channel) {
+            impl_->card.AutoCirculateStop(impl_->capture_channel);
+        }
+        NTV2TaskMode cur_mode = NTV2_STANDARD_TASKS;
+        if (!impl_->card.GetTaskMode(cur_mode) || cur_mode != NTV2_OEM_TASKS) {
+            impl_->card.SetTaskMode(NTV2_OEM_TASKS);
+        }
+        bool cur_mf = false;
+        if (!impl_->card.GetMultiFormatMode(cur_mf) || !cur_mf) {
+            impl_->card.SetMultiFormatMode(true);
+        }
+        if (is_clock_master && impl_->card.features().HasSDIRelays()) {
+            impl_->card.SetSDIWatchdogEnable(false, 0);
+            impl_->card.SetSDIWatchdogEnable(false, 1);
+        }
     }
 
     // ------------------------------------------------------------------------
-    // Configure Playout Channel (FrameStore -> SDI Out, e.g. Corvid44 SDI 1)
+    // Configure Playout Channel (FrameStore -> SDI Out, e.g. Corvid44 SDI 1 or SDI 2)
     // ------------------------------------------------------------------------
     impl_->card.EnableChannel(impl_->playout_channel);
     impl_->card.SetMode(impl_->playout_channel, NTV2_MODE_DISPLAY);
@@ -171,34 +237,43 @@ bool AjaNtv2Backend::Initialize(const EngineConfig& config, std::shared_ptr<Fram
     impl_->card.SetFrameBufferFormat(impl_->playout_channel, impl_->ntv2_fbf);
     impl_->card.SubscribeOutputVerticalEvent(impl_->playout_channel);
 
-    // Configure Reference / Genlock AFTER SetVideoFormat (matches official AJA NTV2Player)
+    // Configure Reference / Genlock ONLY on clock master (Channel 1 HD); Channel 2 (WAY) reads active ref cleanly!
     NTV2ReferenceSource ref = NTV2_REFERENCE_FREERUN;
-    if (config_.reference_source == "external") {
-        ref = NTV2_REFERENCE_EXTERNAL;
-    } else if (config_.reference_source == "sdi_in") {
-        ref = ::NTV2InputSourceToReferenceSource(::NTV2ChannelToInputSource(impl_->capture_channel));
-    }
-    impl_->card.SetReference(ref);
-
     const NTV2VideoFormat ref_fmt_init = impl_->card.GetReferenceVideoFormat();
     const NTV2FrameRate play_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(impl_->ntv2_format));
     bool ref_rate_match_init = true;
-    if (ref == NTV2_REFERENCE_EXTERNAL) {
-        if (ref_fmt_init == NTV2_FORMAT_UNKNOWN) {
-            BC_LOG_WARN("GenlockHealth", "External Genlock BNC signal NOT detected; switching to FreeRun so SDI output stays clean.");
-            impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
-            ref = NTV2_REFERENCE_FREERUN;
-        } else {
-            const NTV2FrameRate ref_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(ref_fmt_init));
-            if (ref_fam != play_fam) {
-                ref_rate_match_init = false;
-                BC_LOG_ERROR("GenlockHealth", "EXTERNAL REFERENCE RATE MISMATCH! Ref=" +
-                                              ::NTV2VideoFormatToString(ref_fmt_init) + " vs Playout=" +
-                                              ::NTV2VideoFormatToString(impl_->ntv2_format) +
-                                              " — switching to FreeRun to prevent mid-clip glitches!");
+
+    if (is_clock_master) {
+        if (config_.reference_source == "external") {
+            ref = NTV2_REFERENCE_EXTERNAL;
+        } else if (config_.reference_source == "sdi_in" && impl_->has_capture_channel) {
+            ref = ::NTV2InputSourceToReferenceSource(::NTV2ChannelToInputSource(impl_->capture_channel));
+        }
+        impl_->card.SetReference(ref);
+
+        if (ref == NTV2_REFERENCE_EXTERNAL) {
+            if (ref_fmt_init == NTV2_FORMAT_UNKNOWN) {
+                BC_LOG_WARN("GenlockHealth", "External Genlock BNC signal NOT detected; switching to FreeRun so SDI output stays clean.");
                 impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
                 ref = NTV2_REFERENCE_FREERUN;
+            } else {
+                const NTV2FrameRate ref_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(ref_fmt_init));
+                if (ref_fam != play_fam) {
+                    ref_rate_match_init = false;
+                    BC_LOG_ERROR("GenlockHealth", "EXTERNAL REFERENCE RATE MISMATCH! Ref=" +
+                                                  ::NTV2VideoFormatToString(ref_fmt_init) + " vs Playout=" +
+                                                  ::NTV2VideoFormatToString(impl_->ntv2_format) +
+                                                  " — switching to FreeRun to prevent mid-clip glitches!");
+                    impl_->card.SetReference(NTV2_REFERENCE_FREERUN);
+                    ref = NTV2_REFERENCE_FREERUN;
+                }
             }
+        }
+    } else {
+        impl_->card.GetReference(ref);
+        if (ref != NTV2_REFERENCE_FREERUN && ref_fmt_init != NTV2_FORMAT_UNKNOWN) {
+            const NTV2FrameRate ref_fam = ::GetFrameRateFamily(::GetNTV2FrameRateFromVideoFormat(ref_fmt_init));
+            ref_rate_match_init = (ref_fam == play_fam);
         }
     }
     NTV2ReferenceSource active_ref = ref;
@@ -340,11 +415,21 @@ bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback 
     }
     impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel, 3);
 
-    // Initialize AutoCirculate Output ring using AJA SDRAMAuditor (start=0, end=0 -> FindUnallocatedFrames)
-    // Guarantees zero SDRAM collision with 4MB audio buffers or capture frames on Corvid44!
-    if (!impl_->card.AutoCirculateInitForOutput(
+    // Initialize AutoCirculate Output ring:
+    // In shared_card_mode, use deterministic non-overlapping SDRAM frame ranges per channel (0..6, 8..14, 16..22, 24..30)
+    // so two independent processes (HD on SDI1 + WAY on SDI2) NEVER collide in Corvid44 SDRAM!
+    bool init_out_ok = false;
+    if (config_.shared_card_mode) {
+        const UWord base = static_cast<UWord>(static_cast<int>(impl_->playout_channel) * 8);
+        init_out_ok = impl_->card.AutoCirculateInitForOutput(
+            impl_->playout_channel, NTV2ACFrameRange(base, static_cast<UWord>(base + 6)),
+            impl_->playout_audio_sys, AUTOCIRCULATE_WITH_RP188, 1);
+    } else {
+        init_out_ok = impl_->card.AutoCirculateInitForOutput(
             impl_->playout_channel, 7, impl_->playout_audio_sys,
-            AUTOCIRCULATE_WITH_RP188, 1, 0, 0)) {
+            AUTOCIRCULATE_WITH_RP188, 1, 0, 0);
+    }
+    if (!init_out_ok) {
         if (error_out) *error_out = "AJA AutoCirculateInitForOutput failed";
         return false;
     }
@@ -366,9 +451,18 @@ bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback 
     }
 
     if (impl_->has_capture_channel) {
-        if (impl_->card.AutoCirculateInitForInput(
+        bool init_in_ok = false;
+        if (config_.shared_card_mode) {
+            const UWord base_in = static_cast<UWord>(static_cast<int>(impl_->capture_channel) * 8);
+            init_in_ok = impl_->card.AutoCirculateInitForInput(
+                impl_->capture_channel, NTV2ACFrameRange(base_in, static_cast<UWord>(base_in + 6)),
+                impl_->capture_audio_sys, AUTOCIRCULATE_WITH_RP188, 1);
+        } else {
+            init_in_ok = impl_->card.AutoCirculateInitForInput(
                 impl_->capture_channel, 7, impl_->capture_audio_sys,
-                AUTOCIRCULATE_WITH_RP188, 1, 0, 0)) {
+                AUTOCIRCULATE_WITH_RP188, 1, 0, 0);
+        }
+        if (init_in_ok) {
             AUTOCIRCULATE_STATUS in_st;
             impl_->card.AutoCirculateGetStatus(impl_->capture_channel, in_st);
             BC_LOG_INFO("AjaNtv2", "Capture AutoCirculate SDRAM frames allocated: " +
@@ -377,6 +471,33 @@ bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback 
         } else {
             BC_LOG_WARN("AjaNtv2", "AJA AutoCirculateInitForInput failed on capture channel.");
         }
+
+#ifdef _WIN32
+        if (impl_->shared_live_publisher && !impl_->live_shm) {
+            SECURITY_DESCRIPTOR sd{};
+            InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION);
+            SetSecurityDescriptorDacl(&sd, TRUE, nullptr, FALSE);
+            SECURITY_ATTRIBUTES sa{sizeof(SECURITY_ATTRIBUTES), &sd, FALSE};
+            const DWORD hi = static_cast<DWORD>((sizeof(LiveSdiShmBlock) >> 32) & 0xFFFFFFFFULL);
+            const DWORD lo = static_cast<DWORD>(sizeof(LiveSdiShmBlock) & 0xFFFFFFFFULL);
+            impl_->live_shm_handle = CreateFileMappingA(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, hi, lo,
+                                                        config_.shared_live_input_shm.c_str());
+            if (impl_->live_shm_handle) {
+                impl_->live_shm = static_cast<LiveSdiShmBlock*>(
+                    MapViewOfFile(impl_->live_shm_handle, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(LiveSdiShmBlock)));
+                if (impl_->live_shm) {
+                    impl_->live_shm->magic = kLiveSdiShmMagic;
+                    impl_->live_shm->version = 1;
+                    impl_->live_shm->active_slot.store(0, std::memory_order_relaxed);
+                    impl_->live_shm->sdi_locked.store(0, std::memory_order_relaxed);
+                    impl_->live_shm->frame_seq.store(0, std::memory_order_release);
+                    impl_->live_shm->width = static_cast<uint32_t>(config_.format.width);
+                    impl_->live_shm->height = static_cast<uint32_t>(config_.format.height);
+                    BC_LOG_INFO("AjaNtv2", "Shared Live SDI 3 publisher active: " + config_.shared_live_input_shm);
+                }
+            }
+        }
+#endif
     }
 
     running_.store(true, std::memory_order_release);
@@ -388,6 +509,8 @@ bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback 
     playout_thread_ = std::thread(&AjaNtv2Backend::PlayoutLoop, this);
     if (impl_->has_capture_channel) {
         capture_thread_ = std::thread(&AjaNtv2Backend::CaptureLoop, this);
+    } else if (impl_->shared_live_subscriber) {
+        capture_thread_ = std::thread(&AjaNtv2Backend::SharedLiveReaderLoop, this);
     }
     BC_LOG_INFO("AjaNtv2", "AJA AutoCirculate SDI Playout & Capture started.");
     return true;
@@ -413,9 +536,19 @@ void AjaNtv2Backend::Stop() {
 
 void AjaNtv2Backend::Shutdown() {
     Stop();
+#ifdef _WIN32
+    if (impl_->live_shm) {
+        UnmapViewOfFile(impl_->live_shm);
+        impl_->live_shm = nullptr;
+    }
+    if (impl_->live_shm_handle) {
+        CloseHandle(impl_->live_shm_handle);
+        impl_->live_shm_handle = nullptr;
+    }
+#endif
 #ifdef BROADCAST_ENABLE_AJA
     if (initialized_.load(std::memory_order_acquire)) {
-        if (config_.bypass_relay_on_shutdown) {
+        if (config_.bypass_relay_on_shutdown && !config_.shared_card_mode) {
             SetBypassRelay(true);
         }
         impl_->card.UnsubscribeOutputVerticalEvent(impl_->playout_channel);
@@ -655,14 +788,41 @@ void AjaNtv2Backend::CaptureLoop() {
                 frame->audio_samples = frame->format.samples_per_frame;
             }
             ComputeAudioPeakDbfs(*frame);
+
+#ifdef _WIN32
+            // Publish SDI 3 Live frame into lock-free double-buffered SHM so Channel 2 (WAY) receives Live SDI 3!
+            if (impl_->shared_live_publisher && impl_->live_shm) {
+                const uint32_t next_slot = 1u - (impl_->live_shm->active_slot.load(std::memory_order_relaxed) & 1u);
+                LiveSdiShmSlot& sl = impl_->live_shm->slots[next_slot];
+                const size_t vbytes = std::min(frame->video_data.size(), kLiveSdiMaxVideoBytes);
+                const size_t abytes = std::min(
+                    static_cast<size_t>(frame->audio_samples) * static_cast<size_t>(frame->format.audio_channels) * sizeof(int32_t),
+                    kLiveSdiMaxAudioBytes);
+                if (vbytes > 0) std::memcpy(sl.video_data, frame->video_data.data(), vbytes);
+                if (abytes > 0) std::memcpy(sl.audio_data, frame->audio_data.data(), abytes);
+                sl.video_bytes = static_cast<uint32_t>(vbytes);
+                sl.audio_samples = static_cast<uint32_t>(frame->audio_samples);
+                sl.audio_channels = static_cast<uint32_t>(frame->format.audio_channels);
+                sl.frame_seq = static_cast<uint64_t>(seq);
+                impl_->live_shm->active_slot.store(next_slot, std::memory_order_release);
+                impl_->live_shm->frame_seq.store(static_cast<uint64_t>(seq), std::memory_order_release);
+            }
+#endif
+
             if (input_cb_) input_cb_(std::move(frame));
 
             if ((seq & 15) == 0) {
                 NTV2VideoFormat in_fmt = impl_->card.GetInputVideoFormat(NTV2ChannelToInputSource(impl_->capture_channel));
+                const bool locked = (in_fmt != NTV2_FORMAT_UNKNOWN);
+#ifdef _WIN32
+                if (impl_->shared_live_publisher && impl_->live_shm) {
+                    impl_->live_shm->sdi_locked.store(locked ? 1u : 0u, std::memory_order_release);
+                }
+#endif
                 std::lock_guard<std::mutex> lock(status_mutex_);
                 status_.input_frames = static_cast<uint64_t>(seq);
                 status_.input_dropped_frames = ac_status.acFramesDropped;
-                status_.sdi_input_locked = (in_fmt != NTV2_FORMAT_UNKNOWN);
+                status_.sdi_input_locked = locked;
                 status_.sdi_input_format = ::NTV2VideoFormatToString(in_fmt);
             }
         }
@@ -670,6 +830,75 @@ void AjaNtv2Backend::CaptureLoop() {
 #ifdef _WIN32
     if (mmcss) AvRevertMmThreadCharacteristics(mmcss);
 #endif
+#endif
+}
+
+void AjaNtv2Backend::SharedLiveReaderLoop() {
+#ifdef _WIN32
+    uint64_t last_seq = 0;
+    uint64_t local_frames = 0;
+    HANDLE shm_h = nullptr;
+    const LiveSdiShmBlock* shm = nullptr;
+
+    while (running_.load(std::memory_order_acquire)) {
+        if (!shm) {
+            shm_h = OpenFileMappingA(FILE_MAP_READ, FALSE, config_.shared_live_input_shm.c_str());
+            if (shm_h) {
+                shm = static_cast<const LiveSdiShmBlock*>(
+                    MapViewOfFile(shm_h, FILE_MAP_READ, 0, 0, sizeof(LiveSdiShmBlock)));
+                if (shm && shm->magic == kLiveSdiShmMagic) {
+                    BC_LOG_INFO("AjaNtv2", "Connected to Shared Live SDI 3 feed: " + config_.shared_live_input_shm);
+                } else {
+                    if (shm) { UnmapViewOfFile(shm); shm = nullptr; }
+                    CloseHandle(shm_h);
+                    shm_h = nullptr;
+                }
+            }
+            if (!shm) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                continue;
+            }
+        }
+
+        const uint64_t cur_seq = shm->frame_seq.load(std::memory_order_acquire);
+        if (cur_seq == 0 || cur_seq == last_seq) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(6));
+            continue;
+        }
+        last_seq = cur_seq;
+
+        const uint32_t slot_idx = shm->active_slot.load(std::memory_order_acquire) & 1u;
+        const LiveSdiShmSlot& sl = shm->slots[slot_idx];
+        if (sl.video_bytes > 0 && pool_) {
+            auto frame = pool_->Acquire();
+            const size_t vcopy = std::min(frame->video_data.size(), static_cast<size_t>(sl.video_bytes));
+            std::memcpy(frame->video_data.data(), sl.video_data, vcopy);
+            const size_t acopy = std::min(
+                frame->audio_data.size() * sizeof(int32_t),
+                static_cast<size_t>(sl.audio_samples) * static_cast<size_t>(std::max<uint32_t>(1u, sl.audio_channels)) * sizeof(int32_t));
+            if (acopy > 0) std::memcpy(frame->audio_data.data(), sl.audio_data, acopy);
+            frame->frame_index = static_cast<int64_t>(local_frames++);
+            frame->source = FrameSource::LiveSdi;
+            frame->source_label = "SHARED SDI3 LIVE";
+            frame->audio_samples = static_cast<int>(sl.audio_samples);
+            if (frame->audio_samples <= 0 || frame->audio_samples > frame->format.samples_per_frame) {
+                frame->audio_samples = frame->format.samples_per_frame;
+            }
+            ComputeAudioPeakDbfs(*frame);
+            if (input_cb_) input_cb_(std::move(frame));
+
+            if ((local_frames & 15) == 0) {
+                const bool locked = (shm->sdi_locked.load(std::memory_order_acquire) != 0u);
+                std::lock_guard<std::mutex> lock(status_mutex_);
+                status_.input_frames = local_frames;
+                status_.sdi_input_locked = locked;
+                status_.sdi_input_format = locked ? config_.format.StandardName() : "No Signal";
+            }
+        }
+    }
+
+    if (shm) UnmapViewOfFile(shm);
+    if (shm_h) CloseHandle(shm_h);
 #endif
 }
 

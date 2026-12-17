@@ -2017,6 +2017,59 @@ async def cancel_transfer(
     return {"job": job}
 
 
+@app.post("/api/v1/transfers/clear", tags=["Transfers"])
+async def clear_finished_transfers(
+    channel_code: Optional[str] = Query(default=None),
+    include_errors: bool = Query(default=True),
+    auth: AuthContext = require_roles("admin", "controller"),
+):
+    """Remove completed/cancelled (and optionally dead-letter/failed) transfer records without touching active jobs."""
+    statuses = ["COMPLETED", "ALREADY_EXISTS", "CANCELLED"]
+    if include_errors:
+        statuses.extend(["DEAD_LETTER", "FAILED_RETRY"])
+
+    pool = _get_pool()
+    async with pool.acquire() as conn:
+        if channel_code:
+            deleted = await conn.fetchval(
+                """
+                WITH del AS (
+                    DELETE FROM transfer_jobs
+                    WHERE channel_code = $1
+                      AND status = ANY($2::text[])
+                    RETURNING id
+                )
+                SELECT COUNT(*) FROM del
+                """,
+                channel_code,
+                statuses,
+            )
+        else:
+            deleted = await conn.fetchval(
+                """
+                WITH del AS (
+                    DELETE FROM transfer_jobs
+                    WHERE status = ANY($1::text[])
+                    RETURNING id
+                )
+                SELECT COUNT(*) FROM del
+                """,
+                statuses,
+            )
+        await write_audit(
+            conn,
+            severity="INFO",
+            category="TRANSFER",
+            action="TRANSFERS_CLEARED",
+            actor_user=auth.actor_user,
+            actor_device=auth.actor_device,
+            actor_ip=auth.actor_ip,
+            message=f"Cleared {deleted or 0} finished transfer job(s) (channel={channel_code or 'ALL'})",
+        )
+    await ws_hub.broadcast("transfer.cleared", {"channel_code": channel_code or "ALL", "deleted": int(deleted or 0)})
+    return {"deleted": int(deleted or 0), "channel_code": channel_code or "ALL"}
+
+
 @app.get("/api/v1/transfers", tags=["Transfers"])
 async def list_transfers(
     broadcast_date: Optional[date] = Query(default=None),

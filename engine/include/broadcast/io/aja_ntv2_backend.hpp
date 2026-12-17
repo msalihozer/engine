@@ -43,6 +43,7 @@ private:
 
     void PlayoutLoop();
     void CaptureLoop();
+    void SharedLiveReaderLoop();
 };
 
 } // namespace broadcast

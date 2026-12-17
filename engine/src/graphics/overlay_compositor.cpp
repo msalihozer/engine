@@ -1265,10 +1265,11 @@ bool OverlayCompositor::EnsureHtmlShmCreated() {
     const DWORD hi = static_cast<DWORD>((sizeof(HtmlOverlayShmBlock) >> 32) & 0xFFFFFFFFULL);
     const DWORD lo = static_cast<DWORD>(sizeof(HtmlOverlayShmBlock) & 0xFFFFFFFFULL);
 
-    std::string shm_name = "Global\\BroadcastEngine_HtmlOverlay_v1";
+    const std::string pid_suffix = "_" + std::to_string(GetCurrentProcessId());
+    std::string shm_name = "Global\\BroadcastEngine_HtmlOverlay_v1" + pid_suffix;
     HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, hi, lo, shm_name.c_str());
     if (!h) {
-        shm_name = "Local\\BroadcastEngine_HtmlOverlay_v1";
+        shm_name = "Local\\BroadcastEngine_HtmlOverlay_v1" + pid_suffix;
         h = CreateFileMappingA(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, hi, lo, shm_name.c_str());
     }
     if (!h) {

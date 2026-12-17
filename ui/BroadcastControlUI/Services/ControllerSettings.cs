@@ -76,9 +76,17 @@ public sealed class ControllerSettings
     public List<ClockPresetDto> ClockPresets { get; set; } = new();
     public List<ImsakiyePresetDto> ImsakiyePresets { get; set; } = new();
 
-    public static string SettingsFilePath =>
+    public static string ActiveProfile { get; set; } = "hd";
+    public static bool IsWayProfile => string.Equals(ActiveProfile, "way", StringComparison.OrdinalIgnoreCase);
+
+    public static string PrimarySettingsFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "BroadcastControlUI", "controller_settings.json");
+
+    public static string SettingsFilePath => IsWayProfile
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "BroadcastControlUI", "controller_settings_way.json")
+        : PrimarySettingsFilePath;
 
     public string GetSmbPassword()
     {
@@ -125,7 +133,46 @@ public sealed class ControllerSettings
             }
         }
         catch { }
-        return new ControllerSettings();
+
+        var fresh = new ControllerSettings();
+        if (IsWayProfile)
+        {
+            // Inherit shared Orchestrator API key, MAM SQL, SMB credentials & theme from HD profile so WAY works out-of-the-box!
+            try
+            {
+                if (File.Exists(PrimarySettingsFilePath))
+                {
+                    var hd = JsonSerializer.Deserialize<ControllerSettings>(File.ReadAllText(PrimarySettingsFilePath));
+                    if (hd != null)
+                    {
+                        fresh.Language = hd.Language;
+                        fresh.Theme = hd.Theme;
+                        fresh.EngineHost = hd.EngineHost;
+                        fresh.MamServer = hd.MamServer;
+                        fresh.MamDatabase = hd.MamDatabase;
+                        fresh.MamUser = hd.MamUser;
+                        fresh.MamPassword = hd.MamPassword;
+                        fresh.OrchestratorUrl = hd.OrchestratorUrl;
+                        fresh.OrchestratorApiKey = hd.OrchestratorApiKey;
+                        fresh.PlaylistShareRoot = hd.PlaylistShareRoot;
+                        fresh.ArchiveShareRoot = hd.ArchiveShareRoot;
+                        fresh.MamShareRoot = hd.MamShareRoot;
+                        fresh.SmbUsername = hd.SmbUsername;
+                        fresh.SmbPasswordDpapi = hd.SmbPasswordDpapi;
+                    }
+                }
+            }
+            catch { }
+
+            fresh.ChannelName = "Semerkand-WAY";
+            fresh.EnginePort = 9551;
+            fresh.SdiOutputChannel = 2;
+            fresh.PlaylistChannelCode = "Semerkand_WAY";
+            fresh.ControllerDeviceId = $"mcr-ctrl-way-{Environment.MachineName.ToLowerInvariant()}";
+            fresh.AutoFailoverToBackup = false;
+            fresh.Save();
+        }
+        return fresh;
     }
 
     public void Save()

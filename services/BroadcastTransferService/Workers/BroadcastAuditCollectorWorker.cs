@@ -129,7 +129,7 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
 
         // Log service startup into system_events + sistem_log CSV
         await EmitSystemEventAsync("INFO", "TRANSFER_SERVICE", _cfg.Current.NodeId, "svc-transfer", "SERVICE_START",
-            "BroadcastTransferService v2.0.4 (As-Run, Grafik, Akıllı Watchdog Teknik ve Sistem Log Toplayıcı) başlatıldı.", stoppingToken);
+            "BroadcastTransferService v2.0.6 (HD + WAY Çift Kanal Transfer, Arşiv İndeks, As-Run & Watchdog Log Toplayıcı) başlatıldı.", stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -159,7 +159,10 @@ public sealed class BroadcastAuditCollectorWorker : BackgroundService
         try
         {
             var devices = await _orch.GetEngineDevicesAsync(ct);
-            var master = devices.FirstOrDefault(d => string.Equals(d.Role, "MASTER", StringComparison.OrdinalIgnoreCase))
+            var master = devices.FirstOrDefault(d =>
+                             string.Equals(d.ChannelCode, _cfg.Current.ChannelCode, StringComparison.OrdinalIgnoreCase) &&
+                             string.Equals(d.Role, "MASTER", StringComparison.OrdinalIgnoreCase))
+                         ?? devices.FirstOrDefault(d => string.Equals(d.Role, "MASTER", StringComparison.OrdinalIgnoreCase))
                          ?? devices.FirstOrDefault();
             if (master != null && !string.IsNullOrWhiteSpace(master.IpAddress))
             {

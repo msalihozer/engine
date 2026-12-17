@@ -202,7 +202,23 @@ public:
                     const std::string* logo_file, const std::string* category,
                     const int64_t* in_frame, const int64_t* out_frame,
                     const bool* loop, std::string* error_out = nullptr);
+    struct ClipsCleanupReport {
+        bool dry_run = true;
+        int total_scanned = 0;
+        int protected_count = 0;
+        int skipped_recent_count = 0;
+        int candidate_count = 0;
+        int deleted_count = 0;
+        int failed_count = 0;
+        uint64_t candidate_bytes = 0;
+        uint64_t freed_bytes = 0;
+        std::vector<std::string> sample_files;
+    };
+
     int VerifyPlaylistFiles();
+    ClipsCleanupReport CleanupUnusedClips(const std::vector<std::string>& extra_protected_filenames,
+                                          int min_age_hours,
+                                          bool dry_run);
     void ClearPlaylist();
 
     // Transport Controls

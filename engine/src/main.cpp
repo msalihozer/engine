@@ -21,6 +21,7 @@ namespace {
 
 std::atomic<bool> g_stop_requested{false};
 std::string g_config_path;
+std::wstring g_service_name = L"BroadcastEngineService";
 
 #ifdef _WIN32
 SERVICE_STATUS g_svc_status{};
@@ -48,7 +49,7 @@ void WINAPI ServiceCtrlHandler(DWORD ctrl_code) {
 }
 
 void WINAPI ServiceMain(DWORD /*argc*/, LPWSTR* /*argv*/) {
-    g_svc_status_handle = RegisterServiceCtrlHandlerW(L"BroadcastEngineService", ServiceCtrlHandler);
+    g_svc_status_handle = RegisterServiceCtrlHandlerW(g_service_name.c_str(), ServiceCtrlHandler);
     if (!g_svc_status_handle) return;
 
     g_svc_status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
@@ -96,21 +97,27 @@ int main(int argc, char** argv) {
             force_service = true;
         } else if ((arg == "--config" || arg == "-c") && i + 1 < argc) {
             g_config_path = argv[++i];
+        } else if (arg == "--service-name" && i + 1 < argc) {
+            std::string sn = argv[++i];
+            if (!sn.empty()) {
+                g_service_name.assign(sn.begin(), sn.end());
+            }
         } else if (arg == "--help" || arg == "-h") {
             std::cout << "BroadcastEngineService - 1080i50 MXF Broadcast Playout & Ingest Engine\n"
                       << "Usage:\n"
-                      << "  BroadcastEngineService.exe --console [--config <path>]\n"
-                      << "  BroadcastEngineService.exe --service [--config <path>]\n";
+                      << "  BroadcastEngineService.exe --console [--config <path>] [--service-name <name>]\n"
+                      << "  BroadcastEngineService.exe --service [--config <path>] [--service-name <name>]\n";
             return 0;
         }
     }
 
 #ifdef _WIN32
-    // Enforce strict single-instance across Service & Console modes so two engines NEVER fight over the AJA SDI card!
-    HANDLE single_instance_mutex = CreateMutexW(nullptr, TRUE, L"Global\\BroadcastEngineService_SingleInstance_v1");
+    // Per-service single-instance guard (allows HD=BroadcastEngineService + WAY=BroadcastEngineServiceWay side-by-side!)
+    std::wstring mutex_name = L"Global\\" + g_service_name + L"_SingleInstance_v1";
+    HANDLE single_instance_mutex = CreateMutexW(nullptr, TRUE, mutex_name.c_str());
     if (!single_instance_mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
-        std::cerr << "[FATAL] Another instance of BroadcastEngineService.exe is ALREADY running! "
-                  << "Refusing to start a duplicate engine on the same SDI hardware.\n";
+        std::cerr << "[FATAL] Another instance of this service is ALREADY running! "
+                  << "Refusing to start a duplicate instance on the same channel.\n";
         if (single_instance_mutex) CloseHandle(single_instance_mutex);
         return 2;
     }
@@ -148,9 +155,10 @@ int main(int argc, char** argv) {
     }
 
     if (force_service || (!force_console && GetConsoleWindow() == nullptr)) {
-        wchar_t svc_name[] = L"BroadcastEngineService";
+        std::vector<wchar_t> svc_name_buf(g_service_name.begin(), g_service_name.end());
+        svc_name_buf.push_back(L'\0');
         SERVICE_TABLE_ENTRYW table[] = {
-            { svc_name, ServiceMain },
+            { svc_name_buf.data(), ServiceMain },
             { nullptr, nullptr }
         };
         if (StartServiceCtrlDispatcherW(table)) {

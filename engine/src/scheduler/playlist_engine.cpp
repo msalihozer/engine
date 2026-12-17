@@ -694,6 +694,124 @@ int PlaylistEngine::VerifyPlaylistFiles() {
     return missing_count;
 }
 
+PlaylistEngine::ClipsCleanupReport PlaylistEngine::CleanupUnusedClips(
+    const std::vector<std::string>& extra_protected_filenames,
+    int min_age_hours,
+    bool dry_run) {
+    ClipsCleanupReport rep;
+    rep.dry_run = dry_run;
+    if (config_.clips_directory.empty()) return rep;
+
+    const int safe_age_hours = std::clamp(min_age_hours, 1, 720);
+
+    auto to_lower_ascii = [](std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        return s;
+    };
+    auto base_filename_lower = [&](const std::string& p) -> std::string {
+        if (p.empty()) return "";
+        try {
+            return to_lower_ascii(PathToUtf8(Utf8ToPath(p).filename()));
+        } catch (...) {
+            size_t pos = p.find_last_of("\\/");
+            return to_lower_ascii(pos == std::string::npos ? p : p.substr(pos + 1));
+        }
+    };
+
+    // Build strict protection set: ALL files in current rundown + failsafe clip + extra protected manifests (today/tomorrow)
+    std::unordered_set<std::string> protected_set;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        for (const auto& it : playlist_) {
+            if (!it.file_path.empty()) {
+                protected_set.insert(base_filename_lower(it.file_path));
+            }
+        }
+    }
+    if (!config_.failsafe_clip_path.empty()) {
+        protected_set.insert(base_filename_lower(config_.failsafe_clip_path));
+    }
+    for (const auto& fn : extra_protected_filenames) {
+        std::string b = base_filename_lower(fn);
+        if (!b.empty()) protected_set.insert(b);
+    }
+
+    auto is_channel_staple = [&](const std::string& lower_name) {
+        return lower_name.find("semerkand_intro") != std::string::npos ||
+               lower_name.find("way_intro") != std::string::npos ||
+               lower_name.find("reklam_dini_") != std::string::npos ||
+               lower_name.find("reklam_kulturel_") != std::string::npos ||
+               lower_name.find("reklam_cocuk_") != std::string::npos ||
+               lower_name.find("reklam_genel_") != std::string::npos ||
+               lower_name.find("_jenerik") != std::string::npos;
+    };
+
+    const auto now_ft = std::filesystem::file_time_type::clock::now();
+    const auto min_age = std::chrono::hours(safe_age_hours);
+
+    std::error_code dir_ec;
+    auto clips_root = Utf8ToPath(config_.clips_directory);
+    if (!std::filesystem::exists(clips_root, dir_ec)) return rep;
+
+    for (const auto& entry : std::filesystem::directory_iterator(clips_root, dir_ec)) {
+        std::error_code ec;
+        if (!entry.is_regular_file(ec)) continue;
+
+        std::string fname = PathToUtf8(entry.path().filename());
+        std::string lower_name = to_lower_ascii(fname);
+        std::string ext = to_lower_ascii(PathToUtf8(entry.path().extension()));
+
+        // Only clean media clip files; never touch .part/.tmp transfers, json, logs, etc.
+        if (ext != ".mxf" && ext != ".mov" && ext != ".mp4" && ext != ".mpg" && ext != ".ts") {
+            continue;
+        }
+        rep.total_scanned++;
+
+        if (protected_set.count(lower_name) > 0 || is_channel_staple(lower_name)) {
+            rep.protected_count++;
+            continue;
+        }
+
+        auto mtime = entry.last_write_time(ec);
+        if (!ec && (now_ft - mtime) < min_age) {
+            rep.skipped_recent_count++;
+            continue;
+        }
+
+        uint64_t fsize = entry.file_size(ec);
+        if (ec) fsize = 0;
+
+        rep.candidate_count++;
+        rep.candidate_bytes += fsize;
+        if (rep.sample_files.size() < 40) {
+            rep.sample_files.push_back(fname);
+        }
+
+        if (!dry_run) {
+            std::error_code rm_ec;
+            if (std::filesystem::remove(entry.path(), rm_ec) && !rm_ec) {
+                rep.deleted_count++;
+                rep.freed_bytes += fsize;
+            } else {
+                rep.failed_count++;
+            }
+        }
+    }
+
+    BC_LOG_INFO("ClipsCleanup",
+        std::string(dry_run ? "[DRY-RUN] " : "[CLEANED] ") +
+        "dir=" + config_.clips_directory +
+        " scanned=" + std::to_string(rep.total_scanned) +
+        " protected=" + std::to_string(rep.protected_count) +
+        " recent=" + std::to_string(rep.skipped_recent_count) +
+        " candidates=" + std::to_string(rep.candidate_count) +
+        " deleted=" + std::to_string(rep.deleted_count) +
+        " freed_gb=" + std::to_string(static_cast<double>(dry_run ? rep.candidate_bytes : rep.freed_bytes) / (1024.0 * 1024.0 * 1024.0)));
+    return rep;
+}
+
 void PlaylistEngine::ApplyItemLogoIfConfigured(const PlaylistItem& item) {
     if (item.logo_file.empty()) return;
     OverlayCompositor* comp = compositor_.load(std::memory_order_acquire);

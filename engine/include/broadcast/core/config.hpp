@@ -18,13 +18,16 @@ struct EngineConfig {
     std::string log_directory = "logs";
     std::string log_level = "INFO";
 
-    // Hardware I/O (AJA Corvid44 broadcast layout: SDI 1-2 OUT, SDI 3-4 IN)
+    // Hardware I/O (AJA Corvid44 broadcast layout: SDI 1=HD OUT, SDI 2=WAY OUT, SDI 3=LIVE IN, SDI 4=unused)
     std::string backend = "virtual"; // "virtual" | "aja" | "decklink"
     int device_index = 0;
     int sdi_output_channel = 1;
-    int sdi_output_mirror_channel = 0; // 0 = SDI 1 only (free SDI 2 for Channel 2); 2 = mirror Program Out to SDI 2
+    int sdi_output_mirror_channel = 0; // 0 = dedicated channel (free SDI 2 for Channel 2); 2 = mirror Program Out to SDI 2
     int sdi_input_channel = 3;
-    int sdi_input_secondary_channel = 4; // Explicitly configured as SDI IN (never transmit)
+    int sdi_input_secondary_channel = 0; // 0 = leave SDI 4 untouched; 4 = explicitly set SDI 4 as IN
+    bool shared_card_mode = false;       // true = non-destructive multi-channel sharing of one AJA Corvid44 card
+    bool card_clock_master = true;       // true = Channel 1 (HD) configures reference/multi-format; false = Channel 2 (WAY)
+    std::string shared_live_input_shm;   // e.g. "Global\\BroadcastEngine_LiveSdi3_v1" to share SDI 3 live input HD -> WAY
     std::string reference_source = "external"; // "external" | "freerun" | "sdi_in"
     bool bypass_relay_on_shutdown = true;
     int playout_ring_frames = 32;

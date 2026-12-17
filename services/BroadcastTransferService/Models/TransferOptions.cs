@@ -22,7 +22,7 @@ public sealed class TransferServiceOptions
     public double AudioSilenceAlertSeconds { get; set; } = 10.0;
 
     public int MaxConcurrentTransfers { get; set; } = 2;
-    public double MaxBandwidthMBps { get; set; } = 60.0;
+    public double MaxBandwidthMBps { get; set; } = 45.0; // Balanced for 206 dual-channel (HD + WAY) RAID I/O safety
     public double MinTargetFreeSpaceGb { get; set; } = 50.0;
     public int CopyChunkBytes { get; set; } = 4 * 1024 * 1024;
     public int LeaseSeconds { get; set; } = 90;
@@ -37,7 +37,8 @@ public sealed class TransferServiceOptions
     };
     public Dictionary<string, string> TargetShareOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["playout-206-master"] = @"\\192.168.3.206\ClipsSemTV"
+        ["playout-206-master"] = @"\\192.168.3.206\ClipsSemTV",
+        ["playout-206-way"] = @"\\192.168.3.206\Clips2"
     };
     public ManifestWatchOptions ManifestWatch { get; set; } = new();
 }
@@ -71,7 +72,7 @@ public sealed class ManifestWatchOptions
 {
     public bool Enabled { get; set; } = true;
     public string RootUnc { get; set; } = @"\\172.30.6.70\tv_it\Yayin_Listeleri";
-    public string[] Channels { get; set; } = ["Semerkand_HD"];
+    public string[] Channels { get; set; } = ["Semerkand_HD", "Semerkand_WAY"];
     public int PollIntervalSeconds { get; set; } = 60;
     public bool AutoEnqueueMissing { get; set; } = false;
 }

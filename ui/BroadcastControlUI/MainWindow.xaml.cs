@@ -135,8 +135,11 @@ public partial class MainWindow : Window
 
     private void ApplySettingsToUi()
     {
-        Title = $"{_settings.ChannelName} — Broadcast Playout MCR Controller";
+        string profTag = ControllerSettings.IsWayProfile ? " [WAY • SDI 2]" : " [HD • SDI 1]";
+        Title = $"{_settings.ChannelName}{profTag} — Broadcast Playout MCR Controller";
         ChannelTitleText.Text = _settings.ChannelName;
+        if (ControllerSettings.IsWayProfile)
+            ChannelTitleText.Foreground = new SolidColorBrush(Color.FromRgb(56, 189, 248)); // Distinct Sky-Cyan for WAY!
         SetChannelNameBox.Text = _settings.ChannelName;
         SetEngineHostBox.Text = _settings.EngineHost;
         SetEnginePortBox.Text = _settings.EnginePort.ToString();

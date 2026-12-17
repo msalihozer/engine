@@ -864,6 +864,36 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         return res;
     }
 
+    if (method == "clips.cleanup_unused") {
+        std::vector<std::string> extra_protected;
+        if (const auto* arr = params.Find("protected_files"); arr && arr->IsArray()) {
+            for (const auto& el : arr->AsArray()) {
+                std::string s = el.AsString("");
+                if (!s.empty()) extra_protected.push_back(std::move(s));
+            }
+        }
+        int min_age_hours = params.Find("min_age_hours") ? static_cast<int>(params.Find("min_age_hours")->AsInt(24)) : 24;
+        bool dry_run = params.Find("dry_run") ? params.Find("dry_run")->AsBool(true) : true;
+
+        auto rep = engine_.CleanupUnusedClips(extra_protected, min_age_hours, dry_run);
+        JsonValue res = JsonValue::MakeObject();
+        res["dry_run"] = rep.dry_run;
+        res["total_scanned"] = rep.total_scanned;
+        res["protected_count"] = rep.protected_count;
+        res["skipped_recent_count"] = rep.skipped_recent_count;
+        res["candidate_count"] = rep.candidate_count;
+        res["deleted_count"] = rep.deleted_count;
+        res["failed_count"] = rep.failed_count;
+        res["candidate_bytes"] = static_cast<int64_t>(rep.candidate_bytes);
+        res["freed_bytes"] = static_cast<int64_t>(rep.freed_bytes);
+        res["candidate_gb"] = static_cast<double>(rep.candidate_bytes) / (1024.0 * 1024.0 * 1024.0);
+        res["freed_gb"] = static_cast<double>(rep.freed_bytes) / (1024.0 * 1024.0 * 1024.0);
+        JsonValue samples = JsonValue::MakeArray();
+        for (const auto& sf : rep.sample_files) samples.PushBack(sf);
+        res["sample_files"] = std::move(samples);
+        return res;
+    }
+
     if (method == "playlist.add_live") {
         std::string title = params.Find("title") ? params.Find("title")->AsString("LIVE SDI IN") : "LIVE SDI IN";
         int64_t dur = params.Find("duration_frames") ? params.Find("duration_frames")->AsInt(0) : 0;

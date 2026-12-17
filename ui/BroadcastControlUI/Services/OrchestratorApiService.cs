@@ -352,6 +352,27 @@ public sealed class OrchestratorApiService : IDisposable
         catch (Exception ex) { return (false, ex.Message); }
     }
 
+    public async Task<(bool Ok, int Deleted, string Message)> ClearFinishedTransfersAsync(string channelCode, bool includeErrors = true)
+    {
+        if (!IsConfigured) return (false, 0, "Orchestrator API anahtarı ayarlı değil.");
+        try
+        {
+            string url = $"api/v1/transfers/clear?channel_code={Uri.EscapeDataString(channelCode)}&include_errors={(includeErrors ? "true" : "false")}";
+            using var resp = await _http.PostAsync(url, null);
+            string body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode)
+                return (false, 0, $"HTTP {(int)resp.StatusCode}: {body}");
+
+            using var doc = JsonDocument.Parse(body);
+            int del = doc.RootElement.TryGetProperty("deleted", out var dEl) ? dEl.GetInt32() : 0;
+            return (true, del, $"🧹 {del} adet tamamlanmış/iptal/hatalı transfer kaydı temizlendi (aktif işler korundu).");
+        }
+        catch (Exception ex)
+        {
+            return (false, 0, ex.Message);
+        }
+    }
+
     public async Task<List<OrchestratorAuditLogDto>> GetTransferAuditLogsAsync(int limit = 120)
     {
         if (!IsConfigured) return new();

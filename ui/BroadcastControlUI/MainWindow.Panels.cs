@@ -1923,6 +1923,205 @@ public partial class MainWindow
         if (IsToolWindowOpen("DAILYSYNC")) await RefreshDailyTransferStatusesAsync();
     }
 
+    private async void ClearFinishedTransfersBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_orch == null || !_orch.IsConfigured)
+        {
+            TransferActionFeedbackText.Text = "Orchestrator bağlantısı yapılandırılmamış.";
+            return;
+        }
+
+        string channel = _currentManifest?.ChannelCode ?? _settings.PlaylistChannelCode;
+        var ask = MessageBox.Show(
+            $"'{channel}' kanalına ait tamamlanmış, iptal edilmiş ve hatalı transfer kayıtları transfer alanından temizlensin mi?\n\n" +
+            $"(Devam eden / sıradaki aktif transferlere KESİNLİKLE dokunulmaz.)",
+            "Transfer Alanını Temizle",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes);
+        if (ask != MessageBoxResult.Yes) return;
+
+        var (ok, deleted, msg) = await _orch.ClearFinishedTransfersAsync(channel, includeErrors: true);
+        if (ok)
+        {
+            TransferActionFeedbackText.Text = msg;
+            BottomStatusLeft.Text = msg;
+            _ctrlLog.Info("Transfer", $"Transfer alanı temizlendi ({channel}): {deleted} kayıt silindi.");
+            _mainTransferErrorDismissed = true;
+            await RefreshTransferMonitorAsync();
+            await RefreshTransferLogsAsync();
+        }
+        else
+        {
+            // Graceful local UI clear if Orchestrator API has not been updated yet (HTTP 404/405)
+            var kept = _transferMonitorAllItems.Where(i => i.IsActive || i.IsQueued).ToList();
+            int hiddenLocal = _transferMonitorAllItems.Count - kept.Count;
+            _transferMonitorAllItems = kept;
+            ApplyTransferFilterToGrid();
+            TransferActionFeedbackText.Text = $"🧹 Ekrandan {hiddenLocal} biten kayıt gizlendi (API kalıcı temizlik için 100.82 güncellenmeli: {msg}).";
+            _ctrlLog.Warn("Transfer", $"API /transfers/clear yanıtı: {msg} — yerel görünüm temizlendi ({hiddenLocal}).");
+        }
+    }
+
+    private async void CleanupUnusedClipsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected)
+        {
+            MessageBox.Show("Disk temizliği için önce Yayın Motoru (206) bağlı olmalıdır.", "Bağlı Değil", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (DailyCleanupClipsBtn != null)
+        {
+            DailyCleanupClipsBtn.IsEnabled = false;
+            DailyCleanupClipsBtn.Content = "⏳ Analiz...";
+        }
+
+        try
+        {
+            string channel = string.IsNullOrWhiteSpace(DailySyncChannelCombo?.Text)
+                ? _settings.PlaylistChannelCode
+                : DailySyncChannelCombo.Text.Trim();
+
+            BottomStatusLeft.Text = $"🧹 Kullanılmayan klipler analiz ediliyor ({channel} — bugün/yarın listeleri korunuyor)...";
+
+            // Collect ALL protected filenames: current rundown + loaded daily list + TODAY & TOMORROW manifests on NAS!
+            var protectedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var it in _playlist)
+            {
+                if (!string.IsNullOrWhiteSpace(it.FilePath))
+                    protectedSet.Add(Path.GetFileName(it.FilePath));
+            }
+            foreach (var r in _dailyAllRows)
+            {
+                if (!string.IsNullOrWhiteSpace(r.TargetFileName))
+                    protectedSet.Add(Path.GetFileName(r.TargetFileName));
+            }
+
+            // Read today's and tomorrow's playlists off UI thread so upcoming clips are NEVER deleted!
+            var nasProtected = await Task.Run(() =>
+            {
+                var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    NetworkShareHelper.EnsureShareConnected(
+                        _settings.PlaylistShareRoot, _settings.SmbUsername, _settings.GetSmbPassword());
+                    foreach (var dt in new[] { DateTime.Today, DateTime.Today.AddDays(1), DateTime.Today.AddDays(2) })
+                    {
+                        var mf = DailyManifestLoader.LoadFromShare(_settings.PlaylistShareRoot, dt, channel);
+                        if (mf.Ok)
+                        {
+                            foreach (var row in mf.Items)
+                            {
+                                if (!string.IsNullOrWhiteSpace(row.TargetFileName))
+                                    set.Add(Path.GetFileName(row.TargetFileName));
+                            }
+                        }
+                    }
+                }
+                catch { }
+                return set;
+            });
+            foreach (var fn in nasProtected) protectedSet.Add(fn);
+
+            var protectedList = protectedSet.ToList();
+
+            // Step 1: Safe DRY-RUN analysis (deletes ZERO bytes!)
+            var dryResp = await _rpc.CallAsync("clips.cleanup_unused", new
+            {
+                protected_files = protectedList,
+                min_age_hours = 24,
+                dry_run = true
+            }, timeoutMs: 30000);
+
+            if (!dryResp.Ok)
+            {
+                string err = dryResp.Error.Contains("Unknown method", StringComparison.OrdinalIgnoreCase)
+                    ? "Bu özellik için 206 üzerindeki BroadcastEngineService v1.6.0 sürümüne güncellenmelidir."
+                    : dryResp.Error;
+                MessageBox.Show("Disk temizlik analizi yapılamadı:\n" + err, "Disk Temizliği", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            int scanned = dryResp.Result.TryGetProperty("total_scanned", out var scEl) ? scEl.GetInt32() : 0;
+            int protCount = dryResp.Result.TryGetProperty("protected_count", out var prEl) ? prEl.GetInt32() : 0;
+            int recentCount = dryResp.Result.TryGetProperty("skipped_recent_count", out var rcEl) ? rcEl.GetInt32() : 0;
+            int candCount = dryResp.Result.TryGetProperty("candidate_count", out var ccEl) ? ccEl.GetInt32() : 0;
+            double candGb = dryResp.Result.TryGetProperty("candidate_gb", out var gbEl) ? gbEl.GetDouble() : 0.0;
+            var samples = new List<string>();
+            if (dryResp.Result.TryGetProperty("sample_files", out var sfEl) && sfEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var el in sfEl.EnumerateArray().Take(12))
+                    samples.Add(el.GetString() ?? "");
+            }
+
+            if (candCount == 0)
+            {
+                string cleanMsg = $"✓ Silinecek kullanılmayan eski klip bulunamadı.\n\n" +
+                                  $"Klasör: {_serverClipsDir} ({ActiveEngineHost}:{ActiveEnginePort})\n" +
+                                  $"Taranan toplam klip: {scanned}\n" +
+                                  $"Korunan (aktif liste + bugün/yarın + intro/reklam): {protCount}\n" +
+                                  $"Son 24 saat içinde eklenen (korunan): {recentCount}";
+                BottomStatusLeft.Text = $"✓ Disk temiz: silinecek kullanılmayan eski klip yok ({protCount} korunan).";
+                MessageBox.Show(cleanMsg, "Disk Temizliği — Temiz", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            string samplePreview = samples.Count > 0
+                ? "\n\nSilinecek örnek dosyalar:\n• " + string.Join("\n• ", samples) + (candCount > samples.Count ? $"\n... (+{candCount - samples.Count} dosya daha)" : "")
+                : "";
+
+            var confirm = MessageBox.Show(
+                $"KONTROLLÜ DİSK TEMİZLİĞİ ÖNİZLEMESİ ({_settings.ChannelName} — {_serverClipsDir})\n\n" +
+                $"• Taranan toplam klip: {scanned}\n" +
+                $"• KORUNAN (aktif liste + bugün/yarın + intro/jenerik): {protCount}\n" +
+                $"• Son 24 saat içinde gelen (KORUNAN): {recentCount}\n" +
+                $"• SİLİNECEK kullanılmayan eski klip: {candCount} dosya (~{candGb:F2} GB yer açılacak)" +
+                samplePreview +
+                "\n\nBu kullanılmayan eski klipler sunucu diskinden kalıcı olarak silinsin mi?",
+                "Kontrollü Disk Temizliği Onayı",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            // Step 2: Confirmed execution (dry_run = false)
+            BottomStatusLeft.Text = $"🧹 {candCount} kullanılmayan eski klip temizleniyor...";
+            var execResp = await _rpc.CallAsync("clips.cleanup_unused", new
+            {
+                protected_files = protectedList,
+                min_age_hours = 24,
+                dry_run = false
+            }, timeoutMs: 60000);
+
+            if (!execResp.Ok)
+            {
+                MessageBox.Show("Disk temizleme hatası: " + execResp.Error, "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            int deleted = execResp.Result.TryGetProperty("deleted_count", out var delEl) ? delEl.GetInt32() : 0;
+            int failed = execResp.Result.TryGetProperty("failed_count", out var flEl) ? flEl.GetInt32() : 0;
+            double freedGb = execResp.Result.TryGetProperty("freed_gb", out var frEl) ? frEl.GetDouble() : 0.0;
+
+            string doneMsg = $"🧹 Disk temizliği tamamlandı: {deleted} kullanılmayan klip silindi, {freedGb:F2} GB yer açıldı" +
+                             (failed > 0 ? $" ({failed} dosya kilitli/atlandı)" : "") + ".";
+            BottomStatusLeft.Text = doneMsg;
+            _ctrlLog.Info("ClipsCleanup", $"{doneMsg} (Klasör={_serverClipsDir}, Korunan={protCount})");
+            await RefreshLocalClipsAsync(false);
+            MessageBox.Show(doneMsg, "Disk Temizliği Tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally
+        {
+            if (DailyCleanupClipsBtn != null)
+            {
+                DailyCleanupClipsBtn.IsEnabled = true;
+                DailyCleanupClipsBtn.Content = "🧹 Disk Temizle";
+            }
+        }
+    }
+
     private async Task RefreshTransferLogsAsync()
     {
         if (_transferLogsBusy) return;

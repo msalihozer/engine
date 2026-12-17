@@ -22,7 +22,7 @@ public sealed class ControllerLogger
         LogRootDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "BroadcastControlUI",
-            "logs");
+            ControllerSettings.IsWayProfile ? "logs_way" : "logs");
         try { Directory.CreateDirectory(LogRootDir); } catch { }
     }
 
