@@ -49,7 +49,8 @@ public sealed class MamSqlOptions
     public string User { get; set; } = "semerkand";
     public string Password { get; set; } = "Passw0rd*";
     public int HighResStorageId { get; set; } = 1;
-    public int[] FallbackBackupStorageIds { get; set; } = [5, 6];
+    public bool AllowBackupStorageFallback { get; set; } = false; // 207 şu an canlı Libero yayında — aktif edilmez!
+    public int[] FallbackBackupStorageIds { get; set; } = [];
 }
 
 public sealed class SmbCredentialPair

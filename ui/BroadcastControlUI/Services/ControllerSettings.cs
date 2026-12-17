@@ -42,10 +42,10 @@ public sealed class ControllerSettings
     public int EnginePort { get; set; } = 9550;
     public int SdiOutputChannel { get; set; } = 1; // Kanal 1 = SDI 1 only (SDI 2 free for Channel 2)
 
-    // Yedek Sistem (Backup / Failover) Adresleri
+    // Yedek Sistem (Backup / Failover) Adresleri (207 şu an pasif — hazır olunca Ayarlar'dan aktif edilir)
     public string BackupEngineHost { get; set; } = "192.168.3.207";
     public int BackupEnginePort { get; set; } = 9550;
-    public bool AutoFailoverToBackup { get; set; } = true;
+    public bool AutoFailoverToBackup { get; set; } = false;
     public string BackupControllerUrl { get; set; } = "";
     public string BackupServiceUrl { get; set; } = "";
 

@@ -930,12 +930,14 @@ public static class TransferErrorCatalog
             return new("TRF-202", "206 Hedef Disk Alanı Yetersiz", "206 sunucusundaki D:\\Clips diskinde yeterli boş alan yok. Eski klipleri temizleyin.");
         if (lo.Contains("206") && (lo.Contains("9550") || lo.Contains("rpc") || lo.Contains("connection refused") || lo.Contains("actively refused") || lo.Contains("timed out")))
             return new("TRF-501", "206 Motoru RPC Erişim Hatası (Port 9550)", "202 servisi 206:9550 portuna ulaşamıyor. 206 BroadcastEngineService servisinin çalıştığını doğrulayın.");
+        // 1xx: Source NAS / MAM not found (MUST be checked BEFORE 2xx ClipsSemTV, because checked-paths list may include backup paths!)
+        if (lo.Contains("source file not found") || lo.Contains("not found in mam") || lo.Contains("could not find") || lo.Contains("bulunamad") || lo.Contains("file not found") || lo.Contains("does not exist"))
+            return new("TRF-101", "Kaynak Dosya Bulunamadı (Arşiv / MAM)", "Dosya 172.30.6.70 Yayın Arşivi ve MAM yollarında bulunamadı. Dosya adını veya MAM File ID'sini kontrol edin.");
+
+        // 2xx: Target 206 SMB / disk / lock errors
         if (lo.Contains("clipssemtv") || (lo.Contains("206") && (lo.Contains("access") || lo.Contains("denied") || lo.Contains("smb") || lo.Contains("write") || lo.Contains("permission"))))
             return new("TRF-201", "206 Hedef SMB Yazma / Yetki Hatası", "202 servisi \\\\192.168.3.206\\ClipsSemTV paylaşımına yazamıyor. SMB kullanıcı yetkisini ve ağı kontrol edin.");
 
-        // 1xx: Source NAS / MAM not found or SMB error
-        if (lo.Contains("source file not found") || lo.Contains("not found in mam") || lo.Contains("could not find") || lo.Contains("bulunamad") || lo.Contains("file not found") || lo.Contains("does not exist"))
-            return new("TRF-101", "Kaynak Dosya Bulunamadı (Arşiv / MAM)", "Dosya 172.30.6.70 Yayın Arşivi ve MAM yollarında bulunamadı. Dosya adını veya MAM File ID'sini kontrol edin.");
         if (lo.Contains("network path was not found") || lo.Contains("logon failure") || lo.Contains("access is denied") || lo.Contains("smb") || lo.Contains("172.30.6.70") || lo.Contains("192.168.3.70"))
             return new("TRF-102", "Kaynak Ağ / SMB Erişim Hatası (70 NAS)", "202 servisi 172.30.6.70 / 192.168.3.70 SMB paylaşımına erişemiyor. Ağ bağlantısını ve SMB kimliğini kontrol edin.");
 

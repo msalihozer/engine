@@ -2311,8 +2311,8 @@
                                                             <TextBox x:Name="SetBackupControllerBox" Style="{StaticResource DarkInput}" Margin="0,2,0,6" ToolTip="Ör. 192.168.3.210 veya yedek MCR PC adı"/>
                                                             <TextBlock Text="Yedek Transfer / Merkez Servis Adresi:" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
                                                             <TextBox x:Name="SetBackupServiceBox" Style="{StaticResource DarkInput}" Margin="0,2,0,8" ToolTip="Ör. http://192.168.3.203:8091"/>
-                                                            <CheckBox x:Name="SetAutoFailoverCheck" IsChecked="True" Margin="0,0,0,8"
-                                                                      Content="Bağlantı kopunca yedek motora otomatik geç (yoksa ana motora bağlan ve kaldığı yerden devam et)"
+                                                            <CheckBox x:Name="SetAutoFailoverCheck" IsChecked="False" Margin="0,0,0,8"
+                                                                      Content="Bağlantı kopunca yedek motora (207) otomatik geç — şu an kapalı (sadece ana motora yeniden bağlanır)"
                                                                       FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
                                                             <UniformGrid Columns="3">
                                                                 <Button Content="💾 Kaydet" Style="{StaticResource McrButton}" Background="#1565C0" Foreground="White" Padding="6,6" Margin="0,0,4,0" Click="SaveBackupSettingsBtn_Click"/>
