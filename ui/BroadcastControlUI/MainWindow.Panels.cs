@@ -1012,6 +1012,45 @@ public partial class MainWindow
         BottomStatusLeft.Text = IsEnglish ? "All marks cleared." : "Tüm işaretler (Mark) kaldırıldı.";
     }
 
+    /// <summary>
+    /// Detects Live SDI / unrecorded live placeholder entries (e.g. "HASBİHAL_81_CANLI_?????.mxf", Type=="LIVE", RowType=="CANLI")
+    /// so Transfer Service NEVER tries to download live streams as MXF files.
+    /// </summary>
+    internal static bool IsNonTransferableLiveItem(string? itemType, string? rowType, string? title, string? filePathOrName)
+    {
+        if (string.Equals(itemType, "LIVE", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        static string Norm(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return "";
+            return s.Replace('İ', 'I').Replace('ı', 'i').ToUpperInvariant();
+        }
+
+        string rt = Norm(rowType);
+        if (rt.Contains("CANLI") || rt.Contains("LIVE"))
+            return true;
+
+        string t = Norm(title);
+        string fn = Norm(string.IsNullOrWhiteSpace(filePathOrName) ? "" : Path.GetFileNameWithoutExtension(filePathOrName));
+
+        foreach (string s in new[] { t, fn })
+        {
+            if (string.IsNullOrEmpty(s)) continue;
+            if (s.Contains("????") || s.Contains("???")) return true;
+            if (s.Contains("_CANLI") || s.Contains("CANLI_") || s.Contains(" CANLI") || s.Contains("CANLI ") || s == "CANLI")
+                return true;
+            if (s.Contains("_LIVE") || s.Contains("LIVE_") || s.Contains("LIVE-SDI") || s.Contains("LIVE SDI") || s == "LIVE")
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsTransferableMissingPlaylistItem(PlaylistItemDto x) =>
+        (x.FileMissing || x.State == "ERROR") &&
+        !string.IsNullOrWhiteSpace(x.FilePath) &&
+        !IsNonTransferableLiveItem(x.Type, x.Category, x.Title, x.FilePath);
+
     private void PlaylistContextMenu_Opening(object sender, RoutedEventArgs e)
     {
         var selAll = PlaylistGrid.SelectedItems.OfType<PlaylistItemDto>().ToList();
@@ -1029,9 +1068,9 @@ public partial class MainWindow
                 : (IsEnglish ? "🔖 Mark for Countdown (Ctrl+M)" : "🔖 İşaretle (Mark / Kalan Süre) — Ctrl+M");
         }
 
-        // Always count unique missing clips across the ENTIRE rundown so bulk-transfer works from any right-click
+        // Always count unique missing clips across the ENTIRE rundown (strictly excluding LIVE/CANLI placeholders!)
         int totalUniqueMissing = _playlist
-            .Where(x => x.Type != "LIVE" && (x.FileMissing || x.State == "ERROR") && !string.IsNullOrWhiteSpace(x.FilePath))
+            .Where(IsTransferableMissingPlaylistItem)
             .Select(x => Path.GetFileName(x.FilePath))
             .Where(fn => !string.IsNullOrWhiteSpace(fn))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -1056,17 +1095,20 @@ public partial class MainWindow
         }
 
         var clips = selAll
-            .Where(x => x.Type != "LIVE" && !string.IsNullOrWhiteSpace(x.FilePath))
+            .Where(x => !string.IsNullOrWhiteSpace(x.FilePath) && !IsNonTransferableLiveItem(x.Type, x.Category, x.Title, x.FilePath))
             .ToList();
 
         if (clips.Count == 0)
         {
             CtxTransferClip.IsEnabled = false;
-            CtxTransferClip.Header = IsEnglish ? "🚀 Transfer Selected File (Select a clip)" : "🚀 Seçili Dosyayı Transfer Et (Klip seçin)";
+            bool selHasLive = selAll.Any(x => IsNonTransferableLiveItem(x.Type, x.Category, x.Title, x.FilePath));
+            CtxTransferClip.Header = selHasLive
+                ? (IsEnglish ? "🔴 Live Item (No File Transfer)" : "🔴 Canlı Yayın Satırı (Transfer Edilmez)")
+                : (IsEnglish ? "🚀 Transfer Selected File (Select a clip)" : "🚀 Seçili Dosyayı Transfer Et (Klip seçin)");
             return;
         }
 
-        int missingCount = clips.Count(x => x.FileMissing || x.State == "ERROR");
+        int missingCount = clips.Count(IsTransferableMissingPlaylistItem);
         if (missingCount == 0)
         {
             CtxTransferClip.IsEnabled = false;
@@ -1085,17 +1127,17 @@ public partial class MainWindow
     {
         var selected = PlaylistGrid.SelectedItems
             .OfType<PlaylistItemDto>()
-            .Where(x => x.Type != "LIVE" && !string.IsNullOrWhiteSpace(x.FilePath))
+            .Where(x => !string.IsNullOrWhiteSpace(x.FilePath) && !IsNonTransferableLiveItem(x.Type, x.Category, x.Title, x.FilePath))
             .ToList();
 
         if (selected.Count == 0)
         {
-            BottomStatusLeft.Text = "Transfer için yayın listesinden bir klip seçin (CANLI satırları hariç).";
+            BottomStatusLeft.Text = "Transfer için yayın listesinden dosya tabanlı bir klip seçin (CANLI satırları aktarılmaz).";
             return;
         }
 
         // Dosya 206 sunucusunda zaten var ise transfer yapma!
-        var targets = selected.Where(x => x.FileMissing || x.State == "ERROR").ToList();
+        var targets = selected.Where(IsTransferableMissingPlaylistItem).ToList();
         if (targets.Count == 0)
         {
             BottomStatusLeft.Text = "✓ Seçili dosya(lar) 206 yayın sunucusunda zaten mevcut — transfer yapılmadı.";
@@ -1108,16 +1150,16 @@ public partial class MainWindow
     private async void TransferAllMissingPlaylistItems_Click(object sender, RoutedEventArgs e)
     {
         var missingAll = _playlist
-            .Where(x => x.Type != "LIVE" && (x.FileMissing || x.State == "ERROR") && !string.IsNullOrWhiteSpace(x.FilePath))
+            .Where(IsTransferableMissingPlaylistItem)
             .ToList();
 
         if (missingAll.Count == 0)
         {
-            BottomStatusLeft.Text = "✓ Yayın listesinde eksik dosya yok.";
+            BottomStatusLeft.Text = "✓ Yayın listesinde aktarılacak eksik klip yok (canlı satırlar hariç).";
             return;
         }
 
-        // Deduplicate by filename while keeping the earliest scheduled row first
+        // Deduplicate by filename while keeping strict top-to-bottom rundown order
         var uniqueTargets = missingAll
             .GroupBy(x => Path.GetFileName(x.FilePath), StringComparer.OrdinalIgnoreCase)
             .Where(g => !string.IsNullOrWhiteSpace(g.Key))
@@ -1127,7 +1169,8 @@ public partial class MainWindow
         if (uniqueTargets.Count > 1)
         {
             var ask = MessageBox.Show(
-                $"Yayın listesinde {uniqueTargets.Count} adet benzersiz eksik klip ({missingAll.Count} satır) bulundu.\n\n" +
+                $"Yayın listesinde {uniqueTargets.Count} adet benzersiz eksik klip ({missingAll.Count} satır) bulundu.\n" +
+                $"(Canlı yayın satırları otomatik hariç tutulur; liste sırasıyla yukarıdan aşağıya çekilir.)\n\n" +
                 $"Tamamı otomatik transfer kuyruğuna alınıp sağdaki '🚀 Transfer' panelinde takip edilsin mi?",
                 "Listedeki Eksikleri Otomatik Çek",
                 MessageBoxButton.YesNo,
@@ -1148,9 +1191,29 @@ public partial class MainWindow
             return;
         }
 
-        // Deduplicate by filename so repeated spots/intros aren't queued multiple times
+        // Build exact top-to-bottom rundown position map (starting from active/cued row downward so next-to-air is ALWAYS #1!)
+        int activeIdx = -1;
+        for (int i = 0; i < _playlist.Count; i++)
+        {
+            if (_playlist[i].State == "ON_AIR" || (!string.IsNullOrEmpty(_lastActiveItemId) && _playlist[i].Id == _lastActiveItemId))
+            {
+                activeIdx = i;
+                break;
+            }
+        }
+        int SortRank(PlaylistItemDto item)
+        {
+            int idx = _playlist.IndexOf(item);
+            if (idx < 0) return int.MaxValue;
+            if (activeIdx >= 0)
+                return idx >= activeIdx ? (idx - activeIdx) : (_playlist.Count + idx);
+            return idx;
+        }
+
+        // Filter out any LIVE/CANLI placeholders, sort strictly top-to-bottom, and deduplicate preserving earliest row
         var deduped = targets
-            .Where(x => !string.IsNullOrWhiteSpace(x.FilePath))
+            .Where(x => !string.IsNullOrWhiteSpace(x.FilePath) && !IsNonTransferableLiveItem(x.Type, x.Category, x.Title, x.FilePath))
+            .OrderBy(SortRank)
             .GroupBy(x => Path.GetFileName(x.FilePath), StringComparer.OrdinalIgnoreCase)
             .Where(g => !string.IsNullOrWhiteSpace(g.Key))
             .Select(g => g.First())
@@ -1158,9 +1221,10 @@ public partial class MainWindow
 
         if (deduped.Count == 0) return;
 
-        BottomStatusLeft.Text = $"🚀 Transfer kuyruğu hazırlanıyor ({deduped.Count} benzersiz eksik klip)...";
+        BottomStatusLeft.Text = $"🚀 Transfer kuyruğu hazırlanıyor ({deduped.Count} benzersiz eksik klip, liste sırasıyla)...";
         var rowsToQueue = new List<DailySyncRow>(deduped.Count);
 
+        int seqPriority = 0;
         foreach (var it in deduped)
         {
             string fn = Path.GetFileName(it.FilePath);
@@ -1195,16 +1259,18 @@ public partial class MainWindow
                     sourceHint = resolvedPath;
             }
 
-            string airTime = !string.IsNullOrWhiteSpace(it.StartTimeText) && it.StartTimeText.Contains(':')
-                ? it.StartTimeText.Trim()
-                : "00:00:01";
+            // Strict top-to-bottom priority sequence (00:00:01, 00:00:02, 00:00:03...) so midnight wrap (23:55 -> 00:05)
+            // NEVER scrambles Orchestrator's ORDER BY priority_air_time ASC claim order!
+            seqPriority++;
+            string seqPriorityTime = TimeSpan.FromSeconds(Math.Min(seqPriority, 86399)).ToString(@"hh\:mm\:ss");
 
             rowsToQueue.Add(new DailySyncRow
             {
+                OrderNo = seqPriority,
                 LplFileId = lplId,
                 TargetFileName = fn,
                 Title = it.NameText,
-                StartTime = airTime,
+                StartTime = seqPriorityTime,
                 MamFileId = mamId,
                 SmbHighResPath = sourceHint,
                 ExpectedSizeBytes = expectedSize
@@ -1274,8 +1340,9 @@ public partial class MainWindow
     {
         if (_orch == null || rows.Count == 0) return;
 
-        string bDate = _currentManifest?.BroadcastDate ?? DateTime.Today.ToString("yyyy-MM-dd");
-        string channel = _currentManifest?.ChannelCode ?? _settings.PlaylistChannelCode;
+        // Strictly isolate transfers to THIS controller's channel (HD -> Semerkand_HD, WAY -> Semerkand_WAY)
+        string bDate = DateTime.Today.ToString("yyyy-MM-dd");
+        string channel = _settings.PlaylistChannelCode;
 
         var (ok, msg, jobs) = await _orch.EnqueueTransfersAsync(
             playlistId: null,
@@ -1362,8 +1429,11 @@ public partial class MainWindow
         _transferMonitorBusy = true;
         try
         {
-            string channel = _currentManifest?.ChannelCode ?? _settings.PlaylistChannelCode;
-            var rawJobs = await _orch.GetRecentTransfersAsync(channel, limit: 150);
+            // Strictly isolate Transfer panel to THIS controller's channel (WAY shows ONLY WAY, HD shows ONLY HD!)
+            string channel = _settings.PlaylistChannelCode;
+            var rawJobs = (await _orch.GetRecentTransfersAsync(channel, limit: 150))
+                .Where(j => string.Equals(j.ChannelCode, channel, StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
             DateTime nowUtc = DateTime.UtcNow;
             DateTime recentCutoffUtc = nowUtc.AddHours(-24);
@@ -1476,11 +1546,11 @@ public partial class MainWindow
             }
             _transferInitialSeedDone = true;
 
-            // Sort: Active copying first -> Queued -> Errors -> Cancelled -> Recently Completed
+            // Sort: Active copying first -> Queued in STRICT top-to-bottom list order (JobId ASC) -> Errors -> Cancelled -> Recently Completed
             var ordered = items
                 .OrderBy(i => i.IsActive ? 0 : (i.IsQueued ? 1 : (i.IsError ? 2 : (i.IsCancelled ? 3 : 4))))
-                .ThenByDescending(i => i.JobId)
-                .Take(80)
+                .ThenBy(i => i.IsQueued ? i.JobId : -i.JobId)
+                .Take(100)
                 .ToList();
 
             _transferMonitorAllItems = ordered;
@@ -1931,7 +2001,7 @@ public partial class MainWindow
             return;
         }
 
-        string channel = _currentManifest?.ChannelCode ?? _settings.PlaylistChannelCode;
+        string channel = _settings.PlaylistChannelCode;
         var ask = MessageBox.Show(
             $"'{channel}' kanalına ait tamamlanmış, iptal edilmiş ve hatalı transfer kayıtları transfer alanından temizlensin mi?\n\n" +
             $"(Devam eden / sıradaki aktif transferlere KESİNLİKLE dokunulmaz.)",
@@ -2130,12 +2200,31 @@ public partial class MainWindow
         {
             var rows = new List<TransferLogRowDto>(160);
 
-            // 1. Live Orchestrator TRANSFER audit logs (202 worker + 100.82 API + all controllers)
+            // 1. Live Orchestrator TRANSFER audit logs filtered strictly to THIS controller's channel/engine!
             if (_orch != null && _orch.IsConfigured)
             {
-                var auditLogs = await _orch.GetTransferAuditLogsAsync(limit: 120);
+                bool isWay = ControllerSettings.IsWayProfile ||
+                             _settings.PlaylistChannelCode.Contains("WAY", StringComparison.OrdinalIgnoreCase);
+                string ownDevice = isWay ? "playout-206-way" : "playout-206-master";
+                string otherDevice = isWay ? "playout-206-master" : "playout-206-way";
+                string otherChannel = isWay ? "Semerkand_HD" : "Semerkand_WAY";
+
+                var auditLogs = await _orch.GetTransferAuditLogsAsync(limit: 160);
                 foreach (var a in auditLogs)
                 {
+                    // Strict HD vs WAY isolation in Transfer Logs
+                    if (!string.IsNullOrWhiteSpace(a.TargetDevice))
+                    {
+                        if (!string.Equals(a.TargetDevice, ownDevice, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                    }
+                    else
+                    {
+                        if (a.Message.Contains(otherChannel, StringComparison.OrdinalIgnoreCase) ||
+                            a.Message.Contains(otherDevice, StringComparison.OrdinalIgnoreCase) ||
+                            a.ActorDevice.Contains(isWay ? "mcr-ctrl-dell" : "mcr-ctrl-way", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                    }
                     string tsLocal = a.CreatedAt;
                     string sortKey = a.CreatedAt;
                     if (DateTimeOffset.TryParse(a.CreatedAt, out var dto))

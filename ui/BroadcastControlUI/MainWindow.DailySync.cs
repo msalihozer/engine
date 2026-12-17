@@ -570,6 +570,13 @@ public partial class MainWindow
             }
             foreach (var r in _dailyAllRows)
             {
+                if (IsNonTransferableLiveItem(null, r.RowType, r.Title, r.TargetFileName))
+                {
+                    r.Status = "CANLI";
+                    r.ProgressText = "Canlı Yayın";
+                    r.ErrorText = "";
+                    continue;
+                }
                 if (map.TryGetValue(r.TargetFileName, out var info))
                 {
                     r.Status = info.Exists ? "HAZIR" : "EKSİK";
@@ -589,6 +596,12 @@ public partial class MainWindow
         var existingSet = new HashSet<string>(_allLocalClips.Select(c => c.FileName), StringComparer.OrdinalIgnoreCase);
         foreach (var r in _dailyAllRows)
         {
+            if (IsNonTransferableLiveItem(null, r.RowType, r.Title, r.TargetFileName))
+            {
+                r.Status = "CANLI";
+                r.ProgressText = "Canlı Yayın";
+                continue;
+            }
             bool ex = existingSet.Contains(r.TargetFileName);
             r.Status = ex ? "HAZIR" : "EKSİK";
             r.ProgressText = ex ? "Sunucuda ✓" : "Yok";
@@ -604,21 +617,44 @@ public partial class MainWindow
             return;
         }
 
-        var missingRows = _dailyAllRows
+        // Strict top-to-bottom order (OrderNo ASC), excluding LIVE/CANLI placeholders, deduplicated by filename
+        var missingOrdered = _dailyAllRows
             .Where(r => r.Status is "EKSİK" or "HATA")
+            .Where(r => !IsNonTransferableLiveItem(null, r.RowType, r.Title, r.TargetFileName))
+            .OrderBy(r => r.OrderNo)
+            .GroupBy(r => r.TargetFileName, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
             .ToList();
 
-        if (missingRows.Count == 0)
+        if (missingOrdered.Count == 0)
         {
             UpdateDailyActionButtonsState();
             return;
         }
 
+        // Assign strict monotonic priority_air_time (00:00:01, 00:00:02...) so 202 ALWAYS transfers top-to-bottom!
+        var queueRows = new List<DailySyncRow>(missingOrdered.Count);
+        for (int i = 0; i < missingOrdered.Count; i++)
+        {
+            var src = missingOrdered[i];
+            queueRows.Add(new DailySyncRow
+            {
+                OrderNo = i + 1,
+                LplFileId = src.LplFileId,
+                TargetFileName = src.TargetFileName,
+                Title = src.Title,
+                StartTime = TimeSpan.FromSeconds(i + 1).ToString(@"hh\:mm\:ss"),
+                MamFileId = src.MamFileId,
+                SmbHighResPath = src.SmbHighResPath,
+                ExpectedSizeBytes = src.ExpectedSizeBytes
+            });
+        }
+
         var (ok, msg, _) = await _orch.EnqueueTransfersAsync(
             _currentOrchestratorPlaylistId,
             _currentManifest.BroadcastDate,
-            _currentManifest.ChannelCode,
-            missingRows,
+            _settings.PlaylistChannelCode,
+            queueRows,
             force: false);
 
         if (!ok)
@@ -716,7 +752,7 @@ public partial class MainWindow
         _dailyVisibleRows.Clear();
         foreach (var r in _dailyAllRows)
         {
-            if (!onlyIssues || r.Status != "HAZIR")
+            if (!onlyIssues || (r.Status != "HAZIR" && r.Status != "CANLI"))
                 _dailyVisibleRows.Add(r);
         }
 
