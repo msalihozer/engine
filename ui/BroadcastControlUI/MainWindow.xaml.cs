@@ -116,6 +116,16 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            // Ensure restored window size & position NEVER push the title bar (minimize/maximize/close) off-screen
+            var wa = SystemParameters.WorkArea;
+            if (Width > wa.Width - 24) Width = Math.Max(MinWidth, wa.Width - 24);
+            if (Height > wa.Height - 24) Height = Math.Max(MinHeight, wa.Height - 24);
+            if (WindowState == WindowState.Normal)
+            {
+                if (Top < wa.Top) Top = wa.Top + 8;
+                if (Left < wa.Left) Left = wa.Left + 8;
+            }
+
             // Start all active channel decks immediately, even if one tab is collapsed!
             if (_hdDeck != null) _ = _hdDeck.StartChannelAsync();
             if (_wayDeck != null) _ = _wayDeck.StartChannelAsync();
