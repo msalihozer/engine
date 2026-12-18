@@ -344,6 +344,32 @@ public partial class MainWindow : Window
         RefreshRailHighlights();
     }
 
+    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyResponsiveLayout();
+    }
+
+    private void ApplyResponsiveLayout()
+    {
+        double w = ActualWidth > 0 ? ActualWidth : Width;
+        bool showSubtitle = w >= 1180;
+        if (HeaderBrandSubtitle != null)
+            HeaderBrandSubtitle.Visibility = showSubtitle ? Visibility.Visible : Visibility.Collapsed;
+        if (HeaderBrandSubtitleSep != null)
+            HeaderBrandSubtitleSep.Visibility = showSubtitle ? Visibility.Visible : Visibility.Collapsed;
+
+        // Keep Right Dock clamped so Far-Right Rail (68px) and Main Playout Deck NEVER get pushed off-screen!
+        if (_openDockedWindows.Count > 0 && w > 500)
+        {
+            double minDeck = Math.Max(380, w * 0.50);
+            double maxDock = Math.Max(290, w - 74 - minDeck);
+            double desired = RightDockColumn.Width.Value > 100 ? RightDockColumn.Width.Value : _lastDockWidth;
+            double clamped = Math.Clamp(Math.Min(desired, maxDock), 290, Math.Max(290, maxDock));
+            if (Math.Abs(RightDockColumn.Width.Value - clamped) > 2)
+                RightDockColumn.Width = new GridLength(clamped);
+        }
+    }
+
     private void UpdateRightDockVisibility()
     {
         bool anyOpen = _openDockedWindows.Count > 0;
@@ -351,8 +377,12 @@ public partial class MainWindow : Window
         {
             RightDockBorder.Visibility = Visibility.Visible;
             RightDockSplitter.Visibility = Visibility.Visible;
-            if (RightDockColumn.Width.Value < 100)
-                RightDockColumn.Width = new GridLength(_lastDockWidth);
+            double w = ActualWidth > 0 ? ActualWidth : Width;
+            double minDeck = Math.Max(380, w * 0.50);
+            double maxDock = Math.Max(290, w - 74 - minDeck);
+            double target = Math.Clamp(_lastDockWidth, 290, Math.Max(290, maxDock));
+            if (RightDockColumn.Width.Value < 100 || RightDockColumn.Width.Value > maxDock)
+                RightDockColumn.Width = new GridLength(target);
         }
         else
         {

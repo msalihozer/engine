@@ -3,10 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:BroadcastControlUI.Controls"
         Title="Semerkand-TV — Yayın Playout Kontrol Merkezi"
-        Width="1380" Height="840" MinWidth="920" MinHeight="600"
+        Width="1380" Height="840" MinWidth="740" MinHeight="520"
         Background="{DynamicResource BgDeep}"
         Foreground="{DynamicResource TextPrimary}"
         WindowStartupLocation="CenterScreen"
+        SizeChanged="MainWindow_SizeChanged"
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <Grid>
@@ -16,23 +17,44 @@
             <RowDefinition Height="26"/>
         </Grid.RowDefinitions>
 
-        <!-- EXECUTIVE TOP HEADER BAR (EXACT MOCKUP STYLE) -->
+        <!-- EXECUTIVE TOP HEADER BAR (RESPONSIVE: NEVER CLIPS RIGHT CONTROLS ON NARROW / HALF-SCREEN WINDOWS) -->
         <StackPanel Grid.Row="0">
-            <Border Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14,7">
-                <DockPanel LastChildFill="True">
+            <Border Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="10,6">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
                     <!-- Left: Semerkand-TV Emblem + Brand Title -->
-                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-                        <Border Width="28" Height="28" CornerRadius="8" Background="#0F263D" BorderBrush="#38BDF8" BorderThickness="1.2" Margin="0,0,9,0">
-                            <TextBlock Text="S" FontSize="17" FontWeight="ExtraBold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Border Width="26" Height="26" CornerRadius="7" Background="#0F263D" BorderBrush="#38BDF8" BorderThickness="1.2" Margin="0,0,7,0">
+                            <TextBlock Text="S" FontSize="15.5" FontWeight="ExtraBold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
-                        <TextBlock x:Name="ChannelTitleText" Text="Semerkand-TV" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                        <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="10,0"/>
-                        <TextBlock Text="Yayın Otomasyon Sistemi" FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ChannelTitleText" Text="Semerkand-TV" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                        <Border x:Name="HeaderBrandSubtitleSep" Width="1" Height="14" Background="{DynamicResource BorderSubtle}" Margin="9,0"/>
+                        <TextBlock x:Name="HeaderBrandSubtitle" Text="Yayın Otomasyon Sistemi" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                     </StackPanel>
 
-                    <!-- Right: Alarm Bell + Theme + TR/EN + Quick Settings -->
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                        <Button x:Name="BtnTopAlarmSound" Content="🔔" Height="28" Padding="9,0" FontSize="12" FontWeight="SemiBold" Margin="0,0,6,0"
+                    <!-- Middle: Quick Rundown Action Buttons (scales down gracefully on half-screen!) -->
+                    <Viewbox Grid.Column="1" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnLoadPlaylist" Content="📅 Günlük Liste" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#3B82F6" Padding="9,5" FontSize="11.5" Margin="0,0,5,0" Click="OpenDailyListPanelBtn_Click"/>
+                            <Button x:Name="BtnVerifyFiles" Content="✓ Kontrol Et" Style="{StaticResource McrButton}" Padding="9,5" FontSize="11.5" Margin="0,0,5,0" Click="VerifyFilesBtn_Click"/>
+                            <Button x:Name="BtnColumns" Content="||| Sütunlar" Style="{StaticResource McrButton}" Padding="9,5" FontSize="11.5" Margin="0,0,5,0" Click="ColumnChooserBtn_Click" ToolTip="Gösterilecek sütunları seç"/>
+                            <Button x:Name="BtnClearDone" Content="🧹 Bitenler" Style="{StaticResource McrButton}" Padding="9,5" FontSize="11.5" Margin="0,0,7,0" Click="ClearDoneItemsBtn_Click" ToolTip="Biten satırları temizle"/>
+                            <Button x:Name="BtnClearPlaylist" Content="🗑 Temizle" Style="{StaticResource McrButton}" Background="{DynamicResource DangerSoftBg}" Foreground="{DynamicResource DangerSoftFg}" BorderBrush="{DynamicResource DangerSoftBorder}" Padding="9,5" FontSize="11.5" Click="ClearPlaylistBtn_Click"/>
+                            <!-- Hidden compatibility bindings -->
+                            <Button x:Name="BtnCut" Visibility="Collapsed" Click="CutSelectedBtn_Click"/>
+                            <Button x:Name="BtnCopy" Visibility="Collapsed" Click="CopySelectedBtn_Click"/>
+                            <Button x:Name="BtnPaste" Visibility="Collapsed" Click="PasteBelowBtn_Click"/>
+                        </StackPanel>
+                    </Viewbox>
+
+                    <!-- Right: Alarm Bell + Theme + TR/EN + Quick Settings (ALWAYS VISIBLE, NEVER CLIPPED) -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <Button x:Name="BtnTopAlarmSound" Content="🔔" Height="27" Padding="8,0" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,5,0"
                                 Style="{StaticResource McrButton}" Click="ToggleAlarmSoundBtn_Click"
                                 ToolTip="Kademeli artan sesli alarmı aç/kapat (Sağ tık: Artan ses testi)">
                             <Button.ContextMenu>
@@ -41,37 +63,24 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
-                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,5,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <Button x:Name="ThemeDarkBtn" Content="🌙" Tag="DARK" Width="28" Height="22" Padding="0" FontSize="11"
+                                <Button x:Name="ThemeDarkBtn" Content="🌙" Tag="DARK" Width="26" Height="21" Padding="0" FontSize="10.5"
                                         Style="{StaticResource McrButton}" Background="#2563EB" Foreground="White" BorderThickness="0" Click="ThemeSwitchBtn_Click" ToolTip="Koyu Tema"/>
-                                <Button x:Name="ThemeLightBtn" Content="☀" Tag="LIGHT" Width="28" Height="22" Padding="0" FontSize="12"
+                                <Button x:Name="ThemeLightBtn" Content="☀" Tag="LIGHT" Width="26" Height="21" Padding="0" FontSize="11.5"
                                         Style="{StaticResource McrButton}" Background="Transparent" BorderThickness="0" Click="ThemeSwitchBtn_Click" ToolTip="Açık Tema"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,5,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <Button x:Name="LangTrBtn" Content="TR" Tag="TR" Width="30" Height="22" Padding="0" FontSize="11" FontWeight="Bold"
+                                <Button x:Name="LangTrBtn" Content="TR" Tag="TR" Width="28" Height="21" Padding="0" FontSize="10.5" FontWeight="Bold"
                                         Style="{StaticResource McrButton}" Background="#2563EB" Foreground="White" BorderThickness="0" Click="LanguageSwitchBtn_Click" ToolTip="Türkçe Arayüz"/>
-                                <Button x:Name="LangEnBtn" Content="EN" Tag="EN" Width="30" Height="22" Padding="0" FontSize="11" FontWeight="Bold"
+                                <Button x:Name="LangEnBtn" Content="EN" Tag="EN" Width="28" Height="21" Padding="0" FontSize="10.5" FontWeight="Bold"
                                         Style="{StaticResource McrButton}" Background="Transparent" BorderThickness="0" Click="LanguageSwitchBtn_Click" ToolTip="English UI"/>
                             </StackPanel>
                         </Border>
-                        <Button Content="⚙" Tag="SETTINGS" Width="30" Height="28" Padding="0" FontSize="13" Style="{StaticResource McrButton}" Click="RailPanelBtn_Click" ToolTip="Yönetici Ayarları &amp; Canlı Sağlık"/>
+                        <Button Content="⚙" Tag="SETTINGS" Width="28" Height="27" Padding="0" FontSize="12.5" Style="{StaticResource McrButton}" Click="RailPanelBtn_Click" ToolTip="Yönetici Ayarları &amp; Canlı Sağlık"/>
                     </StackPanel>
-
-                    <!-- Quick Rundown Action Buttons in Top Header (Frees up full space above playlist!) -->
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
-                        <Button x:Name="BtnLoadPlaylist" Content="📅 Günlük Liste" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#3B82F6" Padding="10,5" FontSize="11.5" Margin="0,0,6,0" Click="OpenDailyListPanelBtn_Click"/>
-                        <Button x:Name="BtnVerifyFiles" Content="✓ Kontrol Et" Style="{StaticResource McrButton}" Padding="10,5" FontSize="11.5" Margin="0,0,6,0" Click="VerifyFilesBtn_Click"/>
-                        <Button x:Name="BtnColumns" Content="||| Sütunlar" Style="{StaticResource McrButton}" Padding="10,5" FontSize="11.5" Margin="0,0,6,0" Click="ColumnChooserBtn_Click" ToolTip="Gösterilecek sütunları seç"/>
-                        <Button x:Name="BtnClearDone" Content="🧹 Bitenler" Style="{StaticResource McrButton}" Padding="10,5" FontSize="11.5" Margin="0,0,10,0" Click="ClearDoneItemsBtn_Click" ToolTip="Biten satırları temizle"/>
-                        <Button x:Name="BtnClearPlaylist" Content="🗑 Temizle" Style="{StaticResource McrButton}" Background="{DynamicResource DangerSoftBg}" Foreground="{DynamicResource DangerSoftFg}" BorderBrush="{DynamicResource DangerSoftBorder}" Padding="10,5" FontSize="11.5" Click="ClearPlaylistBtn_Click"/>
-                        <!-- Hidden compatibility bindings -->
-                        <Button x:Name="BtnCut" Visibility="Collapsed" Click="CutSelectedBtn_Click"/>
-                        <Button x:Name="BtnCopy" Visibility="Collapsed" Click="CopySelectedBtn_Click"/>
-                        <Button x:Name="BtnPaste" Visibility="Collapsed" Click="PasteBelowBtn_Click"/>
-                    </WrapPanel>
 
                     <!-- Technical status strip hidden from main header (available in Admin Settings & Liste health panels) -->
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="Collapsed">
@@ -89,7 +98,7 @@
                         <TextBlock x:Name="TopOrchBadge" Text="MERKEZ: --" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <TextBlock x:Name="TopTransfer202Badge" Text="TRANSFER: --" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                     </WrapPanel>
-                </DockPanel>
+                </Grid>
             </Border>
 
             <!-- FLASHING MCR CRITICAL BROADCAST ALARM BANNER (ZERO CPU WHEN HEALTHY / COLLAPSED) -->
@@ -118,13 +127,13 @@
         <!-- MAIN WORKSPACE: FLEX PLAYOUT DECK + SPLITTER + RIGHT DOCKED TOOL WINDOWS + FAR-RIGHT RAIL -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="460"/>
+                <ColumnDefinition Width="*" MinWidth="360"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition x:Name="RightDockColumn" Width="0"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 1. MAIN FLEX PLAYOUT DECK (5 TOP KPI CARDS + LEFT LIVE MONITOR SIDEBAR + CENTER RUNDOWN + BOTTOM TRANSPORT DOCK) -->
+            <!-- 1. MAIN FLEX PLAYOUT DECK -->
             <Grid Grid.Column="0" Background="{DynamicResource BgDeep}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -133,19 +142,19 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- ROW 0: PROPORTIONAL 6-CARD TIMING STRIP (WIDE CLIP CARDS, 2-LINE WRAPPED NAMES, ZERO CLIPPING OR OVERLAP!) -->
-                <Grid Grid.Row="0" Margin="10,10,10,8">
+                <!-- ROW 0: RESPONSIVE 6-CARD TIMING STRIP (COMPACT & ZERO COLLISION ON HALF-SCREEN!) -->
+                <Grid Grid.Row="0" Margin="8,8,8,6">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.45*"/>
-                        <ColumnDefinition Width="1.30*"/>
-                        <ColumnDefinition Width="1.15*"/>
-                        <ColumnDefinition Width="1.25*"/>
-                        <ColumnDefinition Width="0.95*"/>
-                        <ColumnDefinition Width="0.90*"/>
+                        <ColumnDefinition Width="1.40*"/>
+                        <ColumnDefinition Width="1.28*"/>
+                        <ColumnDefinition Width="1.10*"/>
+                        <ColumnDefinition Width="1.22*"/>
+                        <ColumnDefinition Width="0.98*"/>
+                        <ColumnDefinition Width="0.92*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- KPI 1: Geçen Süre + Aktif Klip Adı (2 satır tam görünür!) + İlerleme Çubuğu -->
-                    <Border Grid.Column="0" Background="{DynamicResource KpiElapsedBg}" BorderBrush="{DynamicResource KpiElapsedBorder}" BorderThickness="1.5" CornerRadius="10" Padding="13,10" Margin="0,0,8,0">
+                    <!-- KPI 1: Geçen Süre -->
+                    <Border Grid.Column="0" Background="{DynamicResource KpiElapsedBg}" BorderBrush="{DynamicResource KpiElapsedBorder}" BorderThickness="1.5" CornerRadius="9" Padding="9,7" Margin="0,0,6,0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -153,43 +162,47 @@
                                 <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <DockPanel Grid.Row="0" Margin="0,0,0,2">
-                                <TextBlock x:Name="HeroActiveCategoryText" DockPanel.Dock="Right" Text="" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource KpiElapsedTitleFg}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Width="9" Height="9" CornerRadius="5" Background="#22C55E" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="LblTileElapsed" Text="Geçen Süre" Foreground="{DynamicResource KpiElapsedTitleFg}" FontSize="12.5" FontWeight="Bold"/>
-                                </StackPanel>
-                            </DockPanel>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="40" Margin="0,1,0,2">
-                                <TextBlock x:Name="TileElapsedText" Text="00:00:00.00" Foreground="{DynamicResource TileElapsedFg}" FontFamily="Consolas" FontSize="34" FontWeight="Bold"/>
+                            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Stretch" Margin="0,0,0,2">
+                                <DockPanel>
+                                    <TextBlock x:Name="HeroActiveCategoryText" DockPanel.Dock="Right" Text="" FontFamily="Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource KpiElapsedTitleFg}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Width="8" Height="8" CornerRadius="4" Background="#22C55E" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="LblTileElapsed" Text="Geçen Süre" Foreground="{DynamicResource KpiElapsedTitleFg}" FontSize="12" FontWeight="Bold"/>
+                                    </StackPanel>
+                                </DockPanel>
                             </Viewbox>
-                            <TextBlock x:Name="TileElapsedClipText" Grid.Row="2" Text="--" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" LineHeight="16" Margin="0,1,0,6"/>
-                            <ProgressBar x:Name="TileElapsedProgress" Grid.Row="3" Height="6" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource BgHeader}" Foreground="#22C55E" BorderThickness="0"/>
+                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="36" Margin="0,1,0,2">
+                                <TextBlock x:Name="TileElapsedText" Text="00:00:00.00" Foreground="{DynamicResource TileElapsedFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                            </Viewbox>
+                            <TextBlock x:Name="TileElapsedClipText" Grid.Row="2" Text="--" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="30" LineHeight="15" Margin="0,1,0,5"/>
+                            <ProgressBar x:Name="TileElapsedProgress" Grid.Row="3" Height="5" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource BgHeader}" Foreground="#22C55E" BorderThickness="0"/>
                             <ProgressBar x:Name="HeroElapsedProgress" Visibility="Collapsed"/>
                         </Grid>
                     </Border>
 
-                    <!-- KPI 2: Kalan Süre + Sıradaki Klip Adı (2 satır tam görünür!) -->
-                    <Border Grid.Column="1" Background="{DynamicResource KpiRemainingBg}" BorderBrush="{DynamicResource KpiRemainingBorder}" BorderThickness="1.5" CornerRadius="10" Padding="13,10" Margin="0,0,8,0">
+                    <!-- KPI 2: Kalan Süre -->
+                    <Border Grid.Column="1" Background="{DynamicResource KpiRemainingBg}" BorderBrush="{DynamicResource KpiRemainingBorder}" BorderThickness="1.5" CornerRadius="9" Padding="9,7" Margin="0,0,6,0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <DockPanel Grid.Row="0" Margin="0,0,0,2">
-                                <TextBlock x:Name="HeroNextCategoryText" DockPanel.Dock="Right" Text="" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource KpiRemainingTitleFg}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                <TextBlock x:Name="LblTileRemaining" Text="⏳ Kalan Süre" Foreground="{DynamicResource KpiRemainingTitleFg}" FontSize="12.5" FontWeight="Bold"/>
-                            </DockPanel>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="40" Margin="0,1,0,2">
-                                <TextBlock x:Name="TileRemainingText" Text="00:00:00.00" Foreground="{DynamicResource TileRemainingFg}" FontFamily="Consolas" FontSize="34" FontWeight="Bold"/>
+                            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Stretch" Margin="0,0,0,2">
+                                <DockPanel>
+                                    <TextBlock x:Name="HeroNextCategoryText" DockPanel.Dock="Right" Text="" FontFamily="Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource KpiRemainingTitleFg}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    <TextBlock x:Name="LblTileRemaining" Text="⏳ Kalan Süre" Foreground="{DynamicResource KpiRemainingTitleFg}" FontSize="12" FontWeight="Bold"/>
+                                </DockPanel>
                             </Viewbox>
-                            <TextBlock x:Name="TileNextClipText" Grid.Row="2" Text="--" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" LineHeight="16" Margin="0,2,0,0" ToolTip="Sıradaki (CUED) klip"/>
+                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="36" Margin="0,1,0,2">
+                                <TextBlock x:Name="TileRemainingText" Text="00:00:00.00" Foreground="{DynamicResource TileRemainingFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                            </Viewbox>
+                            <TextBlock x:Name="TileNextClipText" Grid.Row="2" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="30" LineHeight="15" Margin="0,1,0,0" ToolTip="Sıradaki (CUED) klip"/>
                         </Grid>
                     </Border>
 
-                    <!-- KPI 3: Reklama Kalan (Tıklanabilir + tam okunaklı isim!) -->
-                    <Border x:Name="TileBreakCard" Grid.Column="2" Background="{DynamicResource KpiBreakBg}" BorderBrush="{DynamicResource KpiBreakBorder}" BorderThickness="1.5" CornerRadius="10" Padding="13,10" Margin="0,0,8,0"
+                    <!-- KPI 3: Reklama Kalan -->
+                    <Border x:Name="TileBreakCard" Grid.Column="2" Background="{DynamicResource KpiBreakBg}" BorderBrush="{DynamicResource KpiBreakBorder}" BorderThickness="1.5" CornerRadius="9" Padding="9,7" Margin="0,0,6,0"
                             Cursor="Hand" MouseLeftButtonDown="TileBreakCard_Click" ToolTip="Sıradaki reklama gitmek için tıklayın">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -197,16 +210,18 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBlock x:Name="LblTileBreakRem" Grid.Row="0" Text="📢 Reklama" Foreground="{DynamicResource KpiBreakTitleFg}" FontSize="12.5" FontWeight="Bold" Margin="0,0,0,2"/>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="40" Margin="0,1,0,2">
-                                <TextBlock x:Name="TileBreakRemText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="34" FontWeight="Bold"/>
+                            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,0,2">
+                                <TextBlock x:Name="LblTileBreakRem" Text="📢 Reklama" Foreground="{DynamicResource KpiBreakTitleFg}" FontSize="12" FontWeight="Bold"/>
                             </Viewbox>
-                            <TextBlock x:Name="TileBreakNextTitleText" Grid.Row="2" Text="--" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" LineHeight="16" Margin="0,2,0,0"/>
+                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="36" Margin="0,1,0,2">
+                                <TextBlock x:Name="TileBreakRemText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                            </Viewbox>
+                            <TextBlock x:Name="TileBreakNextTitleText" Grid.Row="2" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="30" LineHeight="15" Margin="0,1,0,0"/>
                         </Grid>
                     </Border>
 
-                    <!-- KPI 4: Programa Kalan (Tıklanabilir + tam okunaklı isim!) -->
-                    <Border x:Name="TileProgramCard" Grid.Column="3" Background="{DynamicResource KpiProgramBg}" BorderBrush="{DynamicResource KpiProgramBorder}" BorderThickness="1.5" CornerRadius="10" Padding="13,10" Margin="0,0,8,0"
+                    <!-- KPI 4: Programa Kalan -->
+                    <Border x:Name="TileProgramCard" Grid.Column="3" Background="{DynamicResource KpiProgramBg}" BorderBrush="{DynamicResource KpiProgramBorder}" BorderThickness="1.5" CornerRadius="9" Padding="9,7" Margin="0,0,6,0"
                             Cursor="Hand" MouseLeftButtonDown="TileProgramCard_Click" ToolTip="Sıradaki programa gitmek için tıklayın">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -214,89 +229,75 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBlock x:Name="LblTileProgramRem" Grid.Row="0" Text="📚 Programa" Foreground="{DynamicResource KpiProgramTitleFg}" FontSize="12.5" FontWeight="Bold" Margin="0,0,0,2"/>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="40" Margin="0,1,0,2">
-                                <TextBlock x:Name="TileProgramRemText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="34" FontWeight="Bold"/>
+                            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,0,2">
+                                <TextBlock x:Name="LblTileProgramRem" Text="📚 Programa" Foreground="{DynamicResource KpiProgramTitleFg}" FontSize="12" FontWeight="Bold"/>
                             </Viewbox>
-                            <TextBlock x:Name="TileProgramNextTitleText" Grid.Row="2" Text="--" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" LineHeight="16" Margin="0,2,0,0"/>
+                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="36" Margin="0,1,0,2">
+                                <TextBlock x:Name="TileProgramRemText" Text="--:--:--" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                            </Viewbox>
+                            <TextBlock x:Name="TileProgramNextTitleText" Grid.Row="2" Text="--" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TileNeutralFg}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="30" LineHeight="15" Margin="0,1,0,0"/>
                         </Grid>
                     </Border>
 
                     <!-- KPI 5: Akış Toplamı & Bitiş Saati -->
-                    <Border Grid.Column="4" Background="{DynamicResource KpiTotalBg}" BorderBrush="{DynamicResource KpiTotalBorder}" BorderThickness="1.5" CornerRadius="10" Padding="13,10" Margin="0,0,8,0">
+                    <Border Grid.Column="4" Background="{DynamicResource KpiTotalBg}" BorderBrush="{DynamicResource KpiTotalBorder}" BorderThickness="1.5" CornerRadius="9" Padding="9,7" Margin="0,0,6,0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <DockPanel Grid.Row="0" Margin="0,0,0,2">
-                                <TextBlock x:Name="LblTileRundownTotal" Text="Akış Toplamı" Foreground="{DynamicResource KpiTotalTitleFg}" FontSize="12.5" FontWeight="Bold"/>
-                                <TextBlock x:Name="LblTileRundownEnd" Text="" Visibility="Collapsed"/>
-                            </DockPanel>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="40" Margin="0,1,0,2">
-                                <TextBlock x:Name="TileRundownTotalText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="34" FontWeight="Bold"/>
+                            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,0,2">
+                                <DockPanel>
+                                    <TextBlock x:Name="LblTileRundownTotal" Text="Akış Toplamı" Foreground="{DynamicResource KpiTotalTitleFg}" FontSize="12" FontWeight="Bold"/>
+                                    <TextBlock x:Name="LblTileRundownEnd" Text="" Visibility="Collapsed"/>
+                                </DockPanel>
                             </Viewbox>
-                            <StackPanel Grid.Row="2" Margin="0,2,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="Bitiş: " FontSize="12" Foreground="{DynamicResource TextMuted}"/>
-                                    <TextBlock x:Name="TileRundownEndText" Text="--:--:--" FontFamily="Consolas" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TileNeutralFg}"/>
-                                </StackPanel>
-                                <TextBlock x:Name="TileRundownEndDateText" Text="--.--.----" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="36" Margin="0,1,0,2">
+                                <TextBlock x:Name="TileRundownTotalText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                            </Viewbox>
+                            <StackPanel Grid.Row="2" Margin="0,1,0,0">
+                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Bitiş: " FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                                        <TextBlock x:Name="TileRundownEndText" Text="--:--:--" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TileNeutralFg}"/>
+                                    </StackPanel>
+                                </Viewbox>
+                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <TextBlock x:Name="TileRundownEndDateText" Text="--.--.----" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                </Viewbox>
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- KPI 6: Güncel Saat & Tarih -->
-                    <Border Grid.Column="5" Background="{DynamicResource KpiClockBg}" BorderBrush="{DynamicResource KpiClockBorder}" BorderThickness="1.5" CornerRadius="10" Padding="13,10" Margin="0">
+                    <Border Grid.Column="5" Background="{DynamicResource KpiClockBg}" BorderBrush="{DynamicResource KpiClockBorder}" BorderThickness="1.5" CornerRadius="9" Padding="9,7" Margin="0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBlock x:Name="LblTileCurrentTime" Grid.Row="0" Text="🕐 Güncel Saat" Foreground="{DynamicResource TextHeaderAccent}" FontSize="12.5" FontWeight="Bold" Margin="0,0,0,2"/>
-                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="40" Margin="0,1,0,2">
-                                <TextBlock x:Name="TileCurrentTimeText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="34" FontWeight="Bold"/>
+                            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,0,2">
+                                <TextBlock x:Name="LblTileCurrentTime" Text="🕐 Güncel Saat" Foreground="{DynamicResource TextHeaderAccent}" FontSize="12" FontWeight="Bold"/>
                             </Viewbox>
-                            <TextBlock x:Name="TileCurrentDateText" Grid.Row="2" Text="14.12.2026" Foreground="{DynamicResource TextHeaderAccent}" FontFamily="Consolas" FontSize="12.5" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="36" Margin="0,1,0,2">
+                                <TextBlock x:Name="TileCurrentTimeText" Text="00:00:00" Foreground="{DynamicResource TileNeutralFg}" FontFamily="Consolas" FontSize="32" FontWeight="Bold"/>
+                            </Viewbox>
+                            <Viewbox Grid.Row="2" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,1,0,0">
+                                <TextBlock x:Name="TileCurrentDateText" Text="14.12.2026" Foreground="{DynamicResource TextHeaderAccent}" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold"/>
+                            </Viewbox>
                         </Grid>
                     </Border>
                 </Grid>
 
-                <!-- ROW 1: EXECUTIVE TRANSPORT & COMMAND BAR (RIGHT BELOW THE TIME COUNTERS!) -->
-                <Border Grid.Row="1" Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,7" Margin="10,0,10,8">
-                    <DockPanel LastChildFill="True">
-                        <!-- Right: Canlı Ekle | İşaretle | Yayına Git || Canlı Geçiş | Acil Ekran -->
-                        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnInsertLive" Content="((•))  Canlı Ekle" Style="{StaticResource HeroActionBtn}" MinWidth="112" Margin="0,0,8,0" Click="InsertLiveBelowBtn_Click"/>
-                            <Button x:Name="BtnToggleMark" Content="🔖  İşaretle" Style="{StaticResource HeroActionBtn}" MinWidth="104" Margin="0,0,8,0" Click="ToggleMarkSelected_Click" ToolTip="Seçili satırı işaretle / işaret kaldır (Ctrl+M)"/>
-                            <Button x:Name="BtnGoToOnAir" Content="🎯  Yayına Git" Style="{StaticResource HeroActionBtn}" MinWidth="108" Margin="0,0,10,0" Click="GoToOnAirBtn_Click"/>
-                            <Border Width="1" Height="26" Background="{DynamicResource BorderSubtle}" Margin="0,0,10,0"/>
-                            <Button x:Name="LiveOverrideBtn" Content="🔴 Canlı (SDI)" Style="{StaticResource HeroActionBtn}"
-                                    Foreground="White" BorderBrush="#F87171" Padding="11,8" Margin="0,0,7,0" Click="LiveOverrideBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#DC2626" Offset="0"/>
-                                        <GradientStop Color="#991B1B" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                            <Button x:Name="EmergencySlateBtn" Content="🚨 Acil (Intro)" Style="{StaticResource HeroActionBtn}"
-                                    Foreground="White" BorderBrush="#FB923C" Padding="11,8" Click="EmergencySlateBtn_Click">
-                                <Button.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#EA580C" Offset="0"/>
-                                        <GradientStop Color="#C2410C" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Button.Background>
-                            </Button>
-                        </WrapPanel>
-
-                        <!-- Left: Big Vibrant Transport Buttons (Oynat | Duraklat | Sonraki | Durdur + Cue/Jump) -->
-                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnTransportPlay" Content="▶   Oynat" Style="{StaticResource HeroActionBtn}" MinWidth="114"
-                                    Foreground="White" BorderBrush="#4ADE80" Margin="0,0,8,0" Click="PlayBtn_Click">
+                <!-- ROW 1: EXECUTIVE TRANSPORT & COMMAND BAR (SINGLE-ROW RESPONSIVE — NEVER STACKS VERTICALLY!) -->
+                <Border Grid.Row="1" Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="9" Padding="8,6" Margin="8,0,8,6">
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Left: Big Vibrant Transport Buttons (Oynat | Duraklat | Sonraki | Durdur + Cue/Jump) -->
+                            <Button x:Name="BtnTransportPlay" Content="▶  Oynat" Style="{StaticResource HeroActionBtn}" MinWidth="100"
+                                    Foreground="White" BorderBrush="#4ADE80" Margin="0,0,6,0" Click="PlayBtn_Click">
                                 <Button.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                         <GradientStop Color="#22C55E" Offset="0"/>
@@ -304,8 +305,8 @@
                                     </LinearGradientBrush>
                                 </Button.Background>
                             </Button>
-                            <Button x:Name="BtnTransportPause" Content="⏸   Duraklat" Style="{StaticResource HeroActionBtn}" MinWidth="118"
-                                    Foreground="White" BorderBrush="#FBBF24" Margin="0,0,8,0" Click="PauseBtn_Click">
+                            <Button x:Name="BtnTransportPause" Content="⏸  Duraklat" Style="{StaticResource HeroActionBtn}" MinWidth="106"
+                                    Foreground="White" BorderBrush="#FBBF24" Margin="0,0,6,0" Click="PauseBtn_Click">
                                 <Button.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                         <GradientStop Color="#D97706" Offset="0"/>
@@ -313,8 +314,8 @@
                                     </LinearGradientBrush>
                                 </Button.Background>
                             </Button>
-                            <Button x:Name="BtnTransportNext" Content="⏭   Sonraki" Style="{StaticResource HeroActionBtn}" MinWidth="116"
-                                    Foreground="White" BorderBrush="#60A5FA" Margin="0,0,8,0" Click="TakeNextBtn_Click">
+                            <Button x:Name="BtnTransportNext" Content="⏭  Sonraki" Style="{StaticResource HeroActionBtn}" MinWidth="104"
+                                    Foreground="White" BorderBrush="#60A5FA" Margin="0,0,6,0" Click="TakeNextBtn_Click">
                                 <Button.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                         <GradientStop Color="#2563EB" Offset="0"/>
@@ -322,8 +323,8 @@
                                     </LinearGradientBrush>
                                 </Button.Background>
                             </Button>
-                            <Button x:Name="BtnTransportStop" Content="■   Durdur" Style="{StaticResource HeroActionBtn}" MinWidth="112"
-                                    Foreground="White" BorderBrush="#F87171" Margin="0,0,10,0" Click="StopBtn_Click">
+                            <Button x:Name="BtnTransportStop" Content="■  Durdur" Style="{StaticResource HeroActionBtn}" MinWidth="100"
+                                    Foreground="White" BorderBrush="#F87171" Margin="0,0,7,0" Click="StopBtn_Click">
                                 <Button.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                         <GradientStop Color="#DC2626" Offset="0"/>
@@ -334,9 +335,35 @@
                             <Button x:Name="BtnTransportCue" Content="▼" Style="{StaticResource TransportIconBtn}"
                                     Background="#0E7490" Foreground="White" BorderBrush="#22D3EE" Margin="0,0,5,0" Click="CueSelectedBtn_Click"/>
                             <Button x:Name="BtnTransportJump" Content="↪" Style="{StaticResource TransportIconBtn}"
-                                    Background="#4338CA" Foreground="White" BorderBrush="#818CF8" Margin="0,0,8,0" Click="JumpSelectedBtn_Click"/>
-                        </WrapPanel>
-                    </DockPanel>
+                                    Background="#4338CA" Foreground="White" BorderBrush="#818CF8" Click="JumpSelectedBtn_Click"/>
+
+                            <Border Width="1" Height="26" Background="{DynamicResource BorderSubtle}" Margin="12,0"/>
+
+                            <!-- Right: Canlı Ekle | İşaretle | Yayına Git || Canlı Geçiş | Acil Ekran -->
+                            <Button x:Name="BtnInsertLive" Content="((•))  Canlı Ekle" Style="{StaticResource HeroActionBtn}" MinWidth="104" Margin="0,0,6,0" Click="InsertLiveBelowBtn_Click"/>
+                            <Button x:Name="BtnToggleMark" Content="🔖  İşaretle" Style="{StaticResource HeroActionBtn}" MinWidth="96" Margin="0,0,6,0" Click="ToggleMarkSelected_Click" ToolTip="Seçili satırı işaretle / işaret kaldır (Ctrl+M)"/>
+                            <Button x:Name="BtnGoToOnAir" Content="🎯  Yayına Git" Style="{StaticResource HeroActionBtn}" MinWidth="100" Margin="0,0,8,0" Click="GoToOnAirBtn_Click"/>
+                            <Border Width="1" Height="24" Background="{DynamicResource BorderSubtle}" Margin="0,0,8,0"/>
+                            <Button x:Name="LiveOverrideBtn" Content="🔴 Canlı (SDI)" Style="{StaticResource HeroActionBtn}"
+                                    Foreground="White" BorderBrush="#F87171" Padding="10,7" Margin="0,0,6,0" Click="LiveOverrideBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#DC2626" Offset="0"/>
+                                        <GradientStop Color="#991B1B" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                            <Button x:Name="EmergencySlateBtn" Content="🚨 Acil (Intro)" Style="{StaticResource HeroActionBtn}"
+                                    Foreground="White" BorderBrush="#FB923C" Padding="10,7" Click="EmergencySlateBtn_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#EA580C" Offset="0"/>
+                                        <GradientStop Color="#C2410C" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                        </StackPanel>
+                    </Viewbox>
                 </Border>
 
                 <!-- ROW 2: DYNAMIC NOTIFICATION STRIPS + BIG GRAPHIC BUTTONS -->
@@ -406,33 +433,33 @@
                         </DockPanel>
                     </Border>
 
-                    <!-- BIG TACTILE GRAPHIC (LOGO / BANT / ALTYAZI / SAAT / İMSAKİYE) & CANLI EKRAN BAR -->
-                    <Border x:Name="ActiveCgQuickStrip" Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,7" Margin="0,0,0,8">
+                    <!-- BIG TACTILE GRAPHIC (LOGO / BANT / ALTYAZI / SAAT / İMSAKİYE) & CANLI EKRAN BAR (SINGLE-ROW RESPONSIVE) -->
+                    <Border x:Name="ActiveCgQuickStrip" Background="{DynamicResource BgTile}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="9" Padding="8,6" Margin="0,0,0,6">
                         <StackPanel>
-                            <DockPanel LastChildFill="True">
-                                <!-- Right: Manual Playlist Load (.lpl) + Big Canlı Ekran Button -->
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="HeadphoneBtn" Content="🔇" Visibility="Collapsed" Style="{StaticResource HeroActionBtn}" Height="40" Padding="11,0" FontSize="14" Margin="0,0,6,0" Click="HeadphoneBtn_Click" ToolTip="Program sesini dinle / sustur"/>
-                                    <Button x:Name="BtnQuickManualPlaylist" Content="📂  Liste Yükle (.lpl)" Style="{StaticResource HeroActionBtn}"
-                                            Background="#0F766E" Foreground="White" BorderBrush="#2DD4BF" Height="40" Padding="14,0" FontSize="12.5" FontWeight="Bold" Margin="0,0,8,0"
-                                            Click="LoadPlaylistBtn_Click" ToolTip="Bağlantı olmasa bile bilgisayardan / USB'den manuel .lpl, .json, .csv yayın listesi yükle (listeye sürükle-bırak da çalışır)"/>
-                                    <Button x:Name="ToggleProgramMonitorBtn" Content="📺  Canlı Ekran" Style="{StaticResource HeroActionBtn}"
-                                            Background="#1D4ED8" Foreground="White" BorderBrush="#60A5FA" Height="40" Padding="16,0" FontSize="13" FontWeight="Bold"
-                                            Click="ToggleProgramMonitorBtn_Click" ToolTip="Yayını etkilemeyen canlı SDI ön izleme ekranını aç / kapat"/>
-                                </StackPanel>
-
-                                <!-- Left: Big Chunky Graphic Toggle Buttons (Logo, Bant, Altyazı, Saat, İmsakiye) -->
-                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="QuickOffLogoBtn" Content="●  Logo" Style="{StaticResource DskKeyerBtn}" Margin="0,0,8,0" Click="QuickLogoBtn_Click" ToolTip="Logoyu tek tıkla aç / yayından kaldır"/>
-                                    <Button x:Name="QuickOffBannerBtn" Content="●  Bant" Style="{StaticResource DskKeyerBtn}" Margin="0,0,8,0" Click="QuickBannerBtn_Click" ToolTip="Bant reklamı tek tıkla aç / kaldır"/>
-                                    <Button x:Name="QuickOffSubtitleBtn" Content="●  Altyazı" Style="{StaticResource DskKeyerBtn}" Margin="0,0,8,0" Click="QuickSubtitleBtn_Click" ToolTip="Altyazıyı tek tıkla aç / kapat"/>
-                                    <Button x:Name="QuickOffClockBtn" Content="●  Saat" Style="{StaticResource DskKeyerBtn}" Margin="0,0,8,0" Click="QuickClockBtn_Click" ToolTip="Saati tek tıkla aç / kaldır"/>
-                                    <Button x:Name="QuickOffHtmlBtn" Content="●  İmsakiye" Style="{StaticResource DskKeyerBtn}" Margin="0,0,10,0" Click="QuickHtmlBtn_Click" ToolTip="İmsakiyeyi tek tıkla aç / kaldır"/>
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Left: Big Chunky Graphic Toggle Buttons (Logo, Bant, Altyazı, Saat, İmsakiye) -->
+                                    <Button x:Name="QuickOffLogoBtn" Content="●  Logo" Style="{StaticResource DskKeyerBtn}" Margin="0,0,7,0" Click="QuickLogoBtn_Click" ToolTip="Logoyu tek tıkla aç / yayından kaldır"/>
+                                    <Button x:Name="QuickOffBannerBtn" Content="●  Bant" Style="{StaticResource DskKeyerBtn}" Margin="0,0,7,0" Click="QuickBannerBtn_Click" ToolTip="Bant reklamı tek tıkla aç / kaldır"/>
+                                    <Button x:Name="QuickOffSubtitleBtn" Content="●  Altyazı" Style="{StaticResource DskKeyerBtn}" Margin="0,0,7,0" Click="QuickSubtitleBtn_Click" ToolTip="Altyazıyı tek tıkla aç / kapat"/>
+                                    <Button x:Name="QuickOffClockBtn" Content="●  Saat" Style="{StaticResource DskKeyerBtn}" Margin="0,0,7,0" Click="QuickClockBtn_Click" ToolTip="Saati tek tıkla aç / kaldır"/>
+                                    <Button x:Name="QuickOffHtmlBtn" Content="●  İmsakiye" Style="{StaticResource DskKeyerBtn}" Margin="0,0,8,0" Click="QuickHtmlBtn_Click" ToolTip="İmsakiyeyi tek tıkla aç / kaldır"/>
                                     <Button x:Name="BtnTurnOffAllCg" Content="✕  Tümünü Kapat" Visibility="Collapsed"
                                             Style="{StaticResource DskKeyerBtn}" Background="{DynamicResource DangerSoftBg}" Foreground="{DynamicResource DangerSoftFg}" BorderBrush="{DynamicResource DangerSoftBorder}"
-                                            Click="TurnOffAllCgBtn_Click" ToolTip="Yayındaki tüm grafikleri tek tıkla kapat"/>
-                                </WrapPanel>
-                            </DockPanel>
+                                            Margin="0,0,8,0" Click="TurnOffAllCgBtn_Click" ToolTip="Yayındaki tüm grafikleri tek tıkla kapat"/>
+
+                                    <Border Width="1" Height="26" Background="{DynamicResource BorderSubtle}" Margin="4,0,12,0"/>
+
+                                    <!-- Right: Manual Playlist Load (.lpl) + Big Canlı Ekran Button -->
+                                    <Button x:Name="HeadphoneBtn" Content="🔇" Visibility="Collapsed" Style="{StaticResource HeroActionBtn}" Height="38" Padding="10,0" FontSize="13.5" Margin="0,0,6,0" Click="HeadphoneBtn_Click" ToolTip="Program sesini dinle / sustur"/>
+                                    <Button x:Name="BtnQuickManualPlaylist" Content="📂  Liste Yükle (.lpl)" Style="{StaticResource HeroActionBtn}"
+                                            Background="#0F766E" Foreground="White" BorderBrush="#2DD4BF" Height="38" Padding="12,0" FontSize="12" FontWeight="Bold" Margin="0,0,7,0"
+                                            Click="LoadPlaylistBtn_Click" ToolTip="Bağlantı olmasa bile bilgisayardan / USB'den manuel .lpl, .json, .csv yayın listesi yükle (listeye sürükle-bırak da çalışır)"/>
+                                    <Button x:Name="ToggleProgramMonitorBtn" Content="📺  Canlı Ekran" Style="{StaticResource HeroActionBtn}"
+                                            Background="#1D4ED8" Foreground="White" BorderBrush="#60A5FA" Height="38" Padding="14,0" FontSize="12.5" FontWeight="Bold"
+                                            Click="ToggleProgramMonitorBtn_Click" ToolTip="Yayını etkilemeyen canlı SDI ön izleme ekranını aç / kapat"/>
+                                </StackPanel>
+                            </Viewbox>
 
                             <!-- AÇILIR CANLI YAYIN EKRANI ÇEKMECESİ (KAPALIYKEN 0px YER KAPLAR, SIFIR CPU!) -->
                             <Grid x:Name="ProgramMonitorBody" Visibility="Collapsed" Margin="0,8,0,2">
@@ -1141,46 +1168,46 @@
                                             </StackPanel>
                                         </Border>
 
-                                        <!-- 2. KOMUT ÇUBUĞU -->
-                                        <UniformGrid Columns="5" Margin="0,0,0,8">
-                                            <Button x:Name="BtnCancelSelectedTransfer" Content="⏹ İptal Et" Style="{StaticResource McrButton}"
-                                                    Background="#991B1B" Foreground="White" BorderBrush="#F87171" Padding="4,7" FontSize="11" FontWeight="Bold" Margin="0,0,3,0"
-                                                    Click="CancelSelectedTransferBtn_Click" ToolTip="Seçili aktif veya sıradaki transferi durdurur"/>
+                                        <!-- 2. KOMUT ÇUBUĞU (DAR EKRANDA BİLE TAŞMAZ) -->
+                                        <UniformGrid Columns="5" Margin="0,0,0,7">
+                                            <Button x:Name="BtnCancelSelectedTransfer" Content="⏹ İptal" Style="{StaticResource McrButton}"
+                                                    Background="#991B1B" Foreground="White" BorderBrush="#F87171" Padding="3,6" FontSize="10.5" FontWeight="Bold" Margin="0,0,2,0"
+                                                    Click="CancelSelectedTransferBtn_Click" ToolTip="Seçili aktif veya sıradaki transferi durdurur / iptal eder"/>
                                             <Button x:Name="BtnRetrySelectedTransfer" Content="🔄 Tekrar" Style="{StaticResource McrButton}"
-                                                    Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Padding="4,7" FontSize="11" FontWeight="SemiBold" Margin="2,0,3,0"
+                                                    Background="#15803D" Foreground="White" BorderBrush="#4ADE80" Padding="3,6" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,2,0"
                                                     Click="RetrySelectedTransferBtn_Click" ToolTip="Hatalı veya iptal edilmiş transferi yeniden kuyruğa alır"/>
-                                            <Button x:Name="BtnCancelAllTransfers" Content="⛔ Tümünü Dur." Style="{StaticResource McrButton}"
-                                                    Background="#7F1D1D" Foreground="White" BorderBrush="#EF4444" Padding="4,7" FontSize="11" FontWeight="Bold" Margin="2,0,3,0"
+                                            <Button x:Name="BtnCancelAllTransfers" Content="⛔ Tümü" Style="{StaticResource McrButton}"
+                                                    Background="#7F1D1D" Foreground="White" BorderBrush="#EF4444" Padding="3,6" FontSize="10.5" FontWeight="Bold" Margin="2,0,2,0"
                                                     Click="CancelAllActiveTransfersBtn_Click" ToolTip="Aktif ve sıradaki TÜM transferleri durdurur"/>
                                             <Button x:Name="BtnClearFinishedTransfers" Content="🧹 Temizle" Style="{StaticResource McrButton}"
-                                                    Background="#475569" Foreground="White" BorderBrush="#94A3B8" Padding="4,7" FontSize="11" FontWeight="SemiBold" Margin="2,0,3,0"
+                                                    Background="#475569" Foreground="White" BorderBrush="#94A3B8" Padding="3,6" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,2,0"
                                                     Click="ClearFinishedTransfersBtn_Click" ToolTip="Biten, iptal edilen ve hatalı kayıtları ekrandan temizler"/>
                                             <Button Content="↻ Yenile" Style="{StaticResource McrButton}" Background="#1E3A5F" Foreground="White" BorderBrush="#60A5FA"
-                                                    Padding="4,7" FontSize="11" FontWeight="SemiBold" Margin="2,0,0,0" Click="RefreshTransfersPanelBtn_Click"/>
+                                                    Padding="3,6" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,0,0" Click="RefreshTransfersPanelBtn_Click"/>
                                         </UniformGrid>
 
                                         <!-- 3. FİLTRE ÇUBUĞU -->
-                                        <DockPanel Margin="0,0,0,7">
+                                        <StackPanel Margin="0,0,0,6">
                                             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Button x:Name="TrfFilterAllBtn" Content="Tümü" Tag="ALL" Style="{StaticResource McrButton}" Background="#1D4ED8" Foreground="White" Padding="10,4" FontSize="11" FontWeight="SemiBold" Margin="0,0,5,0" Click="TransferFilterBtn_Click"/>
-                                                <Button x:Name="TrfFilterActiveBtn" Content="Aktif &amp; Sırada" Tag="ACTIVE" Style="{StaticResource McrButton}" Padding="10,4" FontSize="11" Margin="0,0,5,0" Click="TransferFilterBtn_Click"/>
-                                                <Button x:Name="TrfFilterErrorBtn" Content="⚠ Hatalar" Tag="ERROR" Style="{StaticResource McrButton}" Padding="10,4" FontSize="11" Margin="0,0,5,0" Click="TransferFilterBtn_Click"/>
-                                                <Button x:Name="TrfFilterDoneBtn" Content="Tamamlanan" Tag="DONE" Style="{StaticResource McrButton}" Padding="10,4" FontSize="11" Click="TransferFilterBtn_Click"/>
+                                                <Button x:Name="TrfFilterAllBtn" Content="Tümü" Tag="ALL" Style="{StaticResource McrButton}" Background="#1D4ED8" Foreground="White" Padding="9,3" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,3" Click="TransferFilterBtn_Click"/>
+                                                <Button x:Name="TrfFilterActiveBtn" Content="Aktif &amp; Sırada" Tag="ACTIVE" Style="{StaticResource McrButton}" Padding="9,3" FontSize="10.5" Margin="0,0,4,3" Click="TransferFilterBtn_Click"/>
+                                                <Button x:Name="TrfFilterErrorBtn" Content="⚠ Hatalar" Tag="ERROR" Style="{StaticResource McrButton}" Padding="9,3" FontSize="10.5" Margin="0,0,4,3" Click="TransferFilterBtn_Click"/>
+                                                <Button x:Name="TrfFilterDoneBtn" Content="Biten" Tag="DONE" Style="{StaticResource McrButton}" Padding="9,3" FontSize="10.5" Margin="0,0,6,3" Click="TransferFilterBtn_Click"/>
+                                                <TextBlock x:Name="TransferActionFeedbackText" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TileElapsedFg}" VerticalAlignment="Center" Margin="0,0,0,3" TextTrimming="CharacterEllipsis"/>
                                             </WrapPanel>
-                                            <TextBlock x:Name="TransferActionFeedbackText" DockPanel.Dock="Right" Text="" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TileElapsedFg}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                        </DockPanel>
+                                        </StackPanel>
 
                                         <!-- 4. GENİŞ VE OKUNAKLI TRANSFER KUYRUĞU TABLOSU -->
                                         <Border CornerRadius="6" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" ClipToBounds="True">
                                             <DataGrid x:Name="TransferQueueGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                                       SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                                      Height="440" MinHeight="200" MaxHeight="820"
+                                                      Height="380" MinHeight="160" MaxHeight="820"
                                                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                                                       EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                                       Background="{DynamicResource BgGrid}" Foreground="{DynamicResource TextPrimary}"
                                                       RowBackground="{DynamicResource BgGrid}" AlternatingRowBackground="{DynamicResource BgGridAlt}"
                                                       BorderThickness="0" HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
-                                                      FontSize="12" RowHeight="38"
+                                                      FontSize="11.5" RowHeight="36"
                                                       SelectionChanged="TransferQueueGrid_SelectionChanged">
                                                 <DataGrid.ContextMenu>
                                                     <ContextMenu Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderSubtle}">
@@ -1196,9 +1223,9 @@
                                                         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                                                         <Setter Property="BorderBrush" Value="{DynamicResource GridLineBrush}"/>
                                                         <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                                        <Setter Property="Padding" Value="8,7"/>
+                                                        <Setter Property="Padding" Value="6,6"/>
                                                         <Setter Property="FontWeight" Value="Bold"/>
-                                                        <Setter Property="FontSize" Value="11"/>
+                                                        <Setter Property="FontSize" Value="10.5"/>
                                                     </Style>
                                                 </DataGrid.ColumnHeaderStyle>
                                                 <DataGrid.RowStyle>
@@ -1219,62 +1246,62 @@
                                                     </Style>
                                                 </DataGrid.CellStyle>
                                                 <DataGrid.Columns>
-                                                    <DataGridTemplateColumn Header="Durum" Width="98" MinWidth="92">
+                                                    <DataGridTemplateColumn Header="Durum" Width="82" MinWidth="76">
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
                                                                 <Border Background="{Binding StatusPillBg}" BorderBrush="{Binding StatusPillBorder}" BorderThickness="1"
-                                                                        CornerRadius="10" Padding="7,2" Margin="6,0" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="9.5" FontWeight="ExtraBold"
+                                                                        CornerRadius="9" Padding="5,2" Margin="4,0" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="8.8" FontWeight="ExtraBold"
                                                                                Foreground="{Binding StatusPillFg}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                                 </Border>
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
-                                                    <DataGridTextColumn Header="Dosya Adı" Binding="{Binding TargetFileName}" Width="*" MinWidth="165">
+                                                    <DataGridTextColumn Header="Dosya Adı" Binding="{Binding TargetFileName}" Width="*" MinWidth="105">
                                                         <DataGridTextColumn.ElementStyle>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="VerticalAlignment" Value="Center"/>
-                                                                <Setter Property="FontSize" Value="12"/>
+                                                                <Setter Property="FontSize" Value="11.5"/>
                                                                 <Setter Property="FontWeight" Value="SemiBold"/>
                                                                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                                                <Setter Property="Padding" Value="6,0"/>
+                                                                <Setter Property="Padding" Value="4,0"/>
                                                             </Style>
                                                         </DataGridTextColumn.ElementStyle>
                                                     </DataGridTextColumn>
-                                                    <DataGridTemplateColumn Header="İlerleme" Width="102" MinWidth="94">
+                                                    <DataGridTemplateColumn Header="İlerleme" Width="74" MinWidth="68">
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
-                                                                <Grid Margin="6,9">
-                                                                    <Border CornerRadius="5" ClipToBounds="True" Background="{DynamicResource BgHeader}">
+                                                                <Grid Margin="4,8">
+                                                                    <Border CornerRadius="4" ClipToBounds="True" Background="{DynamicResource BgHeader}">
                                                                         <ProgressBar Minimum="0" Maximum="100" Value="{Binding BarValue, Mode=OneWay}"
-                                                                                     Height="18" Background="Transparent"
+                                                                                     Height="17" Background="Transparent"
                                                                                      Foreground="{Binding BarBrush}" BorderThickness="0"/>
                                                                     </Border>
-                                                                    <TextBlock Text="{Binding ProgressLabel}" FontFamily="Consolas" FontSize="10" FontWeight="Bold"
+                                                                    <TextBlock Text="{Binding ProgressLabel}" FontFamily="Consolas" FontSize="9.5" FontWeight="Bold"
                                                                                Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                                 </Grid>
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
-                                                    <DataGridTextColumn Header="Boyut" Binding="{Binding SizeText}" Width="Auto" MinWidth="120">
+                                                    <DataGridTextColumn Header="Boyut" Binding="{Binding SizeText}" Width="Auto" MinWidth="78">
                                                         <DataGridTextColumn.ElementStyle>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="FontFamily" Value="Consolas"/>
-                                                                <Setter Property="FontSize" Value="11"/>
+                                                                <Setter Property="FontSize" Value="10.5"/>
                                                                 <Setter Property="VerticalAlignment" Value="Center"/>
                                                                 <Setter Property="HorizontalAlignment" Value="Right"/>
-                                                                <Setter Property="Padding" Value="6,0"/>
+                                                                <Setter Property="Padding" Value="4,0"/>
                                                             </Style>
                                                         </DataGridTextColumn.ElementStyle>
                                                     </DataGridTextColumn>
-                                                    <DataGridTemplateColumn Header="Hız / Süre" Width="Auto" MinWidth="112">
+                                                    <DataGridTemplateColumn Header="Hız / Süre" Width="Auto" MinWidth="82">
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
-                                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right" Margin="6,0">
-                                                                    <TextBlock Text="{Binding PrimaryMetricText}" FontFamily="Consolas" FontSize="11" FontWeight="Bold"
+                                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right" Margin="4,0">
+                                                                    <TextBlock Text="{Binding PrimaryMetricText}" FontFamily="Consolas" FontSize="10.5" FontWeight="Bold"
                                                                                Foreground="{Binding StatusBrush}" HorizontalAlignment="Right"/>
-                                                                    <TextBlock Text="{Binding SecondaryMetricText}" FontFamily="Consolas" FontSize="9.5"
-                                                                               Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="130"/>
+                                                                    <TextBlock Text="{Binding SecondaryMetricText}" FontFamily="Consolas" FontSize="9"
+                                                                               Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="105"/>
                                                                 </StackPanel>
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
