@@ -89,6 +89,7 @@ public sealed class ControllerSettings
                                 PlaylistChannelCode.Contains("WAY", StringComparison.OrdinalIgnoreCase);
 
     public static string ActiveProfile { get; set; } = "hd";
+    public static bool SingleChannelMode { get; set; } = false;
     public static bool IsWayProfile => string.Equals(ActiveProfile, "way", StringComparison.OrdinalIgnoreCase);
 
     public static string PrimarySettingsFilePath =>

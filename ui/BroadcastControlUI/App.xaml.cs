@@ -24,6 +24,18 @@ public partial class App : Application
             {
                 ControllerSettings.ActiveProfile = "way";
             }
+            else if (arg.Equals("--single", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("-s", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("/single", StringComparison.OrdinalIgnoreCase))
+            {
+                ControllerSettings.SingleChannelMode = true;
+            }
+            else if (arg.Equals("--dual", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("-d", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("/dual", StringComparison.OrdinalIgnoreCase))
+            {
+                ControllerSettings.SingleChannelMode = false;
+            }
         }
         base.OnStartup(e);
     }

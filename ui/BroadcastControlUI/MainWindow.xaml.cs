@@ -10,8 +10,11 @@ namespace BroadcastControlUI;
 
 public partial class MainWindow : Window
 {
-    private readonly ChannelDeckControl _hdDeck;
-    private readonly ChannelDeckControl _wayDeck;
+    private readonly bool _isSingleChannel;
+    private readonly bool _singleIsWay;
+    private readonly ChannelDeckControl? _hdDeck;
+    private readonly ChannelDeckControl? _wayDeck;
+    private ChannelDeckControl PrimaryDeck => _hdDeck ?? _wayDeck!;
 
     private string _viewMode = "HD"; // "HD" | "WAY" | "SPLIT"
     private string _activeDrawer = ""; // "" | "TRANSFERS" | "DISK"
@@ -37,26 +40,63 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        _hdDeck = new ChannelDeckControl("hd");
-        _wayDeck = new ChannelDeckControl("way");
+        _isSingleChannel = ControllerSettings.SingleChannelMode;
+        _singleIsWay = ControllerSettings.IsWayProfile;
 
-        HdDeckHost.Content = _hdDeck;
-        WayDeckHost.Content = _wayDeck;
+        if (!_isSingleChannel || !_singleIsWay)
+        {
+            _hdDeck = new ChannelDeckControl("hd");
+            HdDeckHost.Content = _hdDeck;
+            _hdDeck.StatusChanged += Deck_StatusChanged;
+            _hdDeck.OpenShellPanelRequested += OpenShellDrawer;
+            _hdDeck.TransfersUpdatedByDeck += () => _ = RefreshUnifiedTransfersAsync();
+        }
+        if (!_isSingleChannel || _singleIsWay)
+        {
+            _wayDeck = new ChannelDeckControl("way");
+            WayDeckHost.Content = _wayDeck;
+            _wayDeck.StatusChanged += Deck_StatusChanged;
+            _wayDeck.OpenShellPanelRequested += OpenShellDrawer;
+            _wayDeck.TransfersUpdatedByDeck += () => _ = RefreshUnifiedTransfersAsync();
+        }
+
         ShellTransferGrid.ItemsSource = _transferVisible;
 
-        _hdDeck.StatusChanged += Deck_StatusChanged;
-        _wayDeck.StatusChanged += Deck_StatusChanged;
-        _hdDeck.OpenShellPanelRequested += OpenShellDrawer;
-        _wayDeck.OpenShellPanelRequested += OpenShellDrawer;
-        _hdDeck.TransfersUpdatedByDeck += () => _ = RefreshUnifiedTransfersAsync();
-        _wayDeck.TransfersUpdatedByDeck += () => _ = RefreshUnifiedTransfersAsync();
+        if (_isSingleChannel)
+        {
+            // Standalone single-channel window: show ONLY this channel (zero clutter from other channel!)
+            ViewModeSegmentBorder.Visibility = Visibility.Collapsed;
+            TrfChannelFilterBar.Visibility = Visibility.Collapsed;
+            TrfColChannel.Visibility = Visibility.Collapsed;
 
-        // Sync initial global top-bar toggles from primary HD settings
+            if (_singleIsWay)
+            {
+                Title = "Semerkand-WAY [WAY • SDI 2] — Yayın Playout Kontrol Merkezi";
+                BtnSwitchHd.Visibility = Visibility.Collapsed;
+                DiskHdCard.Visibility = Visibility.Collapsed;
+                ShellTransferHeaderTitle.Text = "🚀 Dosya Transferleri (Semerkand WAY)";
+                _trfChannelFilter = "WAY";
+                SetViewMode("WAY");
+            }
+            else
+            {
+                Title = "Semerkand-TV [HD • SDI 1] — Yayın Playout Kontrol Merkezi";
+                BtnSwitchWay.Visibility = Visibility.Collapsed;
+                DiskWayCard.Visibility = Visibility.Collapsed;
+                ShellTransferHeaderTitle.Text = "🚀 Dosya Transferleri (Semerkand HD)";
+                _trfChannelFilter = "HD";
+                SetViewMode("HD");
+            }
+        }
+        else
+        {
+            Title = "Semerkand Yayın Merkezi — Çift Kanal Playout (HD + WAY)";
+            SetViewMode(_singleIsWay ? "WAY" : "HD");
+        }
+
+        // Sync initial global top-bar toggles from primary active channel settings
         SyncShellTopControlsFromSettings();
         LoadDiskAutoSettingsToUi();
-
-        // Respect --profile way launch shortcut if used, otherwise default to HD (with 1-click WAY / Yan Yana!)
-        SetViewMode(ControllerSettings.IsWayProfile ? "WAY" : "HD");
 
         _transferAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
         _transferAnimTimer.Tick += (_, _) =>
@@ -76,9 +116,9 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
-            // Start BOTH HD and WAY telemetry/connections immediately, even if one tab is collapsed!
-            _ = _hdDeck.StartChannelAsync();
-            _ = _wayDeck.StartChannelAsync();
+            // Start all active channel decks immediately, even if one tab is collapsed!
+            if (_hdDeck != null) _ = _hdDeck.StartChannelAsync();
+            if (_wayDeck != null) _ = _wayDeck.StartChannelAsync();
             _transferPollTimer.Start();
             _autoDiskTimer.Start();
             await RefreshUnifiedTransfersAsync();
@@ -90,8 +130,8 @@ public partial class MainWindow : Window
             _transferPollTimer.Stop();
             _transferAnimTimer.Stop();
             _autoDiskTimer.Stop();
-            _hdDeck.Shutdown();
-            _wayDeck.Shutdown();
+            _hdDeck?.Shutdown();
+            _wayDeck?.Shutdown();
         };
     }
 
@@ -200,9 +240,9 @@ public partial class MainWindow : Window
 
     private void SyncShellTopControlsFromSettings()
     {
-        bool light = string.Equals(_hdDeck.Settings.Theme, "LIGHT", StringComparison.OrdinalIgnoreCase);
-        bool en = string.Equals(_hdDeck.Settings.Language, "EN", StringComparison.OrdinalIgnoreCase);
-        bool soundOn = _hdDeck.Settings.AlarmSoundEnabled;
+        bool light = string.Equals(PrimaryDeck.Settings.Theme, "LIGHT", StringComparison.OrdinalIgnoreCase);
+        bool en = string.Equals(PrimaryDeck.Settings.Language, "EN", StringComparison.OrdinalIgnoreCase);
+        bool soundOn = PrimaryDeck.Settings.AlarmSoundEnabled;
 
         var res = Application.Current.Resources;
         var idleFg = (Brush)res["TextPrimary"];
@@ -225,8 +265,8 @@ public partial class MainWindow : Window
     private void ShellThemeBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string theme) return;
-        _hdDeck.ApplyExternalTheme(theme);
-        _wayDeck.ApplyExternalTheme(theme);
+        _hdDeck?.ApplyExternalTheme(theme);
+        _wayDeck?.ApplyExternalTheme(theme);
         SyncShellTopControlsFromSettings();
         SetViewMode(_viewMode);
         ShellTransferGrid.Items.Refresh();
@@ -235,16 +275,16 @@ public partial class MainWindow : Window
     private void ShellLangBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string lang) return;
-        _hdDeck.ApplyExternalLanguage(lang);
-        _wayDeck.ApplyExternalLanguage(lang);
+        _hdDeck?.ApplyExternalLanguage(lang);
+        _wayDeck?.ApplyExternalLanguage(lang);
         SyncShellTopControlsFromSettings();
     }
 
     private void ShellAlarmSoundBtn_Click(object sender, RoutedEventArgs e)
     {
-        bool next = !_hdDeck.Settings.AlarmSoundEnabled;
-        _hdDeck.ApplyExternalAlarmSound(next);
-        _wayDeck.ApplyExternalAlarmSound(next);
+        bool next = !PrimaryDeck.Settings.AlarmSoundEnabled;
+        _hdDeck?.ApplyExternalAlarmSound(next);
+        _wayDeck?.ApplyExternalAlarmSound(next);
         SyncShellTopControlsFromSettings();
     }
 
@@ -313,7 +353,7 @@ public partial class MainWindow : Window
     // 4. SINGLE UNIFIED TRANSFER CENTER (HD + WAY, CONSOLIDATED TOTAL ETA!)
     // =========================================================================
 
-    private OrchestratorApiService? ActiveOrch => _hdDeck.Orchestrator ?? _wayDeck.Orchestrator;
+    private OrchestratorApiService? ActiveOrch => _hdDeck?.Orchestrator ?? _wayDeck?.Orchestrator;
 
     private async Task RefreshUnifiedTransfersAsync()
     {
@@ -322,8 +362,11 @@ public partial class MainWindow : Window
         _transferPollBusy = true;
         try
         {
-            // Fetch BOTH channels in a single query (channelCode: null)
-            var rawJobs = await orch.GetRecentTransfersAsync(channelCode: null, limit: 200);
+            // Single-channel mode fetches ONLY that channel; dual mode fetches BOTH HD + WAY!
+            string? fetchChannel = _isSingleChannel ? PrimaryDeck.Settings.PlaylistChannelCode : null;
+            var rawJobs = await orch.GetRecentTransfersAsync(channelCode: fetchChannel, limit: 200);
+            if (!string.IsNullOrWhiteSpace(fetchChannel))
+                rawJobs = rawJobs.Where(j => string.Equals(j.ChannelCode, fetchChannel, StringComparison.OrdinalIgnoreCase)).ToList();
             DateTime nowUtc = DateTime.UtcNow;
             DateTime cutoffUtc = nowUtc.AddHours(-24);
             string todayStr = DateTime.Today.ToString("yyyy-MM-dd");
@@ -420,11 +463,11 @@ public partial class MainWindow : Window
                 .Take(160)
                 .ToList();
 
-            // Update per-deck rail badges accurately for each channel
+            // Update per-deck rail badges accurately for each active channel
             var hdItems = _transferAll.Where(i => !i.IsWay).ToList();
             var wayItems = _transferAll.Where(i => i.IsWay).ToList();
-            _hdDeck.UpdateRailTransferBadgeFromShell(hdItems.Count(i => i.IsActive || i.IsQueued), hdItems.Count(i => i.IsError));
-            _wayDeck.UpdateRailTransferBadgeFromShell(wayItems.Count(i => i.IsActive || i.IsQueued), wayItems.Count(i => i.IsError));
+            _hdDeck?.UpdateRailTransferBadgeFromShell(hdItems.Count(i => i.IsActive || i.IsQueued), hdItems.Count(i => i.IsError));
+            _wayDeck?.UpdateRailTransferBadgeFromShell(wayItems.Count(i => i.IsActive || i.IsQueued), wayItems.Count(i => i.IsError));
 
             RefreshTransferMetricsAndGrid();
 
@@ -433,8 +476,8 @@ public partial class MainWindow : Window
             var targetInt = (anyActiveGlobal || _activeDrawer == "TRANSFERS") ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(6);
             if (_transferPollTimer.Interval != targetInt) _transferPollTimer.Interval = targetInt;
 
-            if (hdNewlyDone) _ = _hdDeck.NotifyTransferCompletedAsync();
-            if (wayNewlyDone) _ = _wayDeck.NotifyTransferCompletedAsync();
+            if (hdNewlyDone && _hdDeck != null) _ = _hdDeck.NotifyTransferCompletedAsync();
+            if (wayNewlyDone && _wayDeck != null) _ = _wayDeck.NotifyTransferCompletedAsync();
         }
         catch { }
         finally
@@ -738,12 +781,10 @@ public partial class MainWindow : Window
             return;
 
         int totalDeleted = 0;
-        var channels = _trfChannelFilter switch
-        {
-            "HD" => new[] { _hdDeck.Settings.PlaylistChannelCode },
-            "WAY" => new[] { _wayDeck.Settings.PlaylistChannelCode },
-            _ => new[] { _hdDeck.Settings.PlaylistChannelCode, _wayDeck.Settings.PlaylistChannelCode }
-        };
+        var channels = new List<string>();
+        if (_trfChannelFilter is "ALL" or "HD" && _hdDeck != null) channels.Add(_hdDeck.Settings.PlaylistChannelCode);
+        if (_trfChannelFilter is "ALL" or "WAY" && _wayDeck != null) channels.Add(_wayDeck.Settings.PlaylistChannelCode);
+        if (channels.Count == 0) channels.Add(PrimaryDeck.Settings.PlaylistChannelCode);
 
         foreach (var ch in channels.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -779,10 +820,16 @@ public partial class MainWindow : Window
         _loadingDiskUi = true;
         try
         {
-            DiskHdAutoCheck.IsChecked = _hdDeck.Settings.AutoDiskCleanupEnabled;
-            SelectThresholdCombo(DiskHdThresholdCombo, _hdDeck.Settings.AutoDiskCleanupThresholdGb);
-            DiskWayAutoCheck.IsChecked = _wayDeck.Settings.AutoDiskCleanupEnabled;
-            SelectThresholdCombo(DiskWayThresholdCombo, _wayDeck.Settings.AutoDiskCleanupThresholdGb);
+            if (_hdDeck != null)
+            {
+                DiskHdAutoCheck.IsChecked = _hdDeck.Settings.AutoDiskCleanupEnabled;
+                SelectThresholdCombo(DiskHdThresholdCombo, _hdDeck.Settings.AutoDiskCleanupThresholdGb);
+            }
+            if (_wayDeck != null)
+            {
+                DiskWayAutoCheck.IsChecked = _wayDeck.Settings.AutoDiskCleanupEnabled;
+                SelectThresholdCombo(DiskWayThresholdCombo, _wayDeck.Settings.AutoDiskCleanupThresholdGb);
+            }
             UpdateDiskAutoBadges();
         }
         finally
@@ -813,30 +860,42 @@ public partial class MainWindow : Window
 
     private void DiskAutoSettingsChanged(object sender, RoutedEventArgs e)
     {
-        if (_loadingDiskUi || _hdDeck == null || _wayDeck == null) return;
+        if (_loadingDiskUi || (_hdDeck == null && _wayDeck == null)) return;
 
-        _hdDeck.Settings.AutoDiskCleanupEnabled = DiskHdAutoCheck.IsChecked == true;
-        _hdDeck.Settings.AutoDiskCleanupThresholdGb = GetThresholdGb(DiskHdThresholdCombo);
-        _hdDeck.Settings.Save();
+        if (_hdDeck != null)
+        {
+            _hdDeck.Settings.AutoDiskCleanupEnabled = DiskHdAutoCheck.IsChecked == true;
+            _hdDeck.Settings.AutoDiskCleanupThresholdGb = GetThresholdGb(DiskHdThresholdCombo);
+            _hdDeck.Settings.Save();
+        }
 
-        _wayDeck.Settings.AutoDiskCleanupEnabled = DiskWayAutoCheck.IsChecked == true;
-        _wayDeck.Settings.AutoDiskCleanupThresholdGb = GetThresholdGb(DiskWayThresholdCombo);
-        _wayDeck.Settings.Save();
+        if (_wayDeck != null)
+        {
+            _wayDeck.Settings.AutoDiskCleanupEnabled = DiskWayAutoCheck.IsChecked == true;
+            _wayDeck.Settings.AutoDiskCleanupThresholdGb = GetThresholdGb(DiskWayThresholdCombo);
+            _wayDeck.Settings.Save();
+        }
 
         UpdateDiskAutoBadges();
     }
 
     private void UpdateDiskAutoBadges()
     {
-        bool hdOn = _hdDeck.Settings.AutoDiskCleanupEnabled;
-        DiskHdAutoBadge.Background = hdOn ? new SolidColorBrush(Color.FromRgb(21, 128, 61)) : new SolidColorBrush(Color.FromRgb(51, 65, 85));
-        DiskHdAutoBadgeText.Text = hdOn ? $"● OTO SİLME: AKTİF (<{_hdDeck.Settings.AutoDiskCleanupThresholdGb} GB)" : "○ OTO SİLME: PASİF";
-        DiskHdAutoBadgeText.Foreground = hdOn ? Brushes.White : new SolidColorBrush(Color.FromRgb(203, 213, 225));
+        if (_hdDeck != null)
+        {
+            bool hdOn = _hdDeck.Settings.AutoDiskCleanupEnabled;
+            DiskHdAutoBadge.Background = hdOn ? new SolidColorBrush(Color.FromRgb(21, 128, 61)) : new SolidColorBrush(Color.FromRgb(51, 65, 85));
+            DiskHdAutoBadgeText.Text = hdOn ? $"● OTO SİLME: AKTİF (<{_hdDeck.Settings.AutoDiskCleanupThresholdGb} GB)" : "○ OTO SİLME: PASİF";
+            DiskHdAutoBadgeText.Foreground = hdOn ? Brushes.White : new SolidColorBrush(Color.FromRgb(203, 213, 225));
+        }
 
-        bool wayOn = _wayDeck.Settings.AutoDiskCleanupEnabled;
-        DiskWayAutoBadge.Background = wayOn ? new SolidColorBrush(Color.FromRgb(21, 128, 61)) : new SolidColorBrush(Color.FromRgb(51, 65, 85));
-        DiskWayAutoBadgeText.Text = wayOn ? $"● OTO SİLME: AKTİF (<{_wayDeck.Settings.AutoDiskCleanupThresholdGb} GB)" : "○ OTO SİLME: PASİF";
-        DiskWayAutoBadgeText.Foreground = wayOn ? Brushes.White : new SolidColorBrush(Color.FromRgb(203, 213, 225));
+        if (_wayDeck != null)
+        {
+            bool wayOn = _wayDeck.Settings.AutoDiskCleanupEnabled;
+            DiskWayAutoBadge.Background = wayOn ? new SolidColorBrush(Color.FromRgb(21, 128, 61)) : new SolidColorBrush(Color.FromRgb(51, 65, 85));
+            DiskWayAutoBadgeText.Text = wayOn ? $"● OTO SİLME: AKTİF (<{_wayDeck.Settings.AutoDiskCleanupThresholdGb} GB)" : "○ OTO SİLME: PASİF";
+            DiskWayAutoBadgeText.Foreground = wayOn ? Brushes.White : new SolidColorBrush(Color.FromRgb(203, 213, 225));
+        }
     }
 
     private static string FormatGb(double gb) =>
@@ -844,8 +903,10 @@ public partial class MainWindow : Window
 
     private void UpdateDiskPanelMetrics()
     {
-        UpdateSingleDiskCard(_hdDeck, DiskHdPathText, DiskHdProgressBar, DiskHdUsedText, DiskHdPctText, DiskHdFreeText, DiskHdTotalText, DiskHdStatusText);
-        UpdateSingleDiskCard(_wayDeck, DiskWayPathText, DiskWayProgressBar, DiskWayUsedText, DiskWayPctText, DiskWayFreeText, DiskWayTotalText, DiskWayStatusText);
+        if (_hdDeck != null)
+            UpdateSingleDiskCard(_hdDeck, DiskHdPathText, DiskHdProgressBar, DiskHdUsedText, DiskHdPctText, DiskHdFreeText, DiskHdTotalText, DiskHdStatusText);
+        if (_wayDeck != null)
+            UpdateSingleDiskCard(_wayDeck, DiskWayPathText, DiskWayProgressBar, DiskWayUsedText, DiskWayPctText, DiskWayFreeText, DiskWayTotalText, DiskWayStatusText);
         UpdateDiskAutoBadges();
     }
 
@@ -896,6 +957,7 @@ public partial class MainWindow : Window
     {
         if (sender is not Button btn || btn.Tag is not string tag) return;
         var deck = tag == "WAY" ? _wayDeck : _hdDeck;
+        if (deck == null) return;
         var statusTxt = tag == "WAY" ? DiskWayStatusText : DiskHdStatusText;
 
         btn.IsEnabled = false;
@@ -922,6 +984,7 @@ public partial class MainWindow : Window
     {
         if (sender is not Button btn || btn.Tag is not string tag) return;
         var deck = tag == "WAY" ? _wayDeck : _hdDeck;
+        if (deck == null) return;
         var statusTxt = tag == "WAY" ? DiskWayStatusText : DiskHdStatusText;
 
         btn.IsEnabled = false;
@@ -982,6 +1045,7 @@ public partial class MainWindow : Window
         {
             foreach (var deck in new[] { _hdDeck, _wayDeck })
             {
+                if (deck == null) continue;
                 if (!deck.Settings.AutoDiskCleanupEnabled) continue;
                 if (!deck.IsEngineConnected || deck.DiskFreeGb <= 0) continue;
                 if (deck.DiskFreeGb >= deck.Settings.AutoDiskCleanupThresholdGb) continue;

@@ -53,7 +53,7 @@
                     </Button>
 
                     <!-- 3-WAY VIEW MODE SEGMENT (HD | WAY | YAN YANA) -->
-                    <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" VerticalAlignment="Center">
+                    <Border x:Name="ViewModeSegmentBorder" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="ModeHdBtn" Content="HD" Tag="HD" Padding="8,3" FontSize="11" FontWeight="Bold" Style="{StaticResource McrButton}"
                                     Background="#2563EB" Foreground="White" BorderThickness="0" Click="ViewModeBtn_Click"/>
@@ -162,7 +162,7 @@
                         <DockPanel Grid.Row="0" Margin="0,0,0,8">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse x:Name="TrfAnimDot" Width="10" Height="10" Fill="#64748B" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="🚀 Ortak Transfer Merkezi (HD + WAY)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ShellTransferHeaderTitle" Text="🚀 Ortak Transfer Merkezi (HD + WAY)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource WinChromeBtn}" Click="CloseShellDrawer_Click" ToolTip="Paneli Kapat"/>
                         </DockPanel>
@@ -172,7 +172,7 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,8">
                                     <!-- Channel Filter Pills (Tümü | HD | WAY) -->
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <StackPanel x:Name="TrfChannelFilterBar" Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button x:Name="TrfChAllBtn" Content="Tümü" Tag="ALL" Style="{StaticResource McrButton}" Background="#1D4ED8" Foreground="White" Padding="9,3" FontSize="11" FontWeight="Bold" Margin="0,0,4,0" Click="TrfChannelFilterBtn_Click"/>
                                         <Button x:Name="TrfChHdBtn" Content="● HD" Tag="HD" Style="{StaticResource McrButton}" Padding="9,3" FontSize="11" FontWeight="Bold" Margin="0,0,4,0" Click="TrfChannelFilterBtn_Click"/>
                                         <Button x:Name="TrfChWayBtn" Content="● WAY" Tag="WAY" Style="{StaticResource McrButton}" Padding="9,3" FontSize="11" FontWeight="Bold" Click="TrfChannelFilterBtn_Click"/>
@@ -299,7 +299,7 @@
                                 </DataGrid.CellStyle>
                                 <DataGrid.Columns>
                                     <!-- HD / WAY CHANNEL PILL -->
-                                    <DataGridTemplateColumn Header="Kanal" Width="54" MinWidth="50">
+                                    <DataGridTemplateColumn x:Name="TrfColChannel" Header="Kanal" Width="54" MinWidth="50">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="{Binding ChannelBadgeBg}" BorderBrush="{Binding ChannelBadgeBorder}" BorderThickness="1"
@@ -405,7 +405,7 @@
                             </DockPanel>
 
                             <!-- HD STORAGE CARD (206 D:\Clips) -->
-                            <Border Background="{DynamicResource BgCard}" BorderBrush="#3B82F6" BorderThickness="1.2" CornerRadius="8" Padding="12,11" Margin="0,0,0,10">
+                            <Border x:Name="DiskHdCard" Background="{DynamicResource BgCard}" BorderBrush="#3B82F6" BorderThickness="1.2" CornerRadius="8" Padding="12,11" Margin="0,0,0,10">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -476,7 +476,7 @@
                             </Border>
 
                             <!-- WAY STORAGE CARD (206 D:\Clips2) -->
-                            <Border Background="{DynamicResource BgCard}" BorderBrush="#A855F7" BorderThickness="1.2" CornerRadius="8" Padding="12,11" Margin="0,0,0,10">
+                            <Border x:Name="DiskWayCard" Background="{DynamicResource BgCard}" BorderBrush="#A855F7" BorderThickness="1.2" CornerRadius="8" Padding="12,11" Margin="0,0,0,10">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
