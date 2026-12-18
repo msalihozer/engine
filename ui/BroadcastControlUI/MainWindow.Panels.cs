@@ -22,14 +22,12 @@ public partial class MainWindow
     private readonly ObservableCollection<ClockPresetDto> _clockPresets = new();
     private readonly ObservableCollection<ImsakiyePresetDto> _imsakiyePresets = new();
     private readonly ObservableCollection<TransferMonitorItemDto> _transferMonitorItems = new();
-    private readonly ObservableCollection<TransferLogRowDto> _transferLogRows = new();
     private List<TransferMonitorItemDto> _transferMonitorAllItems = new();
     private string _transferFilterMode = "ALL";
     private long _currentMainActiveJobId;
     private DispatcherTimer? _transferPollTimer;
     private DispatcherTimer? _transferAnimTimer;
     private bool _transferMonitorBusy;
-    private bool _transferLogsBusy;
     private int _transferAnimPhase;
     private readonly Dictionary<long, string> _loggedTransferStates = new();
     private bool _transferInitialSeedDone;
@@ -66,8 +64,6 @@ public partial class MainWindow
         ClockPresetsListBox.ItemsSource = _clockPresets;
         ImsakiyePresetsListBox.ItemsSource = _imsakiyePresets;
         TransferQueueGrid.ItemsSource = _transferMonitorItems;
-        TransferLogsGrid.ItemsSource = _transferLogRows;
-        TransferErrorGuideBox.Text = TransferErrorCatalog.ReferenceGuideText;
         InitializeTransferMonitor();
 
         _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
@@ -249,8 +245,8 @@ public partial class MainWindow
 
     private void TransferGridResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
-        double cur = double.IsNaN(TransferQueueGrid.Height) ? 185 : TransferQueueGrid.Height;
-        TransferQueueGrid.Height = Math.Clamp(cur + e.VerticalChange, 110, 720);
+        double cur = double.IsNaN(TransferQueueGrid.Height) ? 440 : TransferQueueGrid.Height;
+        TransferQueueGrid.Height = Math.Clamp(cur + e.VerticalChange, 200, 820);
     }
 
     private void SearchGridResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
@@ -1375,7 +1371,6 @@ public partial class MainWindow
             await OpenToolWindowAsync("TRANSFERS");
 
         await RefreshTransferMonitorAsync();
-        _ = RefreshTransferLogsAsync();
         var trackedNames = rows.Select(r => r.TargetFileName).Distinct(StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var trackedIds = jobs.Select(j => j.Id).ToHashSet();
         _ = TrackManualTransfersAsync(bDate, channel, trackedIds, trackedNames);
@@ -1420,7 +1415,6 @@ public partial class MainWindow
     {
         await OpenToolWindowAsync("TRANSFERS");
         await RefreshTransferMonitorAsync();
-        await RefreshTransferLogsAsync();
     }
 
     private async Task RefreshTransferMonitorAsync()
@@ -1567,7 +1561,6 @@ public partial class MainWindow
             int activeCount = ordered.Count(i => i.IsActive);
             int queuedCount = ordered.Count(i => i.IsQueued);
             int doneCount = ordered.Count(i => i.IsDone);
-            int cancelCount = ordered.Count(i => i.IsCancelled);
             int errCount = ordered.Count(i => i.IsError);
             bool anyRunning = activeCount > 0 || queuedCount > 0;
 
@@ -1591,17 +1584,23 @@ public partial class MainWindow
 
             ApplyTransferFilterToGrid();
 
-            TransferCountsText.Text = errCount > 0
-                ? $"Aktif: {activeCount} • Kuyruk: {queuedCount} • Biten: {doneCount} • Hata: {errCount}"
-                : (cancelCount > 0
-                    ? $"Aktif: {activeCount} • Kuyruk: {queuedCount} • Biten: {doneCount} • İptal: {cancelCount}"
-                    : $"Aktif: {activeCount} • Kuyruk: {queuedCount} • Biten: {doneCount}");
+            string chLabel = ControllerSettings.IsWayProfile || channel.Contains("WAY", StringComparison.OrdinalIgnoreCase)
+                ? "SEMERKAND WAY (202 → 206 Clips2)"
+                : "SEMERKAND HD (202 → 206 Clips)";
+            TransferPanelTitleText.Text = chLabel;
+            TrfKpiActiveCount.Text = activeCount.ToString();
+            TrfKpiQueuedCount.Text = queuedCount.ToString();
+            TrfKpiDoneCount.Text = doneCount.ToString();
+            TrfKpiErrorCount.Text = errCount.ToString();
+            TransferOverallPctText.Text = anyRunning
+                ? $"{overallPct:F0}%"
+                : (doneCount > 0 ? "100%" : "0%");
 
             if (DailyTransferQuickSummaryText != null)
             {
                 DailyTransferQuickSummaryText.Text = anyRunning
                     ? $"📦 Aktarılıyor ({activeCount + queuedCount} dosya) • Hız: {totalActiveSpeedMbps:F1} MB/s"
-                    : (errCount > 0 ? $"⚠ {errCount} hatalı transfer var — kodları ve logları görmek için açın."
+                    : (errCount > 0 ? $"⚠ {errCount} hatalı transfer var — incelemek için Transfer panelini açın."
                         : $"✓ Aktif transfer yok (Son 24s: {doneCount} tamamlandı)");
             }
 
@@ -1738,11 +1737,6 @@ public partial class MainWindow
                     _transferPollTimer.Interval = targetInterval;
             }
 
-            if (IsToolWindowOpen("TRANSFERS"))
-            {
-                _ = RefreshTransferLogsAsync();
-            }
-
             if (anyNewlyCompleted && _rpc.IsConnected)
             {
                 await _rpc.CallAsync("playlist.verify_files");
@@ -1813,9 +1807,20 @@ public partial class MainWindow
         UpdateSelectedTransferDiagnostic(TransferQueueGrid.SelectedItem as TransferMonitorItemDto);
     }
 
+    private void TransferKpiCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string mode)
+            SetTransferFilterMode(mode);
+    }
+
     private void TransferFilterBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string mode) return;
+        SetTransferFilterMode(mode);
+    }
+
+    private void SetTransferFilterMode(string mode)
+    {
         _transferFilterMode = mode;
 
         var res = Application.Current.Resources;
@@ -1844,46 +1849,39 @@ public partial class MainWindow
         if (BtnRetrySelectedTransfer != null)
             BtnRetrySelectedTransfer.IsEnabled = item != null && item.CanRetry;
 
-        if (item == null)
+        // Sadece hatalı veya iptal edilen satır seçildiğinde kompakt bilgi şeridini göster — ekran temiz kalsın!
+        if (item == null || (!item.IsError && !item.IsCancelled && item.Status != "DEFERRED_ON_AIR"))
         {
-            TransferDiagCodeBadge.Background = new SolidColorBrush(Color.FromRgb(30, 58, 95));
-            TransferDiagCodeText.Text = "INFO";
-            TransferDiagTitleText.Text = "Hata kodu ve teknik çıktı için yukarıdan bir transfer seçin";
-            TransferDiagHintText.Text = "İpucu: Bir transfer hata verdiğinde burada TRF-xxx kodu, sebebi ve çözüm önerisi görünür.";
-            TransferDiagRawBox.Text = "[BEKLENİYOR] Seçili transfer teknik çıktısı burada kod formatında gösterilir.";
+            TransferSelectedErrorBar.Visibility = Visibility.Collapsed;
             return;
         }
 
+        TransferSelectedErrorBar.Visibility = Visibility.Visible;
         TransferDiagCodeText.Text = item.ErrorCode;
         TransferDiagCodeBadge.Background = item.IsError
             ? new SolidColorBrush(Color.FromRgb(185, 28, 28))
-            : (item.IsDone ? new SolidColorBrush(Color.FromRgb(21, 128, 61))
-                : (item.IsActive ? new SolidColorBrush(Color.FromRgb(2, 132, 199))
-                    : (item.IsCancelled ? new SolidColorBrush(Color.FromRgb(100, 116, 139))
-                        : new SolidColorBrush(Color.FromRgb(180, 83, 9)))));
+            : (item.IsCancelled
+                ? new SolidColorBrush(Color.FromRgb(100, 116, 139))
+                : new SolidColorBrush(Color.FromRgb(180, 83, 9)));
+        TransferSelectedErrorBar.BorderBrush = item.IsError
+            ? new SolidColorBrush(Color.FromRgb(220, 38, 38))
+            : (item.IsCancelled
+                ? new SolidColorBrush(Color.FromRgb(100, 116, 139))
+                : new SolidColorBrush(Color.FromRgb(217, 119, 6)));
 
         TransferDiagTitleText.Text = $"{item.ErrorTitle} — {item.TargetFileName}";
-        TransferDiagHintText.Text = $"Çözüm / Bilgi: {item.ActionHint}";
-
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"CODE={item.ErrorCode} | JOB=#{item.JobId} | STATUS={item.Status} | ATTEMPT={item.AttemptCount}/{item.MaxAttempts}");
-        sb.AppendLine($"FILE={item.TargetFileName} | SIZE={item.SizeText} | SPEED={item.SpeedText} | DATE={item.BroadcastDate}");
-        if (!string.IsNullOrWhiteSpace(item.SourcePathHint) || item.MamFileId.HasValue)
-            sb.AppendLine($"SOURCE={(string.IsNullOrWhiteSpace(item.SourcePathHint) ? "(MAM DB)" : item.SourcePathHint)} | MAM_ID={(item.MamFileId?.ToString() ?? "-")}");
-        if (!string.IsNullOrWhiteSpace(item.RawError))
-            sb.AppendLine($"RAW_ERROR={item.RawError}");
-        else if (!string.IsNullOrWhiteSpace(item.ErrorText))
-            sb.AppendLine($"DETAIL={item.ErrorText}");
-        TransferDiagRawBox.Text = sb.ToString().TrimEnd();
+        TransferDiagHintText.Text = string.IsNullOrWhiteSpace(item.ActionHint)
+            ? (string.IsNullOrWhiteSpace(item.ErrorText) ? item.RawError : item.ErrorText)
+            : item.ActionHint;
     }
 
     private void CopySelectedTransferDiagBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(TransferDiagRawBox.Text)) return;
+        if (TransferQueueGrid.SelectedItem is not TransferMonitorItemDto item) return;
         try
         {
-            Clipboard.SetText(TransferDiagRawBox.Text);
-            TransferActionFeedbackText.Text = "✓ Hata kodu çıktısı kopyalandı";
+            Clipboard.SetText(item.DiagnosticCopyText);
+            TransferActionFeedbackText.Text = "✓ Teknik detay kopyalandı";
         }
         catch { }
     }
@@ -1892,7 +1890,6 @@ public partial class MainWindow
     {
         TransferActionFeedbackText.Text = "Yenileniyor...";
         await RefreshTransferMonitorAsync();
-        await RefreshTransferLogsAsync();
         TransferActionFeedbackText.Text = $"✓ Güncellendi ({DateTime.Now:HH:mm:ss})";
     }
 
@@ -1937,7 +1934,6 @@ public partial class MainWindow
         TransferActionFeedbackText.Text = msg;
         _ctrlLog.Warn("Transfer", $"[TRF-402] Seçili transfer durduruldu/iptal edildi (#{item.JobId} {item.TargetFileName}): {msg}");
         await RefreshTransferMonitorAsync();
-        await RefreshTransferLogsAsync();
         if (IsToolWindowOpen("DAILYSYNC")) await RefreshDailyTransferStatusesAsync();
     }
 
@@ -1958,7 +1954,6 @@ public partial class MainWindow
         TransferActionFeedbackText.Text = msg;
         _ctrlLog.Info("Transfer", $"[RETRY] Transfer yeniden kuyruğa alındı (#{item.JobId} {item.TargetFileName}): {msg}");
         await RefreshTransferMonitorAsync();
-        await RefreshTransferLogsAsync();
         if (IsToolWindowOpen("DAILYSYNC")) await RefreshDailyTransferStatusesAsync();
     }
 
@@ -1989,7 +1984,6 @@ public partial class MainWindow
         BottomStatusLeft.Text = note;
         _ctrlLog.Warn("Transfer", $"[TRF-402] Operatör toplu iptal yaptı: {cancelled}/{activeJobs.Count} iş durduruldu.");
         await RefreshTransferMonitorAsync();
-        await RefreshTransferLogsAsync();
         if (IsToolWindowOpen("DAILYSYNC")) await RefreshDailyTransferStatusesAsync();
     }
 
@@ -2019,7 +2013,6 @@ public partial class MainWindow
             _ctrlLog.Info("Transfer", $"Transfer alanı temizlendi ({channel}): {deleted} kayıt silindi.");
             _mainTransferErrorDismissed = true;
             await RefreshTransferMonitorAsync();
-            await RefreshTransferLogsAsync();
         }
         else
         {
@@ -2189,192 +2182,6 @@ public partial class MainWindow
                 DailyCleanupClipsBtn.IsEnabled = true;
                 DailyCleanupClipsBtn.Content = "🧹 Disk Temizle";
             }
-        }
-    }
-
-    private async Task RefreshTransferLogsAsync()
-    {
-        if (_transferLogsBusy) return;
-        _transferLogsBusy = true;
-        try
-        {
-            var rows = new List<TransferLogRowDto>(160);
-
-            // 1. Live Orchestrator TRANSFER audit logs filtered strictly to THIS controller's channel/engine!
-            if (_orch != null && _orch.IsConfigured)
-            {
-                bool isWay = ControllerSettings.IsWayProfile ||
-                             _settings.PlaylistChannelCode.Contains("WAY", StringComparison.OrdinalIgnoreCase);
-                string ownDevice = isWay ? "playout-206-way" : "playout-206-master";
-                string otherDevice = isWay ? "playout-206-master" : "playout-206-way";
-                string otherChannel = isWay ? "Semerkand_HD" : "Semerkand_WAY";
-
-                var auditLogs = await _orch.GetTransferAuditLogsAsync(limit: 160);
-                foreach (var a in auditLogs)
-                {
-                    // Strict HD vs WAY isolation in Transfer Logs
-                    if (!string.IsNullOrWhiteSpace(a.TargetDevice))
-                    {
-                        if (!string.Equals(a.TargetDevice, ownDevice, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                    }
-                    else
-                    {
-                        if (a.Message.Contains(otherChannel, StringComparison.OrdinalIgnoreCase) ||
-                            a.Message.Contains(otherDevice, StringComparison.OrdinalIgnoreCase) ||
-                            a.ActorDevice.Contains(isWay ? "mcr-ctrl-dell" : "mcr-ctrl-way", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                    }
-                    string tsLocal = a.CreatedAt;
-                    string sortKey = a.CreatedAt;
-                    if (DateTimeOffset.TryParse(a.CreatedAt, out var dto))
-                    {
-                        var loc = dto.ToLocalTime();
-                        tsLocal = loc.ToString("yyyy-MM-dd HH:mm:ss");
-                        sortKey = loc.ToString("yyyy-MM-dd HH:mm:ss.fff");
-                    }
-
-                    string inferredStatus = a.Action switch
-                    {
-                        "TRANSFER_CANCELLED" => "CANCELLED",
-                        "TRANSFER_COMPLETED" or "TRANSFER_ALREADY_EXISTS" => "COMPLETED",
-                        "TRANSFER_FAILED" or "TRANSFER_DEAD_LETTER" => "DEAD_LETTER",
-                        "TRANSFER_DEFERRED" => "DEFERRED_ON_AIR",
-                        _ => a.Severity is "ERROR" or "WARN" ? "DEAD_LETTER" : ""
-                    };
-                    var classified = TransferErrorCatalog.Classify(inferredStatus, a.Message);
-                    string code = a.Action == "TRANSFER_ENQUEUED" ? "QUEUE"
-                        : a.Action == "TRANSFER_RETRY" ? "RETRY"
-                        : classified.Code;
-
-                    string src = !string.IsNullOrWhiteSpace(a.ServiceNode) ? a.ServiceNode
-                        : (!string.IsNullOrWhiteSpace(a.ActorDevice) ? a.ActorDevice : "100.82");
-                    if (src.Contains("transfer-202", StringComparison.OrdinalIgnoreCase)) src = "202 Servis";
-                    else if (src.Contains("mcr-ctrl", StringComparison.OrdinalIgnoreCase)) src = "Controller";
-
-                    string jobPrefix = a.RefJobId.HasValue ? $"[#{a.RefJobId}] " : "";
-                    rows.Add(new TransferLogRowDto
-                    {
-                        Timestamp = tsLocal,
-                        SortKey = sortKey,
-                        Source = src,
-                        Severity = string.IsNullOrWhiteSpace(a.Severity) ? "INFO" : a.Severity.ToUpperInvariant(),
-                        ErrorCode = code,
-                        Message = $"{jobPrefix}{a.Message}"
-                    });
-                }
-            }
-
-            // 2. Local Controller Transfer logs
-            foreach (var c in _ctrlLog.GetEntries().Where(x =>
-                         x.Component.Equals("Transfer", StringComparison.OrdinalIgnoreCase) ||
-                         x.Message.Contains("transfer", StringComparison.OrdinalIgnoreCase) ||
-                         x.Message.Contains("Aktarım", StringComparison.OrdinalIgnoreCase)))
-            {
-                string code = "INFO";
-                var m = System.Text.RegularExpressions.Regex.Match(c.Message, @"\[(TRF-\d{3}|OK|RUN|RETRY|QUEUE)\]");
-                if (m.Success) code = m.Groups[1].Value;
-                else if (c.Level is "ERROR" or "WARN") code = TransferErrorCatalog.Classify("DEAD_LETTER", c.Message).Code;
-
-                rows.Add(new TransferLogRowDto
-                {
-                    Timestamp = c.Timestamp,
-                    SortKey = c.Timestamp,
-                    Source = "Controller",
-                    Severity = c.Level,
-                    ErrorCode = code,
-                    Message = c.Message
-                });
-            }
-
-            var ordered = rows
-                .OrderByDescending(r => r.SortKey, StringComparer.Ordinal)
-                .Take(200)
-                .ToList();
-
-            _transferLogRows.Clear();
-            foreach (var r in ordered) _transferLogRows.Add(r);
-        }
-        catch { }
-        finally
-        {
-            _transferLogsBusy = false;
-        }
-    }
-
-    private void TransferLogsResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        double cur = double.IsNaN(TransferLogsGrid.Height) ? 195 : TransferLogsGrid.Height;
-        TransferLogsGrid.Height = Math.Clamp(cur + e.VerticalChange, 110, 650);
-    }
-
-    private void TransferLogsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-        {
-            CopyTransferLogsBtn_Click(sender, new RoutedEventArgs());
-            e.Handled = true;
-        }
-    }
-
-    private void CopyTransferLogsBtn_Click(object sender, RoutedEventArgs e)
-    {
-        var sel = TransferLogsGrid.SelectedItems.OfType<TransferLogRowDto>().ToList();
-        var target = sel.Count > 0 ? sel : _transferLogRows.ToList();
-        if (target.Count == 0) return;
-
-        var sb = new System.Text.StringBuilder();
-        foreach (var r in target)
-            sb.AppendLine($"{r.Timestamp}\t[{r.ErrorCode}]\t{r.Source}\t{r.Severity}\t{r.Message}");
-        try
-        {
-            Clipboard.SetText(sb.ToString().TrimEnd());
-            TransferActionFeedbackText.Text = $"✓ {target.Count} transfer logu kopyalandı";
-        }
-        catch { }
-    }
-
-    private void ExportTransferLogsBtn_Click(object sender, RoutedEventArgs e)
-    {
-        var sel = TransferLogsGrid.SelectedItems.OfType<TransferLogRowDto>().ToList();
-        var target = sel.Count > 1 ? sel : _transferLogRows.ToList();
-        if (target.Count == 0)
-        {
-            MessageBox.Show("Dışa aktarılacak transfer logu bulunamadı.", "Transfer Logları", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var dlg = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Transfer Loglarını Dışa Aktar",
-            FileName = $"Semerkand_Transfer_Log_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.csv",
-            Filter = "CSV Dosyası (*.csv)|*.csv|Metin Dosyası (*.txt)|*.txt",
-            DefaultExt = ".csv"
-        };
-        if (dlg.ShowDialog(this) != true) return;
-
-        try
-        {
-            var utf8Bom = new System.Text.UTF8Encoding(true);
-            var sb = new System.Text.StringBuilder();
-            if (dlg.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (var r in target)
-                    sb.AppendLine($"{r.Timestamp}\t[{r.ErrorCode}]\t{r.Source}\t{r.Severity}\t{r.Message}");
-            }
-            else
-            {
-                static string Esc(string s) => string.IsNullOrEmpty(s) ? "" : (s.Contains(';') || s.Contains('"') || s.Contains('\n') ? "\"" + s.Replace("\"", "\"\"") + "\"" : s);
-                sb.AppendLine("Zaman;HataKodu;Kaynak;Seviye;Mesaj");
-                foreach (var r in target)
-                    sb.AppendLine($"{Esc(r.Timestamp)};{Esc(r.ErrorCode)};{Esc(r.Source)};{Esc(r.Severity)};{Esc(r.Message)}");
-            }
-            File.WriteAllText(dlg.FileName, sb.ToString(), utf8Bom);
-            TransferActionFeedbackText.Text = $"✓ {target.Count} satır dışa aktarıldı";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Log kaydedilemedi:\n{ex.Message}", "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

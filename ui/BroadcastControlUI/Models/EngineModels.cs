@@ -1125,6 +1125,100 @@ public sealed class TransferMonitorItemDto
         _ => "#64748B"
     };
 
+    public string StatusPillBg => PlaylistItemDto.IsLightTheme
+        ? Status switch
+        {
+            "COPYING" or "VERIFYING" or "CLAIMED" => "#DCFCE7",
+            "COMPLETED" => "#D1FAE5",
+            "QUEUED" or "DEFERRED_ON_AIR" => "#FEF3C7",
+            "FAILED_RETRY" or "DEAD_LETTER" => "#FEE2E2",
+            "CANCELLED" => "#E2E8F0",
+            _ => "#E2E8F0"
+        }
+        : Status switch
+        {
+            "COPYING" or "VERIFYING" or "CLAIMED" => "#14532D",
+            "COMPLETED" => "#064E3B",
+            "QUEUED" or "DEFERRED_ON_AIR" => "#451A03",
+            "FAILED_RETRY" or "DEAD_LETTER" => "#450A0A",
+            "CANCELLED" => "#1E293B",
+            _ => "#1E293B"
+        };
+
+    public string StatusPillBorder => PlaylistItemDto.IsLightTheme
+        ? Status switch
+        {
+            "COPYING" or "VERIFYING" or "CLAIMED" => "#22C55E",
+            "COMPLETED" => "#10B981",
+            "QUEUED" or "DEFERRED_ON_AIR" => "#F59E0B",
+            "FAILED_RETRY" or "DEAD_LETTER" => "#EF4444",
+            "CANCELLED" => "#94A3B8",
+            _ => "#94A3B8"
+        }
+        : Status switch
+        {
+            "COPYING" or "VERIFYING" or "CLAIMED" => "#22C55E",
+            "COMPLETED" => "#10B981",
+            "QUEUED" or "DEFERRED_ON_AIR" => "#D97706",
+            "FAILED_RETRY" or "DEAD_LETTER" => "#EF4444",
+            "CANCELLED" => "#475569",
+            _ => "#475569"
+        };
+
+    public string StatusPillFg => StatusBrush;
+
+    public string PrimaryMetricText
+    {
+        get
+        {
+            if (IsActive) return SpeedMbps >= 0.1 ? $"{SpeedMbps:F1} MB/s" : (Status == "VERIFYING" ? "Doğrulanıyor" : "Başlıyor...");
+            if (IsDone) return ElapsedSeconds > 0 ? FormatDuration(ElapsedSeconds) : "Bitti";
+            if (IsQueued) return Status == "DEFERRED_ON_AIR" ? "60s Bekle" : "Sırada";
+            if (IsError) return ErrorCode;
+            if (IsCancelled) return "İptal";
+            return "--";
+        }
+    }
+
+    public string SecondaryMetricText
+    {
+        get
+        {
+            if (IsActive)
+            {
+                if (EtaSeconds.HasValue && EtaSeconds.Value > 0) return $"Kalan ~{FormatDuration(EtaSeconds.Value)}";
+                return ElapsedSeconds > 0 ? $"Geçen {FormatDuration(ElapsedSeconds)}" : "Hazırlanıyor";
+            }
+            if (IsDone)
+            {
+                return ElapsedSeconds > 0.2 && TotalBytes > 0
+                    ? $"{(TotalBytes / (1024.0 * 1024.0)) / ElapsedSeconds:F1} MB/s"
+                    : "Hazır ✓";
+            }
+            if (IsQueued) return Status == "DEFERRED_ON_AIR" ? "Yayında kilitli" : "Bekliyor";
+            if (IsError) return string.IsNullOrWhiteSpace(ErrorTitle) ? "Hata" : ErrorTitle;
+            if (IsCancelled) return "Durduruldu";
+            return "";
+        }
+    }
+
+    public string DiagnosticCopyText
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"CODE={ErrorCode} | JOB=#{JobId} | STATUS={Status} | ATTEMPT={AttemptCount}/{MaxAttempts}");
+            sb.AppendLine($"FILE={TargetFileName} | SIZE={SizeText} | SPEED={SpeedText} | DATE={BroadcastDate}");
+            if (!string.IsNullOrWhiteSpace(SourcePathHint) || MamFileId.HasValue)
+                sb.AppendLine($"SOURCE={(string.IsNullOrWhiteSpace(SourcePathHint) ? "(MAM DB)" : SourcePathHint)} | MAM_ID={(MamFileId?.ToString() ?? "-")}");
+            if (!string.IsNullOrWhiteSpace(RawError))
+                sb.AppendLine($"RAW_ERROR={RawError}");
+            else if (!string.IsNullOrWhiteSpace(ErrorText))
+                sb.AppendLine($"DETAIL={ErrorText}");
+            return sb.ToString().TrimEnd();
+        }
+    }
+
     public string TooltipText => string.IsNullOrWhiteSpace(ErrorText) && string.IsNullOrWhiteSpace(RawError)
         ? $"[{ErrorCode}] {TargetFileName} (İş #{JobId})\nDurum: {StatusBadge} | Boyut: {SizeText} | Hız: {SpeedText} | Süre: {TimeEtaText}"
         : $"[{ErrorCode}] {ErrorTitle}\nDosya: {TargetFileName} (İş #{JobId}, Deneme {AttemptCount}/{MaxAttempts})\nÇözüm: {ActionHint}\nTeknik: {(string.IsNullOrWhiteSpace(RawError) ? ErrorText : RawError)}";

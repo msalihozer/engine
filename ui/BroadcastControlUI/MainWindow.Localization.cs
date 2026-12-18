@@ -198,7 +198,6 @@ public partial class MainWindow
         PlaylistGrid.Items.Refresh();
         DailySyncGrid.Items.Refresh();
         TransferQueueGrid.Items.Refresh();
-        TransferLogsGrid.Items.Refresh();
         MamSearchGrid.Items.Refresh();
         ArchiveSearchGrid.Items.Refresh();
         LocalClipsGrid.Items.Refresh();

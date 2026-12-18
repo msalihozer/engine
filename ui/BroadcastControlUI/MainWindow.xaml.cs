@@ -164,7 +164,7 @@ public partial class MainWindow : Window
     private (Border Card, ContentControl Host, FrameworkElement Body, Button RailBtn, string Title, double FloatW, double FloatH) GetToolWindowParts(string key) => key switch
     {
         "DAILYSYNC"  => (WinDailySync, HostDailySync, BodyDailySync, RailDailySyncBtn, "📅 Günlük Yayın Listesi", 580, 740),
-        "TRANSFERS"  => (WinTransfers, HostTransfers, BodyTransfers, RailTransfersBtn, "🚀 Transferler, Durdurma & Hata Kodları", 660, 780),
+        "TRANSFERS"  => (WinTransfers, HostTransfers, BodyTransfers, RailTransfersBtn, "🚀 Dosya Transferleri", 660, 740),
         "LOGO"       => (WinLogo, HostLogo, BodyLogo, RailLogoBtn, "🖼 Köşe Logoları", 440, 480),
         "BANNER"     => (WinBanner, HostBanner, BodyBanner, RailBannerBtn, "📢 Bant Reklamlar", 480, 660),
         "SUBTITLE"   => (WinSubtitle, HostSubtitle, BodySubtitle, RailSubtitleBtn, "💬 Altyazı / Kayan Yazı (KJ)", 460, 500),
@@ -325,7 +325,6 @@ public partial class MainWindow : Window
         else if (key == "TRANSFERS")
         {
             await RefreshTransferMonitorAsync();
-            await RefreshTransferLogsAsync();
         }
         else if (key == "SETTINGS" && _rpc.IsConnected)
         {
@@ -2075,8 +2074,6 @@ public partial class MainWindow : Window
         _engineLogsCache = JsonSerializer.Deserialize<List<LogEntryDto>>(arrEl.GetRawText()) ?? new();
         int alarmCount = resp.Result.TryGetProperty("alarm_count", out var acEl) ? acEl.GetInt32() : _engineLogsCache.Count(x => x.IsAlarm);
         LogCatAlarmsBtn.Content = $"⚠ Alarm ({alarmCount})";
-        RailAlarmBadge.Visibility = alarmCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        RailAlarmText.Text = alarmCount > 99 ? "99+" : alarmCount.ToString();
         RefreshVisibleLogs();
     }
 
