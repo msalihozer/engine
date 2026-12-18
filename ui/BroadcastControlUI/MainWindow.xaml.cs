@@ -16,7 +16,7 @@ public partial class MainWindow : Window
     private string _viewMode = "HD"; // "HD" | "WAY" | "SPLIT"
     private string _activeDrawer = ""; // "" | "TRANSFERS" | "DISK"
     private double _lastDrawerWidth = 490;
-    private bool _loadingDiskUi;
+    private bool _loadingDiskUi = true;
 
     // Unified Transfer Center state (single source of truth for HD + WAY!)
     private readonly ObservableCollection<TransferMonitorItemDto> _transferVisible = new();
@@ -813,7 +813,7 @@ public partial class MainWindow : Window
 
     private void DiskAutoSettingsChanged(object sender, RoutedEventArgs e)
     {
-        if (_loadingDiskUi) return;
+        if (_loadingDiskUi || _hdDeck == null || _wayDeck == null) return;
 
         _hdDeck.Settings.AutoDiskCleanupEnabled = DiskHdAutoCheck.IsChecked == true;
         _hdDeck.Settings.AutoDiskCleanupThresholdGb = GetThresholdGb(DiskHdThresholdCombo);
