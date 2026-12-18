@@ -7,8 +7,17 @@ using BroadcastControlUI.Models;
 
 namespace BroadcastControlUI;
 
-public partial class MainWindow
+public partial class ChannelDeckControl
 {
+    public bool HasActiveAlarm => !string.IsNullOrEmpty(_currentAlarmCode);
+
+    public void ApplyExternalAlarmSound(bool enabled)
+    {
+        _settings.AlarmSoundEnabled = enabled;
+        _settings.Save();
+        if (!enabled) StopActiveAlarmSound();
+        RefreshAlarmSoundButtons();
+    }
     private DispatcherTimer? _alarmFlashTimer;
     private bool _alarmFlashPhase;
     private string _currentAlarmCode = "";

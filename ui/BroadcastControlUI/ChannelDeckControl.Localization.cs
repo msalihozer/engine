@@ -6,7 +6,7 @@ using BroadcastControlUI.Services;
 
 namespace BroadcastControlUI;
 
-public partial class MainWindow
+public partial class ChannelDeckControl
 {
     private readonly List<PlaylistItemDto> _clipboardItems = new();
     private readonly Dictionary<string, (string NextItemId, string PreviousLogoFile)> _autoReturnLogoSnapshots = new();
@@ -197,7 +197,6 @@ public partial class MainWindow
 
         PlaylistGrid.Items.Refresh();
         DailySyncGrid.Items.Refresh();
-        TransferQueueGrid.Items.Refresh();
         MamSearchGrid.Items.Refresh();
         ArchiveSearchGrid.Items.Refresh();
         LocalClipsGrid.Items.Refresh();
@@ -267,6 +266,20 @@ public partial class MainWindow
     // BILINGUAL UI SWITCHER (TR / EN)
     // =========================================================================
 
+    public void ApplyExternalTheme(string theme)
+    {
+        _settings.Theme = theme;
+        _settings.Save();
+        ApplyTheme();
+    }
+
+    public void ApplyExternalLanguage(string lang)
+    {
+        _settings.Language = lang;
+        _settings.Save();
+        ApplyLanguage();
+    }
+
     private void LanguageSwitchBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string lang) return;
@@ -281,10 +294,6 @@ public partial class MainWindow
 
         LangTrBtn.Background = en ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(37, 99, 235));
         LangEnBtn.Background = en ? new SolidColorBrush(Color.FromRgb(37, 99, 235)) : Brushes.Transparent;
-
-        Title = en
-            ? $"{_settings.ChannelName} — Broadcast Playout MCR Controller"
-            : $"{_settings.ChannelName} — Yayın Playout Kontrol Merkezi";
 
         // 8 LCD Timing Tiles
         LblTileElapsed.Text = en ? "Elapsed" : "Geçen Süre";
@@ -351,40 +360,29 @@ public partial class MainWindow
         ColP1.Header = "Port 1";
         ColSee.Header = en ? "Status" : "Durum";
         ColName.Header = en ? "Program / Clip Name" : "Program / Klip Adı";
-        ColFileId.Header = en ? "File Identifier" : "Dosya Kimliği";
         ColTrimIn.Header = en ? "Trim In" : "Trim Giriş";
         ColTrimOut.Header = en ? "Trim Out" : "Trim Çıkış";
         ColDuration.Header = en ? "Duration" : "Süre";
         ColLogo.Header = "Logo";
         ApplySavedColumnVisibility();
 
-        // Context Menu
-        CtxGoToOnAir.Header = en ? "🎯 Go to Playing Clip (Ctrl+G)" : "🎯 Oynayan Klibe Git (Ctrl+G)";
-        CtxToggleMark.Header = en ? "🔖 Mark for Countdown (Ctrl+M)" : "🔖 İşaretle (Mark / Kalan Süre) — Ctrl+M";
-        CtxCopy.Header = en ? "📋 Copy (Ctrl+C)" : "📋 Kopyala (Ctrl+C)";
-        CtxPaste.Header = en ? "📌 Paste (Ctrl+V)" : "📌 Yapıştır (Ctrl+V)";
-        CtxDelete.Header = en ? "🗑 Delete (Del)" : "🗑 Sil (Del)";
-        CtxInsertLive.Header = en ? "🔴 Add Live (SDI)" : "🔴 Canlı Yayın (LIVE) Ekle";
-        CtxTransferClip.Header = en ? "🚀 Transfer Selected File to 206" : "🚀 Seçili Dosyayı Transfer Et";
+        // Context Menu (Clean, short broadcast labels)
+        CtxGoToOnAir.Header = en ? "🎯  Go to On-Air" : "🎯  Yayındaki Klibe Git";
+        CtxToggleMark.Header = en ? "🔖  Mark" : "🔖  İşaretle";
+        CtxCopy.Header = en ? "📋  Copy" : "📋  Kopyala";
+        CtxPaste.Header = en ? "📌  Paste" : "📌  Yapıştır";
+        CtxDelete.Header = en ? "🗑  Delete" : "🗑  Sil";
+        CtxInsertLive.Header = en ? "🔴  Add Live" : "🔴  Canlı Yayın Ekle";
+        CtxTransferClip.Header = en ? "🚀  Transfer" : "🚀  Transfer Et";
         if (CtxTransferAllMissing != null)
-            CtxTransferAllMissing.Header = en ? "📦 Transfer All Missing in Rundown" : "📦 Listedeki Tüm Eksikleri Otomatik Çek";
-        CtxPreviewClip.Header = en ? "🎬 Preview & Trim Clip" : "🎬 Ön İzle & Trim Yap";
-        CtxProps.Header = en ? "📋 Properties" : "📋 Özellikleri Aç";
-        CtxCue.Header = en ? "▼ CUE as Next Item" : "▼ Sıradaki Olarak CUE Et (Kafaya Al)";
-        CtxJump.Header = en ? "↪ JUMP to This Item (On-Air Now)" : "↪ Bu Satıra JUMP (Hemen Yayına Al)";
-        CtxCut.Header = en ? "✂ Cut (Ctrl+X)" : "✂ Kes (Ctrl+X)";
-        CtxLogoNormal.Header = en ? "🖼 Assign Logo: NORMAL" : "🖼 Logo Ata: NORMAL";
-        CtxLogoCanli.Header = en ? "🖼 Assign Logo: LIVE" : "🖼 Logo Ata: CANLI";
-        CtxLogoReklam.Header = en ? "🖼 Assign Logo: COMMERCIAL" : "🖼 Logo Ata: REKLAM";
-        CtxLogoTekrar.Header = en ? "🖼 Assign Logo: REPEAT" : "🖼 Logo Ata: TEKRAR";
-        CtxLogoOff.Header = en ? "🚫 Turn Logo OFF" : "🚫 Logo Kapat (OFF)";
-        CtxLogoClear.Header = en ? "↺ Clear Logo Rule" : "↺ Logo Kuralını Temizle";
-        CtxMoveUp.Header = en ? "▲ Move Up" : "▲ Yukarı Taşı";
-        CtxMoveDown.Header = en ? "▼ Move Down" : "▼ Aşağı Taşı";
+            CtxTransferAllMissing.Header = en ? "📦  Transfer Missing" : "📦  Eksikleri Transfer Et";
+        CtxPreviewClip.Header = en ? "🎬  Preview & Trim" : "🎬  Ön İzle & Trim";
+        CtxProps.Header = en ? "📋  Properties" : "📋  Özellikler";
 
         // Far-Right Rail Labels
         LblRailDailySync.Text = en ? "Daily" : "Liste";
-        LblRailTransfers.Text = en ? "Transfers" : "Transfer";
+        LblRailTransfers.Text = en ? "Transfer" : "Transfer";
+        if (LblRailDisk != null) LblRailDisk.Text = "Disk";
         LblRailLogo.Text = "Logo";
         LblRailBanner.Text = en ? "Banner" : "Bant";
         LblRailSubtitle.Text = en ? "Subtitle" : "Altyazı";
@@ -421,7 +419,6 @@ public partial class MainWindow
         ("P1",        ColP1),
         ("SEE",       ColSee),
         ("NAME",      ColName),
-        ("FILEID",    ColFileId),
         ("TRIMIN",    ColTrimIn),
         ("TRIMOUT",   ColTrimOut),
         ("DURATION",  ColDuration),
@@ -542,7 +539,7 @@ public partial class MainWindow
             return;
         }
 
-        var dlg = new InsertLiveDialog(IsEnglish) { Owner = this };
+        var dlg = new InsertLiveDialog(IsEnglish) { Owner = OwnerWindow };
         if (dlg.ShowDialog() != true) return;
 
         int targetIdx = PlaylistGrid.SelectedIndex >= 0 ? PlaylistGrid.SelectedIndex + 1 : _playlist.Count;

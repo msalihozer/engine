@@ -10,7 +10,7 @@ using BroadcastControlUI.Services;
 
 namespace BroadcastControlUI;
 
-public partial class MainWindow
+public partial class ChannelDeckControl
 {
     private OrchestratorApiService? _orch;
     private readonly ObservableCollection<DailySyncRow> _dailyVisibleRows = new();
@@ -19,6 +19,8 @@ public partial class MainWindow
     private long? _currentOrchestratorPlaylistId;
     private string _lastAddedManifestKey = "";
     private bool _dailySyncPollBusy;
+    private bool _dailyFetchBusy;
+    private bool _transferEnqueueBusy;
 
     private static readonly CultureInfo TrCulture = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -435,75 +437,85 @@ public partial class MainWindow
 
     private async void DailyFetchAndCheckBtn_Click(object sender, RoutedEventArgs e)
     {
-        DateTime targetDate = DailySyncDatePicker.SelectedDate ?? DateTime.Today;
-        string channel = string.IsNullOrWhiteSpace(DailySyncChannelCombo.Text)
-            ? _settings.PlaylistChannelCode
-            : DailySyncChannelCombo.Text.Trim();
-
-        DailySyncSummaryText.Text = $"Liste okunuyor ({targetDate:dd.MM.yyyy} / {channel})...";
-        DailySyncDiffBanner.Visibility = Visibility.Collapsed;
-
-        // 1. Ensure SMB connection
-        var (smbOk, smbMsg) = await Task.Run(() =>
-            NetworkShareHelper.EnsureShareConnected(
-                _settings.PlaylistShareRoot, _settings.SmbUsername, _settings.GetSmbPassword()));
-        if (!smbOk)
+        if (_dailyFetchBusy || _bulkPlaylistLoading) return;
+        _dailyFetchBusy = true;
+        try
         {
-            DailySyncSummaryText.Text = smbMsg;
-            MessageBox.Show(smbMsg + "\n\nAyarlar penceresinden SMB paylaşım yolunu veya kullanıcı/şifreyi düzenleyebilirsiniz.",
-                "Paylaşım Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
+            DateTime targetDate = DailySyncDatePicker.SelectedDate ?? DateTime.Today;
+            string channel = string.IsNullOrWhiteSpace(DailySyncChannelCombo.Text)
+                ? _settings.PlaylistChannelCode
+                : DailySyncChannelCombo.Text.Trim();
 
-        // 2. Parse manifest.json (or .lpl fallback)
-        var knownLogos = _logoFiles.Select(l => l.FileName).ToList();
-        var loaded = await Task.Run(() =>
-            DailyManifestLoader.LoadFromShare(_settings.PlaylistShareRoot, targetDate, channel, knownLogos));
+            DailySyncSummaryText.Text = $"⏳ Liste okunuyor ({targetDate:dd.MM.yyyy} / {channel})...";
+            DailySyncDiffBanner.Visibility = Visibility.Collapsed;
 
-        if (!loaded.Ok)
-        {
-            DailySyncSummaryText.Text = loaded.Error;
-            MessageBox.Show(loaded.Error, "Günlük Liste Bulunamadı", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        _currentManifest = loaded;
-        _dailyAllRows = loaded.Items;
-        RebuildManifestClipIndex(loaded.Items);
-
-        // 3. Check physical existence on 206 Engine
-        await CheckDailyRowsAgainstEngineAsync();
-
-        // 4. Sync manifest to Orchestrator (tracks version history & manifest diffs!)
-        if (_orch != null && _orch.IsConfigured)
-        {
-            var syncRes = await _orch.SyncPlaylistAsync(loaded);
-            if (syncRes.Ok)
+            // 1. Ensure SMB connection
+            var (smbOk, smbMsg) = await Task.Run(() =>
+                NetworkShareHelper.EnsureShareConnected(
+                    _settings.PlaylistShareRoot, _settings.SmbUsername, _settings.GetSmbPassword()));
+            if (!smbOk)
             {
-                _currentOrchestratorPlaylistId = syncRes.PlaylistId;
-                if (syncRes.Changed && (syncRes.AddedFiles.Count > 0 || syncRes.RemovedFiles.Count > 0))
+                DailySyncSummaryText.Text = smbMsg;
+                MessageBox.Show(smbMsg + "\n\nAyarlar penceresinden SMB paylaşım yolunu veya kullanıcı/şifreyi düzenleyebilirsiniz.",
+                    "Paylaşım Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // 2. Parse manifest.json (or .lpl fallback)
+            var knownLogos = _logoFiles.Select(l => l.FileName).ToList();
+            var loaded = await Task.Run(() =>
+                DailyManifestLoader.LoadFromShare(_settings.PlaylistShareRoot, targetDate, channel, knownLogos));
+
+            if (!loaded.Ok)
+            {
+                DailySyncSummaryText.Text = loaded.Error;
+                MessageBox.Show(loaded.Error, "Günlük Liste Bulunamadı", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            _currentManifest = loaded;
+            _dailyAllRows = loaded.Items;
+            RebuildManifestClipIndex(loaded.Items);
+
+            // 3. Check physical existence on 206 Engine
+            await CheckDailyRowsAgainstEngineAsync();
+
+            // 4. Sync manifest to Orchestrator (tracks version history & manifest diffs!)
+            if (_orch != null && _orch.IsConfigured)
+            {
+                var syncRes = await _orch.SyncPlaylistAsync(loaded);
+                if (syncRes.Ok)
                 {
-                    DailySyncDiffBanner.Visibility = Visibility.Visible;
-                    DailySyncDiffText.Text =
-                        $"⚠ Liste güncellendi (v{syncRes.VersionNo}): +{syncRes.AddedFiles.Count} yeni dosya / -{syncRes.RemovedFiles.Count} çıkarılan dosya.";
+                    _currentOrchestratorPlaylistId = syncRes.PlaylistId;
+                    if (syncRes.Changed && (syncRes.AddedFiles.Count > 0 || syncRes.RemovedFiles.Count > 0))
+                    {
+                        DailySyncDiffBanner.Visibility = Visibility.Visible;
+                        DailySyncDiffText.Text =
+                            $"⚠ Liste güncellendi (v{syncRes.VersionNo}): +{syncRes.AddedFiles.Count} yeni dosya / -{syncRes.RemovedFiles.Count} çıkarılan dosya.";
+                    }
                 }
-            }
-            else
-            {
-                DailyHealthDetailsText.Text = $"Orchestrator senkronizasyon uyarısı: {syncRes.Error}";
+                else
+                {
+                    DailyHealthDetailsText.Text = $"Orchestrator senkronizasyon uyarısı: {syncRes.Error}";
+                }
+
+                await RefreshDailyTransferStatusesAsync();
             }
 
-            await RefreshDailyTransferStatusesAsync();
+            ApplyDailySyncFilterAndSummary();
+            string csvInfo = string.IsNullOrEmpty(loaded.CsvFileName) ? "" : $" + {loaded.CsvFileName}";
+            _ctrlLog.Info("DailySync",
+                $"Günlük liste yüklendi: {loaded.BroadcastDate} {loaded.ChannelCode} ({loaded.ManifestFileName}{csvInfo}, {loaded.Items.Count} satır)");
         }
-
-        ApplyDailySyncFilterAndSummary();
-        string csvInfo = string.IsNullOrEmpty(loaded.CsvFileName) ? "" : $" + {loaded.CsvFileName}";
-        _ctrlLog.Info("DailySync",
-            $"Günlük liste yüklendi: {loaded.BroadcastDate} {loaded.ChannelCode} ({loaded.ManifestFileName}{csvInfo}, {loaded.Items.Count} satır)");
+        finally
+        {
+            _dailyFetchBusy = false;
+        }
     }
 
     private async void DailyLoadLocalFileBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_dailyFetchBusy || _bulkPlaylistLoading) return;
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Bilgisayardan / USB'den Manuel Yayın Listesi Aç (.lpl / .json / .csv)",
@@ -511,37 +523,45 @@ public partial class MainWindow
         };
         if (dlg.ShowDialog() != true) return;
 
-        string channel = string.IsNullOrWhiteSpace(DailySyncChannelCombo.Text)
-            ? _settings.PlaylistChannelCode
-            : DailySyncChannelCombo.Text.Trim();
-
-        DailySyncSummaryText.Text = $"Manuel dosya okunuyor ({Path.GetFileName(dlg.FileName)})...";
-        DailySyncDiffBanner.Visibility = Visibility.Collapsed;
-
-        var knownLogos = _logoFiles.Select(l => l.FileName).ToList();
-        var loaded = await Task.Run(() =>
-            DailyManifestLoader.LoadFromLocalFile(dlg.FileName, channel, knownLogos));
-
-        if (!loaded.Ok || loaded.Items.Count == 0)
+        _dailyFetchBusy = true;
+        try
         {
-            string err = string.IsNullOrWhiteSpace(loaded.Error) ? "Dosyada geçerli yayın satırı bulunamadı." : loaded.Error;
-            DailySyncSummaryText.Text = err;
-            MessageBox.Show(err, "Manuel Liste Okuma Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            string channel = string.IsNullOrWhiteSpace(DailySyncChannelCombo.Text)
+                ? _settings.PlaylistChannelCode
+                : DailySyncChannelCombo.Text.Trim();
+
+            DailySyncSummaryText.Text = $"⏳ Manuel dosya okunuyor ({Path.GetFileName(dlg.FileName)})...";
+            DailySyncDiffBanner.Visibility = Visibility.Collapsed;
+
+            var knownLogos = _logoFiles.Select(l => l.FileName).ToList();
+            var loaded = await Task.Run(() =>
+                DailyManifestLoader.LoadFromLocalFile(dlg.FileName, channel, knownLogos));
+
+            if (!loaded.Ok || loaded.Items.Count == 0)
+            {
+                string err = string.IsNullOrWhiteSpace(loaded.Error) ? "Dosyada geçerli yayın satırı bulunamadı." : loaded.Error;
+                DailySyncSummaryText.Text = err;
+                MessageBox.Show(err, "Manuel Liste Okuma Hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            _currentManifest = loaded;
+            _dailyAllRows = loaded.Items;
+            _lastAddedManifestKey = "";
+            RebuildManifestClipIndex(loaded.Items);
+
+            // Check physical existence directly on 206 Engine (works even if NAS / Orchestrator are completely offline!)
+            await CheckDailyRowsAgainstEngineAsync();
+
+            ApplyDailySyncFilterAndSummary();
+            DailySyncDiffBanner.Visibility = Visibility.Visible;
+            DailySyncDiffText.Text = $"📂 Manuel dosya yüklendi: {loaded.ManifestFileName} ({loaded.Items.Count} satır) — '➕ Listeyi Ekle' ile doğrudan yayına ekleyebilirsiniz.";
+            _ctrlLog.Info("DailySync", $"Manuel liste dosyası açıldı: {loaded.ManifestFileName} ({loaded.Items.Count} satır)");
         }
-
-        _currentManifest = loaded;
-        _dailyAllRows = loaded.Items;
-        _lastAddedManifestKey = "";
-        RebuildManifestClipIndex(loaded.Items);
-
-        // Check physical existence directly on 206 Engine (works even if NAS / Orchestrator are completely offline!)
-        await CheckDailyRowsAgainstEngineAsync();
-
-        ApplyDailySyncFilterAndSummary();
-        DailySyncDiffBanner.Visibility = Visibility.Visible;
-        DailySyncDiffText.Text = $"📂 Manuel dosya yüklendi: {loaded.ManifestFileName} ({loaded.Items.Count} satır) — '➕ Listeyi Ekle' ile doğrudan yayına ekleyebilirsiniz.";
-        _ctrlLog.Info("DailySync", $"Manuel liste dosyası açıldı: {loaded.ManifestFileName} ({loaded.Items.Count} satır)");
+        finally
+        {
+            _dailyFetchBusy = false;
+        }
     }
 
     private async Task CheckDailyRowsAgainstEngineAsync()
@@ -610,6 +630,7 @@ public partial class MainWindow
 
     private async void DailyEnqueueMissingBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_transferEnqueueBusy) return;
         if (_currentManifest == null || _dailyAllRows.Count == 0) return;
         if (_orch == null || !_orch.IsConfigured)
         {
@@ -617,63 +638,87 @@ public partial class MainWindow
             return;
         }
 
-        // Strict top-to-bottom order (OrderNo ASC), excluding LIVE/CANLI placeholders, deduplicated by filename
-        var missingOrdered = _dailyAllRows
-            .Where(r => r.Status is "EKSİK" or "HATA")
-            .Where(r => !IsNonTransferableLiveItem(null, r.RowType, r.Title, r.TargetFileName))
-            .OrderBy(r => r.OrderNo)
-            .GroupBy(r => r.TargetFileName, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToList();
-
-        if (missingOrdered.Count == 0)
+        _transferEnqueueBusy = true;
+        DailyTransferMissingBtn.IsEnabled = false;
+        try
         {
-            UpdateDailyActionButtonsState();
-            return;
-        }
+            // Prevent duplicate enqueue of files that are ALREADY queued/copying on this channel!
+            var existingJobs = await _orch.GetRecentTransfersAsync(_settings.PlaylistChannelCode, limit: 150);
+            var activeFiles = existingJobs
+                .Where(j => string.Equals(j.ChannelCode, _settings.PlaylistChannelCode, StringComparison.OrdinalIgnoreCase) &&
+                            j.Status is "QUEUED" or "CLAIMED" or "COPYING" or "VERIFYING" or "DEFERRED_ON_AIR")
+                .Select(j => j.TargetFileName)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // Assign strict monotonic priority_air_time (00:00:01, 00:00:02...) so 202 ALWAYS transfers top-to-bottom!
-        var queueRows = new List<DailySyncRow>(missingOrdered.Count);
-        for (int i = 0; i < missingOrdered.Count; i++)
-        {
-            var src = missingOrdered[i];
-            queueRows.Add(new DailySyncRow
+            // Strict top-to-bottom order (OrderNo ASC), excluding LIVE/CANLI placeholders & already-active files, deduplicated by filename
+            var missingOrdered = _dailyAllRows
+                .Where(r => r.Status is "EKSİK" or "HATA")
+                .Where(r => !IsNonTransferableLiveItem(null, r.RowType, r.Title, r.TargetFileName))
+                .Where(r => !activeFiles.Contains(r.TargetFileName))
+                .OrderBy(r => r.OrderNo)
+                .GroupBy(r => r.TargetFileName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+
+            if (missingOrdered.Count == 0)
             {
-                OrderNo = i + 1,
-                LplFileId = src.LplFileId,
-                TargetFileName = src.TargetFileName,
-                Title = src.Title,
-                StartTime = TimeSpan.FromSeconds(i + 1).ToString(@"hh\:mm\:ss"),
-                MamFileId = src.MamFileId,
-                SmbHighResPath = src.SmbHighResPath,
-                ExpectedSizeBytes = src.ExpectedSizeBytes
-            });
+                DailySyncSummaryText.Text = activeFiles.Count > 0
+                    ? $"ℹ Eksik dosyalar zaten transfer kuyruğunda ({activeFiles.Count} aktif/sırada)."
+                    : "✓ Eksik dosya yok.";
+                OpenShellPanelRequested?.Invoke("TRANSFERS");
+                TransfersUpdatedByDeck?.Invoke();
+                return;
+            }
+
+            // Assign strict monotonic priority_air_time (00:00:01, 00:00:02...) so 202 ALWAYS transfers top-to-bottom!
+            var queueRows = new List<DailySyncRow>(missingOrdered.Count);
+            for (int i = 0; i < missingOrdered.Count; i++)
+            {
+                var src = missingOrdered[i];
+                queueRows.Add(new DailySyncRow
+                {
+                    OrderNo = i + 1,
+                    LplFileId = src.LplFileId,
+                    TargetFileName = src.TargetFileName,
+                    Title = src.Title,
+                    StartTime = TimeSpan.FromSeconds(i + 1).ToString(@"hh\:mm\:ss"),
+                    MamFileId = src.MamFileId,
+                    SmbHighResPath = src.SmbHighResPath,
+                    ExpectedSizeBytes = src.ExpectedSizeBytes
+                });
+            }
+
+            var (ok, msg, _) = await _orch.EnqueueTransfersAsync(
+                _currentOrchestratorPlaylistId,
+                _currentManifest.BroadcastDate,
+                _settings.PlaylistChannelCode,
+                queueRows,
+                force: false);
+
+            if (!ok)
+            {
+                MessageBox.Show(msg, "Transfer Kuyruk Hatası", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            _ctrlLog.Info("Transfer", msg);
+            DailySyncSummaryText.Text = msg;
+            await RefreshDailyTransferStatusesAsync();
+            OpenShellPanelRequested?.Invoke("TRANSFERS");
+            TransfersUpdatedByDeck?.Invoke();
         }
-
-        var (ok, msg, _) = await _orch.EnqueueTransfersAsync(
-            _currentOrchestratorPlaylistId,
-            _currentManifest.BroadcastDate,
-            _settings.PlaylistChannelCode,
-            queueRows,
-            force: false);
-
-        if (!ok)
+        finally
         {
-            MessageBox.Show(msg, "Transfer Kuyruk Hatası", MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
+            _transferEnqueueBusy = false;
+            UpdateDailyActionButtonsState();
         }
-
-        _ctrlLog.Info("Transfer", msg);
-        DailySyncSummaryText.Text = msg;
-        await RefreshDailyTransferStatusesAsync();
-        await RefreshTransferMonitorAsync();
     }
 
     private async void DailyRefreshTransfersBtn_Click(object sender, RoutedEventArgs e)
     {
         await CheckDailyRowsAgainstEngineAsync();
         await RefreshDailyTransferStatusesAsync();
-        await RefreshTransferMonitorAsync();
+        TransfersUpdatedByDeck?.Invoke();
     }
 
     private async Task RefreshDailyTransferStatusesAsync()
@@ -790,6 +835,7 @@ public partial class MainWindow
         DailyAddListBtn.IsEnabled = false;
         DailyAddListBtn.Content = "⏳ Yükleniyor...";
         DailyAddListBtn.Opacity = 0.7;
+        ShowPlaylistLoading("Günlük Yayın Listesi Yükleniyor...", $"{_currentManifest.BroadcastDate} ({_currentManifest.ManifestFileName})", 0, _dailyAllRows.Count);
 
         try
         {
@@ -846,6 +892,7 @@ public partial class MainWindow
                 {
                     DailyAddListBtn.Content = $"⏳ {done}/{total}";
                     DailySyncSummaryText.Text = $"⏳ Liste ekleniyor: {done}/{total}...";
+                    UpdatePlaylistLoadingProgress(done, total, $"{_currentManifest.BroadcastDate} ({_currentManifest.ManifestFileName})");
                 });
 
             if (!batchOk)
@@ -879,6 +926,7 @@ public partial class MainWindow
         finally
         {
             _bulkPlaylistLoading = false;
+            HidePlaylistLoading();
             UpdateDailyActionButtonsState();
         }
     }
@@ -941,7 +989,7 @@ public partial class MainWindow
         DailyEditErrorText.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
         _ctrlLog.Info("DailySync", $"Satır #{row.OrderNo} düzenlenip tekrar transfer kuyruğuna alındı: {row.TargetFileName} -> {msg}");
         await RefreshDailyTransferStatusesAsync();
-        await RefreshTransferMonitorAsync();
+        TransfersUpdatedByDeck?.Invoke();
     }
 
     private async void DailyRetrySelectedBtn_Click(object sender, RoutedEventArgs e)
@@ -951,7 +999,7 @@ public partial class MainWindow
         DailyEditErrorText.Text = msg;
         DailyEditErrorText.Foreground = ok ? ThemeOkBrush : ThemeErrBrush;
         await RefreshDailyTransferStatusesAsync();
-        await RefreshTransferMonitorAsync();
+        TransfersUpdatedByDeck?.Invoke();
     }
 
     private async void DailyCancelSelectedBtn_Click(object sender, RoutedEventArgs e)
@@ -961,6 +1009,6 @@ public partial class MainWindow
         DailyEditErrorText.Text = msg;
         DailyEditErrorText.Foreground = ok ? ThemeWarnBrush : ThemeErrBrush;
         await RefreshDailyTransferStatusesAsync();
-        await RefreshTransferMonitorAsync();
+        TransfersUpdatedByDeck?.Invoke();
     }
 }

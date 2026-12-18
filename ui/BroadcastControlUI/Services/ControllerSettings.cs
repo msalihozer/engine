@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace BroadcastControlUI.Services;
 
@@ -72,9 +73,20 @@ public sealed class ControllerSettings
     public string SmbPasswordDpapi { get; set; } = "";
     public bool AutoCheckOnStartup { get; set; } = true;
     public bool AlarmSoundEnabled { get; set; } = true;
+    public bool AutoDiskCleanupEnabled { get; set; } = false;
+    public int AutoDiskCleanupThresholdGb { get; set; } = 500;
+    public int AutoDiskCleanupMinAgeHours { get; set; } = 24;
+    public string LastDiskCleanupSummary { get; set; } = "";
     public List<string> HiddenPlaylistColumns { get; set; } = new();
     public List<ClockPresetDto> ClockPresets { get; set; } = new();
     public List<ImsakiyePresetDto> ImsakiyePresets { get; set; } = new();
+
+    [JsonIgnore]
+    public string ProfileKey { get; set; } = "hd";
+
+    [JsonIgnore]
+    public bool IsWayChannel => string.Equals(ProfileKey, "way", StringComparison.OrdinalIgnoreCase) ||
+                                PlaylistChannelCode.Contains("WAY", StringComparison.OrdinalIgnoreCase);
 
     public static string ActiveProfile { get; set; } = "hd";
     public static bool IsWayProfile => string.Equals(ActiveProfile, "way", StringComparison.OrdinalIgnoreCase);
@@ -83,10 +95,13 @@ public sealed class ControllerSettings
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "BroadcastControlUI", "controller_settings.json");
 
-    public static string SettingsFilePath => IsWayProfile
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "BroadcastControlUI", "controller_settings_way.json")
-        : PrimarySettingsFilePath;
+    public static string GetSettingsFilePath(string profile) =>
+        string.Equals(profile, "way", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "BroadcastControlUI", "controller_settings_way.json")
+            : PrimarySettingsFilePath;
+
+    public static string SettingsFilePath => GetSettingsFilePath(ActiveProfile);
 
     public string GetSmbPassword()
     {
@@ -121,21 +136,29 @@ public sealed class ControllerSettings
         }
     }
 
-    public static ControllerSettings Load()
+    public static ControllerSettings Load() => LoadForProfile(ActiveProfile);
+
+    public static ControllerSettings LoadForProfile(string profile)
     {
+        string prof = string.Equals(profile, "way", StringComparison.OrdinalIgnoreCase) ? "way" : "hd";
+        string path = GetSettingsFilePath(prof);
         try
         {
-            if (File.Exists(SettingsFilePath))
+            if (File.Exists(path))
             {
-                string json = File.ReadAllText(SettingsFilePath);
+                string json = File.ReadAllText(path);
                 var cfg = JsonSerializer.Deserialize<ControllerSettings>(json);
-                if (cfg != null) return cfg;
+                if (cfg != null)
+                {
+                    cfg.ProfileKey = prof;
+                    return cfg;
+                }
             }
         }
         catch { }
 
-        var fresh = new ControllerSettings();
-        if (IsWayProfile)
+        var fresh = new ControllerSettings { ProfileKey = prof };
+        if (prof == "way")
         {
             // Inherit shared Orchestrator API key, MAM SQL, SMB credentials & theme from HD profile so WAY works out-of-the-box!
             try
@@ -179,10 +202,11 @@ public sealed class ControllerSettings
     {
         try
         {
-            string? dir = Path.GetDirectoryName(SettingsFilePath);
+            string path = GetSettingsFilePath(ProfileKey);
+            string? dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(SettingsFilePath, json);
+            File.WriteAllText(path, json);
         }
         catch { }
     }

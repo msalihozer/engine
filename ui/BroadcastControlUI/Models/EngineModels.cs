@@ -198,6 +198,9 @@ public sealed class SystemMetricsDto
     [JsonPropertyName("system_ram_used_mb")] public double SystemRamUsedMb { get; set; }
     [JsonPropertyName("system_ram_total_mb")] public double SystemRamTotalMb { get; set; }
     [JsonPropertyName("uptime_seconds")] public long UptimeSeconds { get; set; }
+    [JsonPropertyName("clips_disk_free_gb")] public double ClipsDiskFreeGb { get; set; }
+    [JsonPropertyName("clips_disk_free_bytes")] public long ClipsDiskFreeBytes { get; set; }
+    [JsonPropertyName("clips_disk_total_bytes")] public long ClipsDiskTotalBytes { get; set; }
 }
 
 public sealed class SdiPortInfoDto
@@ -1011,7 +1014,21 @@ public sealed class TransferLogRowDto
 public sealed class TransferMonitorItemDto
 {
     public long JobId { get; set; }
+    public string ChannelCode { get; set; } = "Semerkand_HD";
+    public string TargetDeviceId { get; set; } = "";
     public string TargetFileName { get; set; } = "";
+
+    public bool IsWay => ChannelCode.Contains("WAY", StringComparison.OrdinalIgnoreCase) ||
+                         TargetDeviceId.Contains("way", StringComparison.OrdinalIgnoreCase);
+
+    public string ChannelShortLabel => IsWay ? "WAY" : "HD";
+    public string ChannelBadgeBg => IsWay
+        ? (PlaylistItemDto.IsLightTheme ? "#F3E8FF" : "#3B0764")
+        : (PlaylistItemDto.IsLightTheme ? "#DBEAFE" : "#172554");
+    public string ChannelBadgeBorder => IsWay ? "#A855F7" : "#3B82F6";
+    public string ChannelBadgeFg => IsWay
+        ? (PlaylistItemDto.IsLightTheme ? "#7E22CE" : "#D8B4FE")
+        : (PlaylistItemDto.IsLightTheme ? "#1D4ED8" : "#93C5FD");
     public string Status { get; set; } = "";
     public double ProgressPct { get; set; }
     public double SpeedMbps { get; set; }

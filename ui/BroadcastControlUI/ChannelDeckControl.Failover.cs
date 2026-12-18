@@ -6,7 +6,7 @@ using BroadcastControlUI.Services;
 
 namespace BroadcastControlUI;
 
-public partial class MainWindow
+public partial class ChannelDeckControl
 {
     private string _activeEngineHost = "";
     private int _activeEnginePort = 9550;

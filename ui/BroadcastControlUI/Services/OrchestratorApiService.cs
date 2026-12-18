@@ -308,7 +308,7 @@ public sealed class OrchestratorApiService : IDisposable
         return new();
     }
 
-    public async Task<List<OrchestratorTransferJobDto>> GetRecentTransfersAsync(string channelCode, int limit = 150)
+    public async Task<List<OrchestratorTransferJobDto>> GetRecentTransfersAsync(string? channelCode, int limit = 150)
     {
         if (!IsConfigured) return new();
         try
