@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>BroadcastEngineManager</AssemblyName>
+    <RootNamespace>BroadcastEngineManager</RootNamespace>
+    <ApplicationIcon>Assets\hd_eng.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Semerkand-TV Broadcast Engine Manager</Product>
+    <Company>Semerkand-TV</Company>
+    <Description>Bağımsız Broadcast Playout Engine Yönetim, Bağlantı, Oturum ve Yapılandırma Paneli</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\hd_eng.ico" />
+    <Resource Include="Assets\way_eng.ico" />
+  </ItemGroup>
+
+</Project>

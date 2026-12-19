@@ -1,0 +1,757 @@
+<Window x:Class="BroadcastEngineManager.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Semerkand-TV — Broadcast Engine Yönetim Merkezi"
+        Width="1320" Height="860"
+        MinWidth="980" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- TOP HEADER BAR -->
+        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Brand + Channel Switcher -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image x:Name="BrandIconImage" Width="30" Height="30" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock x:Name="HeaderTitleText" Text="SEMERKAND HD ENGINE"
+                                   FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="HeaderSubtitleText" Text="Bağımsız Playout Motor Yönetim Paneli"
+                                   FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                    </StackPanel>
+
+                    <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="3">
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnSelectHd" Content="HD (:9550)" Padding="10,4" FontSize="11.5"
+                                    Style="{StaticResource ActionBtn}" Background="#2563EB" Click="BtnSelectHd_Click"/>
+                            <Button x:Name="BtnSelectWay" Content="WAY (:9551)" Padding="10,4" FontSize="11.5" Margin="3,0,0,0"
+                                    Style="{StaticResource GhostBtn}" Click="BtnSelectWay_Click"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Host / Port / Connect / Status Pill -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="Engine IP:" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TopHostBox" Style="{StaticResource FieldBox}" Width="125" Text="192.168.3.206"/>
+                    <TextBlock Text=":" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" FontWeight="Bold" Margin="4,0"/>
+                    <TextBox x:Name="TopPortBox" Style="{StaticResource FieldBox}" Width="62" Text="9550" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnConnect" Content="⚡ Bağlan" Style="{StaticResource ActionBtn}" Background="#16A34A" Click="BtnConnect_Click"/>
+
+                    <Border x:Name="StatusBadge" Background="#7F1D1D" CornerRadius="14" Padding="12,5" Margin="12,0,0,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#EF4444" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="StatusBadgeText" Text="ÇEVRİMDIŞI" FontSize="11.5" FontWeight="Bold" Foreground="White"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="LockBadge" Background="#B45309" CornerRadius="14" Padding="10,5" Margin="6,0,0,0" Visibility="Collapsed">
+                        <TextBlock Text="🔒 KİLİTLİ" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- Local Windows Service Controls + Theme -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="8,4" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="WinServiceLabel" Text="Servis: Uzak" FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button x:Name="BtnSvcStart" Content="▶" ToolTip="Yerel Engine Servisini Başlat"
+                                    Style="{StaticResource ActionBtn}" Background="#15803D" Padding="7,3" FontSize="11"
+                                    Click="BtnSvcStart_Click" IsEnabled="False"/>
+                            <Button x:Name="BtnSvcStop" Content="■" ToolTip="Yerel Engine Servisini Durdur"
+                                    Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="7,3" FontSize="11" Margin="4,0,0,0"
+                                    Click="BtnSvcStop_Click" IsEnabled="False"/>
+                            <Button x:Name="BtnSvcRestart" Content="↻" ToolTip="Yerel Engine Servisini Yeniden Başlat"
+                                    Style="{StaticResource ActionBtn}" Background="#D97706" Padding="7,3" FontSize="11" Margin="4,0,0,0"
+                                    Click="BtnSvcRestart_Click" IsEnabled="False"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Button x:Name="BtnThemeToggle" Content="☀ / 🌙" Style="{StaticResource GhostBtn}"
+                            Padding="9,5" FontSize="11.5" ToolTip="Açık / Koyu Tema Değiştir" Click="BtnThemeToggle_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- MAIN TAB CONTROL -->
+        <TabControl Grid.Row="1" Margin="12,10,12,8"
+                    Background="Transparent" BorderThickness="0">
+            <TabControl.Resources>
+                <Style TargetType="TabItem">
+                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                    <Setter Property="FontSize" Value="12.5"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="Padding" Value="16,9"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="TabItem">
+                                <Border x:Name="TabBorder" Background="{DynamicResource SurfaceAltBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,1,1,0"
+                                        CornerRadius="8,8,0,0" Margin="0,0,6,0" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="TabBorder" Property="Background" Value="#2563EB"/>
+                                        <Setter TargetName="TabBorder" Property="BorderBrush" Value="#2563EB"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TabControl.Resources>
+
+            <!-- TAB 1: CONNECTIONS MAP & LIVE SESSIONS -->
+            <TabItem Header="🌐 Bağlantılar &amp; Oturumlar (Kim Nereye Bağlı?)">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,10,4,6">
+                    <StackPanel>
+                        <!-- Section Header -->
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Left">
+                                <TextBlock Text="Engine Sistem Bağlantı Haritası" FontSize="15" FontWeight="Bold"/>
+                                <TextBlock Text="Bu Playout Engine'in haberleştiği tüm cihaz, servis ve paylaşımlar ile her birinin görevi:"
+                                           FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                            <Button DockPanel.Dock="Right" Content="🔄 Tüm Bağlantıları Test Et"
+                                    Style="{StaticResource ActionBtn}" Background="#0284C7"
+                                    VerticalAlignment="Center" Click="BtnTestConnections_Click"/>
+                        </DockPanel>
+
+                        <!-- 6-Card Topology Grid -->
+                        <UniformGrid Columns="3" Margin="0,0,0,14">
+                            <!-- Card 1: AJA SDI -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,8,8">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="📺 AJA Corvid44 SDI Kartı" FontWeight="Bold" FontSize="13"/>
+                                        <Border x:Name="BadgeConnSdi" DockPanel.Dock="Right" Background="#334155" CornerRadius="10" Padding="8,2">
+                                            <TextBlock x:Name="TxtConnSdiState" Text="BEKLİYOR" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtConnSdiTarget" Text="Backend: aja | SDI Çıkış: - | Canlı Giriş: -"
+                                               FontFamily="Consolas" FontSize="11" Foreground="#38BDF8" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Görevi: Klipleri ve grafikleri 1080i50 SDI çıkışına basar, canlı yayınları SDI girişinden alır. Genlock ile senkron çalışır."
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 2: Connected Controllers -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,8,8">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="🎛 Playout Controller (MCR)" FontWeight="Bold" FontSize="13"/>
+                                        <Border x:Name="BadgeConnCtrl" DockPanel.Dock="Right" Background="#334155" CornerRadius="10" Padding="8,2">
+                                            <TextBlock x:Name="TxtConnCtrlState" Text="0 BAĞLI" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtConnCtrlTarget" Text="Dinlenen Port: 0.0.0.0:9550 (TCP JSON-RPC)"
+                                               FontFamily="Consolas" FontSize="11" Foreground="#38BDF8" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Görevi: MCR operatörünün akış listesini, oynatma/durdurma, canlı geçiş ve logo/altyazı komutlarını gönderdiği arayüzdür."
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 3: 202 Transfer Service -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="🚚 Transfer &amp; Denetim Servisi" FontWeight="Bold" FontSize="13"/>
+                                        <Border x:Name="BadgeConnTransfer" DockPanel.Dock="Right" Background="#334155" CornerRadius="10" Padding="8,2">
+                                            <TextBlock x:Name="TxtConnTransferState" Text="TEST EDİLMEDİ" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtConnTransferTarget" Text="192.168.3.202 (SMB/RPC)"
+                                               FontFamily="Consolas" FontSize="11" Foreground="#38BDF8" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Görevi: MAM/NAS arşivindeki eksik yayın kliplerini bu sunucunun Clips klasörüne aktarır ve dosya bütünlüğünü denetler."
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 4: 100.82 Orchestrator DB -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="🗄 Merkez DB &amp; Orchestrator" FontWeight="Bold" FontSize="13"/>
+                                        <Border x:Name="BadgeConnOrch" DockPanel.Dock="Right" Background="#334155" CornerRadius="10" Padding="8,2">
+                                            <TextBlock x:Name="TxtConnOrchState" Text="TEST EDİLMEDİ" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtConnOrchTarget" Text="http://192.168.100.82:8090"
+                                               FontFamily="Consolas" FontSize="11" Foreground="#38BDF8" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Görevi: Günlük yayın akışlarını, transfer kuyruğunu, web panelini ve cihaz envanterini PostgreSQL üzerinde tutar."
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 5: 70 NAS Archive -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="💾 NAS Medya Arşivi (70)" FontWeight="Bold" FontSize="13"/>
+                                        <Border x:Name="BadgeConnNas" DockPanel.Dock="Right" Background="#334155" CornerRadius="10" Padding="8,2">
+                                            <TextBlock x:Name="TxtConnNasState" Text="TEST EDİLMEDİ" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtConnNasTarget" Text="\\172.30.6.70\tv_mam\HighRes"
+                                               FontFamily="Consolas" FontSize="11" Foreground="#38BDF8" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Görevi: Tüm yüksek çözünürlüklü MXF kliplerin ana deposu ve kurulum/güncelleme paketlerinin merkezi paylaşımıdır."
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 6: Local Clips & Windows Service -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,0,0">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="⚙ Engine Servisi &amp; Yerel Disk" FontWeight="Bold" FontSize="13"/>
+                                        <Border x:Name="BadgeConnDisk" DockPanel.Dock="Right" Background="#334155" CornerRadius="10" Padding="8,2">
+                                            <TextBlock x:Name="TxtConnDiskState" Text="-" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtConnDiskTarget" Text="Servis: BroadcastEngineService | Clips: -"
+                                               FontFamily="Consolas" FontSize="11" Foreground="#38BDF8" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Görevi: Arka planda arayüzsüz, yüksek öncelikli gerçek zamanlı yayın motorudur. Yerel Clips diskinden kesintisiz okur."
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- LIVE CONNECTED SESSIONS & DISCONNECT CONTROLS -->
+                        <Border Style="{StaticResource CardPanel}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <StackPanel DockPanel.Dock="Left">
+                                        <TextBlock Text="Canlı Bağlı Oturumlar (Controller &amp; İstemciler)" FontSize="14.5" FontWeight="Bold"/>
+                                        <TextBlock Text="Bu Engine portuna şu anda bağlı olan tüm Controller ve izleme istemcileri. İstediğiniz bağlantıyı anında kesebilir veya komut kilidi koyabilirsiniz."
+                                                   FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnToggleLock" Content="🔒 Komut Kilidi: KAPALI"
+                                                Style="{StaticResource ActionBtn}" Background="#475569" Margin="0,0,6,0"
+                                                Click="BtnToggleLock_Click"/>
+                                        <Button Content="🔌 Seçili Bağlantıyı Kes"
+                                                Style="{StaticResource ActionBtn}" Background="#D97706" Margin="0,0,6,0"
+                                                Click="BtnDisconnectSelected_Click"/>
+                                        <Button Content="⛔ Tüm Controllerları Kes"
+                                                Style="{StaticResource ActionBtn}" Background="#DC2626" Margin="0,0,6,0"
+                                                Click="BtnDisconnectAll_Click"/>
+                                        <Button Content="🔄 Yenile" Style="{StaticResource GhostBtn}" Click="BtnRefreshSessions_Click"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DataGrid x:Name="SessionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                          SelectionMode="Single" HeadersVisibility="Column"
+                                          Background="{DynamicResource InputBgBrush}"
+                                          Foreground="{DynamicResource TextPrimaryBrush}"
+                                          RowBackground="{DynamicResource SurfaceAltBrush}"
+                                          AlternatingRowBackground="{DynamicResource SurfaceBrush}"
+                                          BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155"
+                                          MinHeight="200" MaxHeight="340" FontSize="12">
+                                    <DataGrid.ColumnHeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader">
+                                            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                            <Setter Property="Padding" Value="10,7"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                                            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                                        </Style>
+                                    </DataGrid.ColumnHeaderStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Oturum #" Binding="{Binding Id}" Width="75"/>
+                                        <DataGridTextColumn Header="İstemci" Binding="{Binding ClientName}" Width="180"/>
+                                        <DataGridTextColumn Header="IP Adresi" Binding="{Binding RemoteIp}" Width="140"/>
+                                        <DataGridTextColumn Header="Port" Binding="{Binding RemotePort}" Width="75"/>
+                                        <DataGridTextColumn Header="Bağlanma Zamanı" Binding="{Binding ConnectedAt}" Width="155"/>
+                                        <DataGridTextColumn Header="Son Komut" Binding="{Binding LastMethod}" Width="*"/>
+                                        <DataGridTextColumn Header="Komut" Binding="{Binding CommandCount}" Width="80"/>
+                                        <DataGridTextColumn Header="Durum" Binding="{Binding RoleTag}" Width="120"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 2: ENGINE.JSON CONFIGURATION -->
+            <TabItem Header="⚙ Engine Yapılandırması (engine.json)">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,10,4,6">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel DockPanel.Dock="Left">
+                                <TextBlock Text="Engine Kalıcı Yapılandırma Ayarları" FontSize="15" FontWeight="Bold"/>
+                                <TextBlock x:Name="TxtConfigPath" Text="Yapılandırma Dosyası: Bağlı değil"
+                                           FontFamily="Consolas" FontSize="11" Foreground="#38BDF8"/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="🔄 Engine'den Oku" Style="{StaticResource GhostBtn}" Margin="0,0,8,0" Click="BtnLoadEngineConfig_Click"/>
+                                <Button Content="💾 Kaydet ve Canlı Uygula" Style="{StaticResource ActionBtn}" Background="#16A34A" Click="BtnSaveEngineConfig_Click"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="10"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Card A: Service Identity & Network -->
+                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="1. Servis Kimliği &amp; Ağ Bağlantısı" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Engine Servis Adı / Node ID (node_id)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="CfgNodeId" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="100"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Rol (role)" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="CfgRole" Style="{StaticResource FieldCombo}">
+                                                <ComboBoxItem Content="master"/>
+                                                <ComboBoxItem Content="backup"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Dinlenen IP (ipc_bind_address)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgBindAddr" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="TCP Port" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgIpcPort" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="* IP ve Port değişiklikleri engine.json'a kalıcı yazılır ve servis yeniden başlatıldığında devreye girer."
+                                               FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card B: Failsafe & Watchdog -->
+                            <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="2. Acil Döngü Klibi &amp; Watchdog Koruma" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Acil Döngü Klibi (failsafe_clip_path — Intro / Dolgu MXF)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="CfgFailsafeClip" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Sinyal Yoksa Çıkış Modu" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="CfgFailsafeMode" Style="{StaticResource FieldCombo}">
+                                                <ComboBoxItem Content="black"/>
+                                                <ComboBoxItem Content="slate"/>
+                                                <ComboBoxItem Content="ebu_bars"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <CheckBox x:Name="CfgAutoResume" Grid.Column="2" Content="Kaldığı Yerden Devam"
+                                                  Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="CfgAutoSkip" Grid.Column="4" Content="Hata Otomatik Geçiş"
+                                                  Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                    </Grid>
+
+                                    <UniformGrid Columns="3">
+                                        <StackPanel Margin="0,0,6,6">
+                                            <TextBlock Text="Siyah Alarm (sn)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgBlackAlarm" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,6">
+                                            <TextBlock Text="Siyah Oto-Geçiş (sn)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgBlackSkip" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Donma Alarm (sn)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgFreezeAlarm" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="Donma Oto-Geçiş (sn)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgFreezeSkip" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="Sessizlik Alarm (sn)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgSilenceAlarm" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,0">
+                                            <TextBlock Text="Decode Takılma (ms)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgDecodeStall" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card C: Server Directories -->
+                            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource CardPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="3. Sunucu Klasörleri &amp; Dosya Yolları" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Klip Klasörü (clips_directory)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="CfgClipsDir" Style="{StaticResource FieldBox}" Margin="0,0,0,6"/>
+
+                                    <TextBlock Text="Kayıt / Ingest Klasörü (recordings_directory)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="CfgRecordingsDir" Style="{StaticResource FieldBox}" Margin="0,0,0,6"/>
+
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Logo Klasörü (logo_directory)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgLogoDir" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Bant / Banner Klasörü (banner_directory)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgBannerDir" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Durum Dosyası (state_file)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgStateFile" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Log Klasörü (log_directory)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgLogDir" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card D: AJA SDI Hardware -->
+                            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource CardPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="4. AJA SDI Donanım &amp; Çoklu Kanal Ayarları" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,10"/>
+                                    <UniformGrid Columns="3" Margin="0,0,0,8">
+                                        <StackPanel Margin="0,0,6,6">
+                                            <TextBlock Text="Backend" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="CfgBackend" Style="{StaticResource FieldCombo}">
+                                                <ComboBoxItem Content="aja"/>
+                                                <ComboBoxItem Content="mock"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,6">
+                                            <TextBlock Text="Kart İndeksi" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgDeviceIndex" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Referans (Genlock)" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="CfgRefSource" Style="{StaticResource FieldCombo}">
+                                                <ComboBoxItem Content="external"/>
+                                                <ComboBoxItem Content="freerun"/>
+                                                <ComboBoxItem Content="sdi1"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="SDI Çıkış Kanalı" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgSdiOut" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="SDI Ayna Çıkış (0=Yok)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgSdiMirror" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,0">
+                                            <TextBlock Text="Canlı SDI Giriş" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="CfgSdiIn" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+
+                                    <TextBlock Text="Paylaşımlı Canlı Giriş SHM (shared_live_input_shm)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="CfgSharedLiveShm" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <CheckBox x:Name="CfgSharedCard" Content="Ortak Kart Modu (Shared Card)"
+                                                  Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,16,0"/>
+                                        <CheckBox x:Name="CfgClockMaster" Content="Kart Saat Master (Clock Master)"
+                                                  Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 3: USER, SESSION & INFRASTRUCTURE CREDENTIALS -->
+            <TabItem Header="👤 Kullanıcı &amp; Altyapı Bağlantı Bilgileri">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,10,4,6">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel DockPanel.Dock="Left">
+                                <TextBlock Text="Yeni Engine Kurulumu — Bağlantı, Kullanıcı &amp; Oturum Profili" FontSize="15" FontWeight="Bold"/>
+                                <TextBlock Text="Engine'i başka bir PC'ye kurduğunuzda tüm IP, port, paylaşım ve kullanıcı bilgilerini buradan yönetebilirsiniz. Şifreler Windows DPAPI ile şifrelenir."
+                                           FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="📋 Kurulum Özetini Kopyala" Style="{StaticResource GhostBtn}" Margin="0,0,8,0" Click="BtnCopySummary_Click"/>
+                                <Button Content="💾 Profili Kaydet" Style="{StaticResource ActionBtn}" Background="#16A34A" Click="BtnSaveManagerProfile_Click"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Left: Network Profiles -->
+                            <Border Grid.Column="0" Style="{StaticResource CardPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="Engine &amp; Altyapı Adresleri" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,10"/>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="85"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="HD Engine IP" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="ProfHdHost" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="HD Port" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="ProfHdPort" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="HD Windows Servis Adı" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="ProfHdSvc" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="85"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="WAY Engine IP" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="ProfWayHost" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="WAY Port" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="ProfWayPort" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="WAY Windows Servis Adı" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="ProfWaySvc" Style="{StaticResource FieldBox}"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="Transfer Servisi IP (202)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfTransferHost" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="Merkez DB / Orchestrator API URL (100.82)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfOrchUrl" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="NAS MAM Medya Paylaşımı (HighRes)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfNasMam" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="NAS Kurulum / Güncelleme Paylaşımı" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfNasSetup" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="Yetkili Controller IP / MCR Notu" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfAllowedCtrl" Style="{StaticResource FieldBox}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Right: User & Credentials -->
+                            <Border Grid.Column="2" Style="{StaticResource CardPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="Kullanıcı, Oturum &amp; Erişim Kimlik Bilgileri" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,10"/>
+
+                                    <TextBlock Text="Yönetici / Operatör Adı" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfOperatorName" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="Engine Windows Servis Hesabı (Örn: LocalSystem veya .\Administrator)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfSvcAccount" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="NAS / SMB Kullanıcı Adı (70 &amp; 202 Paylaşımları)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ProfNasUser" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="NAS / SMB Şifresi (Windows DPAPI ile şifreli saklanır)" Style="{StaticResource FieldLabel}"/>
+                                    <PasswordBox x:Name="ProfNasPass" Style="{StaticResource SecretBox}" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="Orchestrator API Anahtarı (opsiyonel, DPAPI şifreli)" Style="{StaticResource FieldLabel}"/>
+                                    <PasswordBox x:Name="ProfOrchKey" Style="{StaticResource SecretBox}" Margin="0,0,0,14"/>
+
+                                    <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10">
+                                        <StackPanel>
+                                            <TextBlock Text="ℹ Mimari Not (Yüksek Performans)" FontWeight="Bold" FontSize="12" Margin="0,0,0,4"/>
+                                            <TextBlock Text="BroadcastEngineService.exe sıfır arayüzlü gerçek zamanlı C++ servisi olarak çalışır. Bu yönetim paneli (BroadcastEngineManager.exe) kapalıyken %0 CPU tüketir, açıldığında sadece TCP 9550/9551 üzerinden hafif JSON-RPC ile konuşur."
+                                                       FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 4: LIVE HEALTH & ENGINE LOGS -->
+            <TabItem Header="📊 Canlı Sağlık &amp; Engine Logları">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Live KPI Strip -->
+                    <UniformGrid Grid.Row="0" Columns="6" Margin="0,0,0,10">
+                        <Border Style="{StaticResource CardPanel}" Padding="10" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="YAYIN DURUMU" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock x:Name="KpiTransport" Text="-" FontSize="15" FontWeight="Bold" Foreground="#22C55E"/>
+                                <TextBlock x:Name="KpiActiveClip" Text="-" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardPanel}" Padding="10" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="CPU / RAM" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock x:Name="KpiCpuRam" Text="-" FontSize="15" FontWeight="Bold"/>
+                                <TextBlock x:Name="KpiUptime" Text="Çalışma: -" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardPanel}" Padding="10" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="VİDEO BUFFER" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock x:Name="KpiBuffer" Text="-" FontSize="15" FontWeight="Bold" Foreground="#38BDF8"/>
+                                <TextBlock x:Name="KpiStandard" Text="1080i50" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardPanel}" Padding="10" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="DROP / DMA / UNDER" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock x:Name="KpiDrops" Text="0 / 0 / 0" FontSize="15" FontWeight="Bold"/>
+                                <TextBlock Text="Anlık hata sayaçları" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardPanel}" Padding="10" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="GENLOCK / SDI" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock x:Name="KpiGenlock" Text="-" FontSize="15" FontWeight="Bold"/>
+                                <TextBlock x:Name="KpiCard" Text="-" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardPanel}" Padding="10">
+                            <StackPanel>
+                                <TextBlock Text="CLIPS DİSK ALANI" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock x:Name="KpiDisk" Text="-" FontSize="15" FontWeight="Bold"/>
+                                <TextBlock x:Name="KpiClients" Text="Bağlı İstemci: 0" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Log Controls -->
+                    <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Ara:" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,6,0"/>
+                            <TextBox x:Name="LogSearchBox" Style="{StaticResource FieldBox}" Width="240" TextChanged="LogFilter_Changed"/>
+                            <ComboBox x:Name="LogLevelFilter" Style="{StaticResource FieldCombo}" Width="140" Margin="8,0,0,0" SelectionChanged="LogFilter_Changed">
+                                <ComboBoxItem Content="Tümü" IsSelected="True"/>
+                                <ComboBoxItem Content="WARN + ERROR"/>
+                                <ComboBoxItem Content="Sadece ERROR"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="📋 Seçili Satırı Kopyala" Style="{StaticResource GhostBtn}" Margin="0,0,6,0" Click="BtnCopyLog_Click"/>
+                            <Button Content="💾 Logları Kaydet (.txt)" Style="{StaticResource GhostBtn}" Margin="0,0,6,0" Click="BtnExportLogs_Click"/>
+                            <Button Content="🔄 Yenile" Style="{StaticResource ActionBtn}" Background="#0284C7" Click="BtnRefreshLogs_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Engine Logs Grid -->
+                    <DataGrid x:Name="LogsGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Extended" HeadersVisibility="Column"
+                              Background="{DynamicResource InputBgBrush}"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
+                              RowBackground="{DynamicResource SurfaceAltBrush}"
+                              AlternatingRowBackground="{DynamicResource SurfaceBrush}"
+                              BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155"
+                              FontFamily="Consolas" FontSize="11.5">
+                        <DataGrid.ColumnHeaderStyle>
+                            <Style TargetType="DataGridColumnHeader">
+                                <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                                <Setter Property="Padding" Value="8,6"/>
+                            </Style>
+                        </DataGrid.ColumnHeaderStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Zaman" Binding="{Binding Timestamp}" Width="155"/>
+                            <DataGridTextColumn Header="Seviye" Binding="{Binding Level}" Width="75"/>
+                            <DataGridTextColumn Header="Bileşen" Binding="{Binding Component}" Width="150"/>
+                            <DataGridTextColumn Header="Mesaj" Binding="{Binding Message}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- FOOTER STATUS BAR -->
+        <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                Padding="14,6">
+            <DockPanel>
+                <TextBlock x:Name="FooterStatusText" Text="Hazır — Engine bağlantısı bekleniyor..."
+                           FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="FooterRightText" DockPanel.Dock="Right"
+                           Text="BroadcastEngineManager v1.0 | Sıfır Yük Bağımsız Yönetim Paneli"
+                           FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

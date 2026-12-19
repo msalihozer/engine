@@ -36,11 +36,6 @@ public partial class App : Application
             {
                 ControllerSettings.SingleChannelMode = false;
             }
-            else if (arg.Equals("--engine-settings", StringComparison.OrdinalIgnoreCase) ||
-                     arg.Equals("/engine-settings", StringComparison.OrdinalIgnoreCase))
-            {
-                ControllerSettings.OpenEngineSettingsOnLaunch = true;
-            }
         }
         base.OnStartup(e);
     }

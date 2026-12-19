@@ -13,12 +13,29 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 
 namespace broadcast {
 
 namespace {
+
+std::string CurrentLocalTimeStr() {
+    std::time_t now = std::time(nullptr);
+    std::tm tm_buf{};
+#ifdef _WIN32
+    localtime_s(&tm_buf, &now);
+#else
+    localtime_r(&now, &tm_buf);
+#endif
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d:%02d",
+                  tm_buf.tm_year + 1900, tm_buf.tm_mon + 1, tm_buf.tm_mday,
+                  tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec);
+    return std::string(buf);
+}
 
 std::string ToLowerAscii(std::string s) {
     for (char& c : s) {
@@ -217,6 +234,15 @@ void ControlServer::Stop() {
         closesocket(static_cast<SOCKET>(listen_socket_));
         listen_socket_ = ~static_cast<uintptr_t>(0);
     }
+    {
+        std::lock_guard<std::mutex> lk(sessions_mu_);
+        for (auto& kv : sessions_) {
+            if (kv.second.socket != ~static_cast<uintptr_t>(0)) {
+                shutdown(static_cast<SOCKET>(kv.second.socket), SD_BOTH);
+                closesocket(static_cast<SOCKET>(kv.second.socket));
+            }
+        }
+    }
 #endif
     if (accept_thread_.joinable()) {
         accept_thread_.join();
@@ -238,12 +264,50 @@ void ControlServer::AcceptLoop() {
         }
         BOOL nodelay = TRUE;
         setsockopt(cs, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&nodelay), sizeof(nodelay));
-        std::thread(&ControlServer::HandleClient, this, static_cast<uintptr_t>(cs)).detach();
+
+        char ip_buf[INET_ADDRSTRLEN] = {};
+        inet_ntop(AF_INET, &cli_addr.sin_addr, ip_buf, sizeof(ip_buf));
+        uint16_t cli_port = ntohs(cli_addr.sin_port);
+        uint64_t sid = next_session_id_.fetch_add(1, std::memory_order_relaxed);
+        {
+            std::lock_guard<std::mutex> lk(sessions_mu_);
+            ClientSession sess;
+            sess.id = sid;
+            sess.socket = static_cast<uintptr_t>(cs);
+            sess.remote_ip = ip_buf;
+            sess.remote_port = cli_port;
+            sess.connected_at = CurrentLocalTimeStr();
+            sess.last_method = "connected";
+            sess.client_name = "TCP Client";
+            sessions_[sid] = std::move(sess);
+        }
+        BC_LOG_INFO("ControlServer", "Client #" + std::to_string(sid) + " connected from " +
+                    std::string(ip_buf) + ":" + std::to_string(cli_port));
+        std::thread(&ControlServer::HandleClient, this, static_cast<uintptr_t>(cs), sid).detach();
     }
 #endif
 }
 
-void ControlServer::HandleClient(uintptr_t client_socket) {
+bool ControlServer::IsAllowedWhileLocked(const std::string& method) {
+    return method == "system.ping" ||
+           method == "system.hello" ||
+           method == "system.get_status" ||
+           method == "system.get_logs" ||
+           method == "system.get_engine_config" ||
+           method == "system.save_engine_config" ||
+           method == "system.get_sessions" ||
+           method == "system.disconnect_client" ||
+           method == "system.set_control_lock" ||
+           method == "playlist.get" ||
+           method == "media.list" ||
+           method == "media.probe" ||
+           method == "graphics.get" ||
+           method == "graphics.list_logos" ||
+           method == "graphics.list_banners" ||
+           method == "ingest.get_status";
+}
+
+void ControlServer::HandleClient(uintptr_t client_socket, uint64_t session_id) {
 #ifdef _WIN32
     SOCKET cs = static_cast<SOCKET>(client_socket);
     constexpr uint32_t kMaxMsg = 4u * 1024u * 1024u;
@@ -271,6 +335,25 @@ void ControlServer::HandleClient(uintptr_t client_socket) {
             int64_t id = req.Find("id") ? req.Find("id")->AsInt(0) : 0;
             std::string method = req.Find("method") ? req.Find("method")->AsString("") : "";
             JsonValue params = req.Find("params") ? *req.Find("params") : JsonValue::MakeObject();
+
+            {
+                std::lock_guard<std::mutex> lk(sessions_mu_);
+                auto it = sessions_.find(session_id);
+                if (it != sessions_.end()) {
+                    it->second.last_method = method;
+                    it->second.command_count++;
+                    if (method == "audio.subscribe") {
+                        it->second.is_audio_stream = true;
+                        if (it->second.client_name == "TCP Client") {
+                            it->second.client_name = "Audio Monitor";
+                        }
+                    } else if (method == "playlist.get" || method == "transport.play" || method == "transport.next") {
+                        if (it->second.client_name == "TCP Client") {
+                            it->second.client_name = "BroadcastControlUI";
+                        }
+                    }
+                }
+            }
 
             // Continuous low-latency 48kHz Stereo PCM audio monitor stream on same TCP port (9550)
             if (method == "audio.subscribe") {
@@ -322,7 +405,7 @@ void ControlServer::HandleClient(uintptr_t client_socket) {
 
             bool ok = true;
             std::string err;
-            JsonValue result = DispatchRequest(method, params, ok, err);
+            JsonValue result = DispatchRequest(method, params, session_id, ok, err);
             resp["id"] = id;
             resp["ok"] = ok;
             resp["result"] = std::move(result);
@@ -343,15 +426,123 @@ void ControlServer::HandleClient(uintptr_t client_socket) {
         }
     }
 
+    {
+        std::string peer_desc;
+        {
+            std::lock_guard<std::mutex> lk(sessions_mu_);
+            auto it = sessions_.find(session_id);
+            if (it != sessions_.end()) {
+                peer_desc = it->second.remote_ip + ":" + std::to_string(it->second.remote_port);
+                sessions_.erase(it);
+            }
+        }
+        if (!peer_desc.empty()) {
+            BC_LOG_INFO("ControlServer", "Client #" + std::to_string(session_id) + " disconnected (" + peer_desc + ")");
+        }
+    }
     closesocket(cs);
 #else
     (void)client_socket;
+    (void)session_id;
 #endif
 }
 
-JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonValue& params, bool& ok, std::string& err) {
+JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonValue& params,
+                                         uint64_t session_id, bool& ok, std::string& err) {
     ok = true;
     err.clear();
+
+    if (control_locked_.load(std::memory_order_acquire) && !IsAllowedWhileLocked(method)) {
+        ok = false;
+        err = "Engine kontrol kilidi aktif (Engine Manager tarafindan kilitlendi)";
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "system.hello") {
+        std::string cname = params.Find("client_name") ? params.Find("client_name")->AsString("") : "";
+        if (!cname.empty()) {
+            std::lock_guard<std::mutex> lk(sessions_mu_);
+            auto it = sessions_.find(session_id);
+            if (it != sessions_.end()) {
+                it->second.client_name = cname;
+            }
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["session_id"] = static_cast<int64_t>(session_id);
+        res["node_id"] = engine_.Config().node_id;
+        res["control_locked"] = control_locked_.load(std::memory_order_acquire);
+        return res;
+    }
+
+    if (method == "system.get_sessions") {
+        JsonValue arr = JsonValue::MakeArray();
+        {
+            std::lock_guard<std::mutex> lk(sessions_mu_);
+            for (const auto& kv : sessions_) {
+                const auto& s = kv.second;
+                JsonValue o = JsonValue::MakeObject();
+                o["id"] = static_cast<int64_t>(s.id);
+                o["remote_ip"] = s.remote_ip;
+                o["remote_port"] = static_cast<int64_t>(s.remote_port);
+                o["connected_at"] = s.connected_at;
+                o["last_method"] = s.last_method;
+                o["client_name"] = s.client_name;
+                o["command_count"] = static_cast<int64_t>(s.command_count);
+                o["is_audio_stream"] = s.is_audio_stream;
+                o["is_self"] = (s.id == session_id);
+                arr.PushBack(std::move(o));
+            }
+        }
+        JsonValue res = JsonValue::MakeObject();
+        res["control_locked"] = control_locked_.load(std::memory_order_acquire);
+        res["self_session_id"] = static_cast<int64_t>(session_id);
+        res["bind_address"] = bind_address_;
+        res["port"] = static_cast<int64_t>(port_);
+        res["sessions"] = std::move(arr);
+        return res;
+    }
+
+    if (method == "system.disconnect_client") {
+        bool all_others = params.Find("disconnect_all_others") ? params.Find("disconnect_all_others")->AsBool(false) : false;
+        int64_t target_id = params.Find("client_id") ? params.Find("client_id")->AsInt(0) : 0;
+        int disconnected = 0;
+        std::vector<std::pair<uint64_t, uintptr_t>> to_close;
+        {
+            std::lock_guard<std::mutex> lk(sessions_mu_);
+            for (const auto& kv : sessions_) {
+                if (all_others) {
+                    if (kv.first != session_id) {
+                        to_close.emplace_back(kv.first, kv.second.socket);
+                    }
+                } else if (target_id > 0 && kv.first == static_cast<uint64_t>(target_id)) {
+                    to_close.emplace_back(kv.first, kv.second.socket);
+                }
+            }
+        }
+#ifdef _WIN32
+        for (const auto& item : to_close) {
+            if (item.second != ~static_cast<uintptr_t>(0)) {
+                shutdown(static_cast<SOCKET>(item.second), SD_BOTH);
+                closesocket(static_cast<SOCKET>(item.second));
+                disconnected++;
+                BC_LOG_WARN("ControlServer", "Operator disconnected client #" + std::to_string(item.first));
+            }
+        }
+#endif
+        JsonValue res = JsonValue::MakeObject();
+        res["disconnected_count"] = disconnected;
+        return res;
+    }
+
+    if (method == "system.set_control_lock") {
+        bool locked = params.Find("locked") ? params.Find("locked")->AsBool(false) : false;
+        control_locked_.store(locked, std::memory_order_release);
+        BC_LOG_WARN("ControlServer", std::string("Engine control lock ") + (locked ? "ENABLED" : "DISABLED") +
+                    " by session #" + std::to_string(session_id));
+        JsonValue res = JsonValue::MakeObject();
+        res["control_locked"] = locked;
+        return res;
+    }
 
     if (method == "system.ping") {
         JsonValue res = JsonValue::MakeObject();
@@ -378,6 +569,11 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["transport_state"] = TransportStateToString(t.transport_state);
         res["live_override"] = t.live_override;
         res["emergency_slate"] = t.emergency_slate;
+        res["control_locked"] = control_locked_.load(std::memory_order_acquire);
+        {
+            std::lock_guard<std::mutex> lk(sessions_mu_);
+            res["connected_clients"] = static_cast<int64_t>(sessions_.size());
+        }
         res["active_source"] = FrameSourceToString(t.active_source);
         res["active_item_id"] = t.active_item_id;
         res["active_item_title"] = t.active_item_title;
