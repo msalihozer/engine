@@ -438,16 +438,14 @@ bool AjaNtv2Backend::Start(OutputPullCallback on_output_pull, InputPushCallback 
     BC_LOG_INFO("AjaNtv2", "Playout AutoCirculate SDRAM frames allocated: " +
                            std::to_string(out_st.GetStartFrame()) + ".." + std::to_string(out_st.GetEndFrame()));
 
-    // Pre-clear every allocated SDRAM frame to clean broadcast Black (eliminates stale AJA test patterns!)
-    if (pool_) {
-        auto blk = pool_->Acquire();
-        blk->ClearToBlackAndSilence();
-        for (uint16_t fn = out_st.GetStartFrame(); fn <= out_st.GetEndFrame(); ++fn) {
-            impl_->card.DMAWriteFrame(static_cast<ULWord>(fn),
-                                      reinterpret_cast<const ULWord*>(blk->video_data.data()),
-                                      static_cast<ULWord>(blk->video_data.size()),
-                                      impl_->playout_channel);
-        }
+    // Last-Frame-Hold on Restart (v1.6.1):
+    // Do NOT overwrite AJA SDRAM frames with black here! When the service restarts, AJA's hardware
+    // FrameStore is already cleanly holding the exact last on-air frame in SDRAM. Keeping SDRAM untouched
+    // until PlayoutLoop pre-buffers 3 real decoded frames eliminates black/colorbar flashes completely!
+    ULWord frozen_out_frame = 0;
+    if (impl_->card.GetOutputFrame(impl_->playout_channel, frozen_out_frame)) {
+        BC_LOG_INFO("AjaNtv2", "Last-Frame-Hold active: preserving AJA hardware output frame #" +
+                               std::to_string(frozen_out_frame) + " until first real clip frame is ready.");
     }
 
     if (impl_->has_capture_channel) {
@@ -616,6 +614,8 @@ void AjaNtv2Backend::PlayoutLoop() {
     bool prev_ref_locked = true;
     bool prev_ref_init = false;
     bool ac_started = false;
+    int startup_hold_ticks = 0;
+    constexpr int kMaxStartupHoldTicks = 125; // ~5.0 sec at 25fps (waits for resumed clip before starting SDI!)
     AUTOCIRCULATE_STATUS ac_status;
     AUTOCIRCULATE_TRANSFER xfer;
     const NTV2TCIndex tc_index = ::NTV2ChannelToTimecodeIndex(impl_->playout_channel, false);
@@ -631,6 +631,24 @@ void AjaNtv2Backend::PlayoutLoop() {
 
         MediaFramePtr frame = output_cb_ ? output_cb_(seq++) : nullptr;
         if (!frame) continue;
+
+        // Last-Frame-Hold gate (v1.6.1): Before AutoCirculate starts, do NOT push STANDBY/Black/ColorBar
+        // frames while PlaylistEngine is still decoding frame 0 of the resumed clip! Let AJA hardware
+        // keep holding the exact last on-air frame until real FileClip / LiveSdi frames arrive (max 5s).
+        if (!ac_started && good_xfers == 0 && startup_hold_ticks < kMaxStartupHoldTicks) {
+            const bool is_real_content =
+                (frame->source == FrameSource::FileClip || frame->source == FrameSource::LiveSdi);
+            if (!is_real_content) {
+                startup_hold_ticks++;
+                impl_->card.WaitForOutputVerticalInterrupt(impl_->playout_channel);
+                continue;
+            }
+            if (startup_hold_ticks > 0) {
+                BC_LOG_INFO("AjaNtv2", "Last-Frame-Hold released after " +
+                                       std::to_string(startup_hold_ticks) +
+                                       " frames — seamlessly resuming on real program video!");
+            }
+        }
 
         xfer.SetVideoBuffer(reinterpret_cast<ULWord*>(frame->video_data.data()),
                             static_cast<ULWord>(frame->video_data.size()));

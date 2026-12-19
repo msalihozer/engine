@@ -45,7 +45,7 @@ struct EngineConfig {
     std::string ingest_default_source = "sdi_in"; // "sdi_in" | "program"
 
     // Failsafe & Self-Healing Broadcast Watchdog
-    std::string failsafe_mode = "ebu_bars"; // "ebu_bars" | "black" | "slate"
+    std::string failsafe_mode = "black"; // "black" | "slate" | "ebu_bars"
     std::string failsafe_clip_path = "D:\\Clips\\SEMERKAND_intro_v3_2014.mxf";
     bool failsafe_tone_enabled = false;
     bool auto_resume_state = true;
