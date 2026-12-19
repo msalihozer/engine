@@ -16,8 +16,8 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- UNIFIED DUAL-CHANNEL MASTER TOP BAR (HD + WAY SWITCHER, VIEW MODE, SINGLE TRANSFER & DISK BUTTONS) -->
-        <Border Grid.Row="0" Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="10,6">
+        <!-- UNIFIED DUAL-CHANNEL MASTER TOP BAR (LARGE BROADCAST TALLY CARDS + FULL-CARD RED ALARM FLASH) -->
+        <Border Grid.Row="0" Background="{DynamicResource BgTopBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="10,7">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -25,42 +25,68 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: Live Clickable HD & WAY Channel Switcher Pills (ALWAYS LIVE!) -->
+                <!-- Left: Big Broadcast Tally Cards for HD & WAY + View Mode Switcher -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <!-- HD LIVE PILL -->
-                    <Button x:Name="BtnSwitchHd" Tag="HD" Click="ViewModeBtn_Click" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,7,0"
+                    <!-- HD BROADCAST TALLY CARD -->
+                    <Button x:Name="BtnSwitchHd" Tag="HD" Click="ViewModeBtn_Click" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,9,0"
                             ToolTip="Semerkand HD (SDI 1 • Port 9550) ekranına geç">
-                        <Border x:Name="PillHdBorder" Background="{DynamicResource BgCard}" BorderBrush="#3B82F6" BorderThickness="1.5" CornerRadius="8" Padding="9,4">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border x:Name="PillHdDot" Width="9" Height="9" CornerRadius="5" Background="#EF4444" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="HD" FontSize="12" FontWeight="ExtraBold" Foreground="#3B82F6" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock x:Name="PillHdRemText" Text="--:--:--" FontFamily="Consolas" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock x:Name="PillHdClipText" Text="Bağlanıyor..." FontSize="10.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" MaxWidth="135" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
+                        <Border x:Name="PillHdBorder" Background="{DynamicResource BgCard}" BorderBrush="#3B82F6" BorderThickness="2" CornerRadius="10" Padding="12,6" MinWidth="255">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0" Margin="0,0,0,3">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse x:Name="PillHdDot" Width="11" Height="11" Fill="#EF4444" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                        <Border x:Name="PillHdTagBg" Background="#1D4ED8" CornerRadius="4" Padding="6,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="PillHdTagText" Text="HD" FontSize="11.5" FontWeight="ExtraBold" Foreground="White"/>
+                                        </Border>
+                                        <TextBlock x:Name="PillHdStateText" Text="OFFLINE" FontSize="10.5" FontWeight="ExtraBold" Foreground="#EF4444" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="PillHdRemText" DockPanel.Dock="Right" Text="--:--:--" FontFamily="Consolas" FontSize="15.5" FontWeight="ExtraBold"
+                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"/>
+                                </DockPanel>
+                                <TextBlock x:Name="PillHdClipText" Grid.Row="1" Text="192.168.3.206:9550" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextMuted}" MaxWidth="250" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
                         </Border>
                     </Button>
 
-                    <!-- WAY LIVE PILL -->
-                    <Button x:Name="BtnSwitchWay" Tag="WAY" Click="ViewModeBtn_Click" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,8,0"
+                    <!-- WAY BROADCAST TALLY CARD -->
+                    <Button x:Name="BtnSwitchWay" Tag="WAY" Click="ViewModeBtn_Click" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,10,0"
                             ToolTip="Semerkand WAY (SDI 2 • Port 9551) ekranına geç">
-                        <Border x:Name="PillWayBorder" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.5" CornerRadius="8" Padding="9,4">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border x:Name="PillWayDot" Width="9" Height="9" CornerRadius="5" Background="#EF4444" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="WAY" FontSize="12" FontWeight="ExtraBold" Foreground="#A855F7" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock x:Name="PillWayRemText" Text="--:--:--" FontFamily="Consolas" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock x:Name="PillWayClipText" Text="Bağlanıyor..." FontSize="10.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" MaxWidth="135" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
+                        <Border x:Name="PillWayBorder" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="2" CornerRadius="10" Padding="12,6" MinWidth="255">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0" Margin="0,0,0,3">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse x:Name="PillWayDot" Width="11" Height="11" Fill="#EF4444" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                        <Border x:Name="PillWayTagBg" Background="#7E22CE" CornerRadius="4" Padding="6,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="PillWayTagText" Text="WAY" FontSize="11.5" FontWeight="ExtraBold" Foreground="White"/>
+                                        </Border>
+                                        <TextBlock x:Name="PillWayStateText" Text="OFFLINE" FontSize="10.5" FontWeight="ExtraBold" Foreground="#EF4444" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="PillWayRemText" DockPanel.Dock="Right" Text="--:--:--" FontFamily="Consolas" FontSize="15.5" FontWeight="ExtraBold"
+                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"/>
+                                </DockPanel>
+                                <TextBlock x:Name="PillWayClipText" Grid.Row="1" Text="192.168.3.206:9551" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextMuted}" MaxWidth="250" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
                         </Border>
                     </Button>
 
                     <!-- 3-WAY VIEW MODE SEGMENT (HD | WAY | YAN YANA) -->
-                    <Border x:Name="ViewModeSegmentBorder" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="7" Padding="2" VerticalAlignment="Center">
+                    <Border x:Name="ViewModeSegmentBorder" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ModeHdBtn" Content="HD" Tag="HD" Padding="8,3" FontSize="11" FontWeight="Bold" Style="{StaticResource McrButton}"
+                            <Button x:Name="ModeHdBtn" Content="HD" Tag="HD" Padding="10,7" FontSize="11.5" FontWeight="Bold" Style="{StaticResource McrButton}"
                                     Background="#2563EB" Foreground="White" BorderThickness="0" Click="ViewModeBtn_Click"/>
-                            <Button x:Name="ModeWayBtn" Content="WAY" Tag="WAY" Padding="8,3" FontSize="11" FontWeight="Bold" Style="{StaticResource McrButton}"
+                            <Button x:Name="ModeWayBtn" Content="WAY" Tag="WAY" Padding="10,7" FontSize="11.5" FontWeight="Bold" Style="{StaticResource McrButton}"
                                     Background="Transparent" BorderThickness="0" Click="ViewModeBtn_Click"/>
-                            <Button x:Name="ModeSplitBtn" Content="▥ Yan Yana" Tag="SPLIT" Padding="8,3" FontSize="11" FontWeight="Bold" Style="{StaticResource McrButton}"
+                            <Button x:Name="ModeSplitBtn" Content="▥ Yan Yana" Tag="SPLIT" Padding="10,7" FontSize="11.5" FontWeight="Bold" Style="{StaticResource McrButton}"
                                     Background="Transparent" BorderThickness="0" Click="ViewModeBtn_Click" ToolTip="HD ve WAY kanallarını aynı pencerede yan yana aç"/>
                         </StackPanel>
                     </Border>

@@ -33,8 +33,14 @@ public partial class MainWindow : Window
 
     private readonly DispatcherTimer _transferPollTimer;
     private readonly DispatcherTimer _transferAnimTimer;
+    private readonly DispatcherTimer _cardPulseTimer;
     private readonly DispatcherTimer _autoDiskTimer;
     private bool _autoDiskBusy;
+    private int _cardAnimStep;
+    private bool _hdCardFault;
+    private bool _wayCardFault;
+    private bool _hdCardOnAir;
+    private bool _wayCardOnAir;
 
     public MainWindow()
     {
@@ -110,6 +116,10 @@ public partial class MainWindow : Window
         _transferPollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _transferPollTimer.Tick += async (_, _) => await RefreshUnifiedTransfersAsync();
 
+        // Smooth card tally animation: gentle ON-AIR dot breath + full-card red flash when OFFLINE/ALARM!
+        _cardPulseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
+        _cardPulseTimer.Tick += (_, _) => UpdateChannelCardAnimations();
+
         // Automatic safe disk cleanup check every 15 minutes (only acts if user enabled AutoDiskCleanupEnabled!)
         _autoDiskTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
         _autoDiskTimer.Tick += async (_, _) => await CheckAutoDiskCleanupAsync();
@@ -130,6 +140,7 @@ public partial class MainWindow : Window
             if (_hdDeck != null) _ = _hdDeck.StartChannelAsync();
             if (_wayDeck != null) _ = _wayDeck.StartChannelAsync();
             _transferPollTimer.Start();
+            _cardPulseTimer.Start();
             _autoDiskTimer.Start();
             await RefreshUnifiedTransfersAsync();
             UpdateDiskPanelMetrics();
@@ -145,6 +156,7 @@ public partial class MainWindow : Window
         {
             _transferPollTimer.Stop();
             _transferAnimTimer.Stop();
+            _cardPulseTimer.Stop();
             _autoDiskTimer.Stop();
             _hdDeck?.Shutdown();
             _wayDeck?.Shutdown();
@@ -218,36 +230,107 @@ public partial class MainWindow : Window
     {
         bool isWay = deck.IsWayChannel;
         var dot = isWay ? PillWayDot : PillHdDot;
+        var stateTxt = isWay ? PillWayStateText : PillHdStateText;
         var rem = isWay ? PillWayRemText : PillHdRemText;
         var clip = isWay ? PillWayClipText : PillHdClipText;
 
+        bool isFault = !deck.IsEngineConnected || deck.HasActiveAlarm;
+        bool isOnAir = deck.IsEngineConnected && deck.IsOnAir && !deck.HasActiveAlarm;
+
+        if (isWay) { _wayCardFault = isFault; _wayCardOnAir = isOnAir; }
+        else { _hdCardFault = isFault; _hdCardOnAir = isOnAir; }
+
         if (!deck.IsEngineConnected)
         {
-            dot.Background = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+            dot.Fill = Brushes.White;
+            stateTxt.Text = "BAĞLANTI YOK";
             rem.Text = "OFFLINE";
             clip.Text = $"{deck.Settings.EngineHost}:{deck.Settings.EnginePort}";
         }
-        else if (deck.HasActiveAlarm || deck.IsLiveOnAir)
+        else if (deck.HasActiveAlarm)
         {
-            dot.Background = new SolidColorBrush(Color.FromRgb(220, 38, 38));
-            rem.Text = deck.IsLiveOnAir ? "CANLI" : deck.RemainingTcText;
+            dot.Fill = new SolidColorBrush(Color.FromRgb(254, 240, 138));
+            stateTxt.Text = "⚠ ALARM";
+            rem.Text = deck.RemainingTcText;
+            clip.Text = deck.ActiveClipTitle;
+        }
+        else if (deck.IsLiveOnAir)
+        {
+            dot.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+            stateTxt.Text = "CANLI (SDI)";
+            rem.Text = deck.RemainingTcText;
             clip.Text = deck.ActiveClipTitle;
         }
         else if (deck.IsOnAir)
         {
-            dot.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+            dot.Fill = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+            stateTxt.Text = "YAYINDA";
             rem.Text = deck.RemainingTcText;
             clip.Text = deck.ActiveClipTitle;
         }
         else
         {
-            dot.Background = new SolidColorBrush(Color.FromRgb(245, 158, 11));
-            rem.Text = deck.TransportState;
+            dot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+            stateTxt.Text = deck.TransportState == "PAUSED" ? "DURAKLAT" : "HAZIR";
+            rem.Text = deck.RemainingTcText;
             clip.Text = deck.ActiveClipTitle;
         }
 
+        ApplyChannelCardVisual(isWay);
+
         if (_activeDrawer == "DISK")
             UpdateDiskPanelMetrics();
+    }
+
+    private void UpdateChannelCardAnimations()
+    {
+        _cardAnimStep = (_cardAnimStep + 1) % 4;
+        if (_hdDeck != null) ApplyChannelCardVisual(isWay: false);
+        if (_wayDeck != null) ApplyChannelCardVisual(isWay: true);
+    }
+
+    private void ApplyChannelCardVisual(bool isWay)
+    {
+        var border = isWay ? PillWayBorder : PillHdBorder;
+        var dot = isWay ? PillWayDot : PillHdDot;
+        var stateTxt = isWay ? PillWayStateText : PillHdStateText;
+        var remTxt = isWay ? PillWayRemText : PillHdRemText;
+        var clipTxt = isWay ? PillWayClipText : PillHdClipText;
+
+        bool fault = isWay ? _wayCardFault : _hdCardFault;
+        bool onAir = isWay ? _wayCardOnAir : _hdCardOnAir;
+        bool flashBright = (_cardAnimStep % 2) == 0;
+
+        if (fault)
+        {
+            // ENTIRE CARD FLASHES VIVID RED ON FAULT / OFFLINE / ALARM!
+            border.Background = flashBright
+                ? new SolidColorBrush(Color.FromRgb(220, 38, 38))   // Vivid Red
+                : new SolidColorBrush(Color.FromRgb(127, 29, 29));  // Deep Crimson
+            border.BorderBrush = flashBright
+                ? new SolidColorBrush(Color.FromRgb(254, 202, 202))
+                : new SolidColorBrush(Color.FromRgb(239, 68, 68));
+            dot.Opacity = 1.0;
+            stateTxt.Foreground = new SolidColorBrush(Color.FromRgb(254, 240, 138));
+            remTxt.Foreground = Brushes.White;
+            clipTxt.Foreground = new SolidColorBrush(Color.FromRgb(254, 226, 226));
+            return;
+        }
+
+        // Healthy normal card appearance + subtle breathing dot when ON-AIR
+        var res = Application.Current.Resources;
+        bool isFocused = isWay ? (_viewMode is "WAY" or "SPLIT") : (_viewMode is "HD" or "SPLIT");
+        border.Background = (Brush)res["BgCard"];
+        border.BorderBrush = isFocused
+            ? (isWay ? new SolidColorBrush(Color.FromRgb(168, 85, 247)) : new SolidColorBrush(Color.FromRgb(59, 130, 246)))
+            : (Brush)res["BorderSubtle"];
+
+        dot.Opacity = onAir ? (_cardAnimStep switch { 0 => 1.0, 1 => 0.72, 2 => 0.45, _ => 0.72 }) : 1.0;
+        stateTxt.Foreground = onAir
+            ? new SolidColorBrush(Color.FromRgb(34, 197, 94))
+            : new SolidColorBrush(Color.FromRgb(245, 158, 11));
+        remTxt.Foreground = (Brush)res["TextPrimary"];
+        clipTxt.Foreground = (Brush)res["TextMuted"];
     }
 
     // =========================================================================
