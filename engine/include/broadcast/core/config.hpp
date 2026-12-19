@@ -50,11 +50,11 @@ struct EngineConfig {
     bool failsafe_tone_enabled = false;
     bool auto_resume_state = true;
     int decode_timeout_ms = 200;
-    int black_alarm_sec = 5;
-    int black_autoskip_sec = 15;
-    int black_with_audio_autoskip_sec = 25;
-    int freeze_alarm_sec = 8;
-    int freeze_autoskip_sec = 15;
+    int black_alarm_sec = 10;
+    int black_autoskip_sec = 32;
+    int black_with_audio_autoskip_sec = 40;
+    int freeze_alarm_sec = 10;
+    int freeze_autoskip_sec = 32;
     int freeze_with_audio_warn_sec = 60;
     int decode_stall_alarm_ms = 1500;
     int decode_stall_autoskip_ms = 3000;

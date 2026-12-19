@@ -209,6 +209,14 @@ public partial class ChannelDeckControl
             detail);
     }
 
+    // 3-Warning Escalation -> Automatic Skip if Operator Does Not Respond (ACK)
+    private const double FaultTriggerThresholdSec = 10.0;
+    private const double WarningStepIntervalSec = 8.0;
+    private int _unackWarningCount;
+    private DateTime _lastWarningStepUtc = DateTime.MinValue;
+    private string _autoSkipSentForItemId = "";
+    private bool _autoSkipCommandInFlight;
+
     private void UpdateBroadcastAlarmState(EngineStatusDto st)
     {
         _hasEverConnected = true;
@@ -236,32 +244,39 @@ public partial class ChannelDeckControl
         string clipCtx = string.IsNullOrWhiteSpace(st.ActiveItemTitle) ? st.ActiveSource : st.ActiveItemTitle;
         bool ajaMode = st.Hardware?.BackendName?.Contains("AJA", StringComparison.OrdinalIgnoreCase) == true;
 
-        // Priority-ordered critical broadcast alarms
+        // Priority-ordered critical broadcast alarms (10s threshold -> 3 unacknowledged warnings -> Auto-Skip!)
+        bool blackTriggered = st.BlackScreenSec >= FaultTriggerThresholdSec || (st.BlackAlarmActive && st.BlackScreenSec >= FaultTriggerThresholdSec);
+        bool freezeSilentTriggered = st.FreezeFrameSec >= FaultTriggerThresholdSec && (st.SilenceAlarmActive || st.AudioSilenceSec >= 3.0);
+
         if (st.DecodeStallAlarmActive)
         {
+            string warnLabel = EvaluateThreeWarningAutoSkip("DECODE_STALL", st.ActiveItemId, clipCtx);
             ApplyActiveBroadcastAlarm(
                 "DECODE_STALL",
-                $"DEKODER KİLİTLENDİ ({st.DecodeStallSec:F1} sn) — 3 sn'de otomatik atlanacak!",
+                $"DEKODER KİLİTLENDİ ({st.DecodeStallSec:F1} sn) {warnLabel}",
                 $"Klip: {clipCtx} | Buffer: {st.PlayoutBufferDepth}/{st.PlayoutBufferCapacity} | Underrun: {st.UnderrunFrames}");
         }
-        else if (st.BlackAlarmActive)
+        else if (blackTriggered)
         {
-            string blackHint = st.AudioSilenceSec >= 3.0
-                ? "15 sn'de otomatik atlanacak!"
-                : "Ses aktif — 25 sn devam ederse otomatik atlanacak!";
+            string warnLabel = EvaluateThreeWarningAutoSkip("BLACK_SCREEN", st.ActiveItemId, clipCtx);
             ApplyActiveBroadcastAlarm(
                 "BLACK_SCREEN",
-                $"YAYINDA SİYAH EKRAN ALGILANDI ({st.BlackScreenSec:F1} sn) — {blackHint}",
+                $"YAYINDA SİYAH EKRAN ({st.BlackScreenSec:F1} sn) {warnLabel}",
+                $"Klip: {clipCtx} | PGM TC: {st.ProgramTc}");
+        }
+        else if (freezeSilentTriggered)
+        {
+            string warnLabel = EvaluateThreeWarningAutoSkip("FREEZE_FRAME", st.ActiveItemId, clipCtx);
+            ApplyActiveBroadcastAlarm(
+                "FREEZE_FRAME",
+                $"EKRAN DONMASI + SESSİZLİK ({st.FreezeFrameSec:F1} sn) {warnLabel}",
                 $"Klip: {clipCtx} | PGM TC: {st.ProgramTc}");
         }
         else if (st.FreezeAlarmActive)
         {
-            bool silentToo = st.SilenceAlarmActive || st.AudioSilenceSec >= 3.0;
             ApplyActiveBroadcastAlarm(
                 "FREEZE_FRAME",
-                silentToo
-                    ? $"YAYIN GÖRÜNTÜSÜ DONDU + SESSİZ ({st.FreezeFrameSec:F1} sn) — 15 sn'de otomatik atlanacak!"
-                    : $"SABİT GÖRÜNTÜ UYARISI ({st.FreezeFrameSec:F0} sn, ses aktif — otomatik atlama yapılmaz)",
+                $"SABİT GÖRÜNTÜ UYARISI ({st.FreezeFrameSec:F0} sn, ses aktif — otomatik atlama yapılmaz)",
                 $"Klip: {clipCtx} | PGM TC: {st.ProgramTc}");
         }
         else if (st.FailsafeLoopActive || st.EmergencySlate)
@@ -363,9 +378,74 @@ public partial class ChannelDeckControl
         _alarmAcknowledged = false;
         _alarmStartedUtc = DateTime.MinValue;
         _alarmEscalationLevel = 1;
+        _unackWarningCount = 0;
+        _lastWarningStepUtc = DateTime.MinValue;
+        _autoSkipSentForItemId = "";
         _alarmFlashTimer?.Stop();
         StopActiveAlarmSound();
         BroadcastAlarmBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private string EvaluateThreeWarningAutoSkip(string faultCode, string activeItemId, string clipCtx)
+    {
+        if (_alarmAcknowledged)
+            return "— Operatör onayladı (otomatik geçiş iptal)";
+
+        var now = DateTime.UtcNow;
+        if (_unackWarningCount == 0)
+        {
+            _unackWarningCount = 1;
+            _lastWarningStepUtc = now;
+            _ctrlLog.Warn("Watchdog", $"[{faultCode}] UYARI 1/3: {clipCtx} — 3 uyarıya dönüş gelmezse sonraki klibe geçilecek.");
+            return "— [UYARI 1/3] Dönüş bekleniyor";
+        }
+
+        double sinceLast = (now - _lastWarningStepUtc).TotalSeconds;
+        if (_unackWarningCount < 3 && sinceLast >= WarningStepIntervalSec)
+        {
+            _unackWarningCount++;
+            _lastWarningStepUtc = now;
+            _ctrlLog.Warn("Watchdog", $"[{faultCode}] UYARI {_unackWarningCount}/3: {clipCtx} — operatör dönüşü yok!");
+            if (_settings.AlarmSoundEnabled)
+                TriggerAlarmBeepAsync(isRecovery: false, escalationLevel: _unackWarningCount == 2 ? 3 : 5, gain: _unackWarningCount == 2 ? 0.70 : 1.0);
+        }
+
+        if (_unackWarningCount >= 3)
+        {
+            double countdown = Math.Max(0.0, 5.0 - (now - _lastWarningStepUtc).TotalSeconds);
+            if (countdown <= 0.0 && !_autoSkipCommandInFlight &&
+                !string.Equals(_autoSkipSentForItemId, activeItemId, StringComparison.Ordinal))
+            {
+                _autoSkipCommandInFlight = true;
+                _autoSkipSentForItemId = activeItemId;
+                _ = ExecuteControllerWatchdogAutoSkipAsync(faultCode, clipCtx);
+                return "— [UYARI 3/3] Dönüş gelmedi, sonraki klibe geçiliyor!";
+            }
+            return $"— [UYARI 3/3 • SON UYARI] {countdown:F0} sn içinde otomatik geçilecek!";
+        }
+
+        return $"— [UYARI {_unackWarningCount}/3] Dönüş gelmezse otomatik geçilecek";
+    }
+
+    private async Task ExecuteControllerWatchdogAutoSkipAsync(string faultCode, string clipCtx)
+    {
+        try
+        {
+            if (!_rpc.IsConnected) return;
+            var resp = await _rpc.CallAsync("playlist.take_next", timeoutMs: 6000);
+            if (resp.Ok)
+            {
+                _autoSkipBannerUntilUtc = DateTime.UtcNow.AddSeconds(20);
+                _autoSkipBannerText = $"OTOMATİK GEÇİŞ: [{faultCode}] 3 uyarıya dönüş gelmedi — '{clipCtx}' atlandı!";
+                _ctrlLog.Error("Watchdog", _autoSkipBannerText);
+                await RefreshPlaylistAsync(forceRebuild: true);
+            }
+        }
+        catch { }
+        finally
+        {
+            _autoSkipCommandInFlight = false;
+        }
     }
 
     private void AlarmFlashTimer_Tick(object? sender, EventArgs e)
