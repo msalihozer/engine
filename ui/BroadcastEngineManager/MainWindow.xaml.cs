@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -40,7 +41,7 @@ public sealed class LogRow
 public partial class MainWindow : Window
 {
     private readonly EngineRpcClient _rpc = new();
-    private readonly ManagerSettings _settings;
+    private ManagerSettings _settings;
     private readonly DispatcherTimer _pollTimer;
     private readonly ObservableCollection<SessionRow> _sessions = new();
     private readonly List<LogRow> _allLogs = new();
@@ -74,6 +75,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            ApplyResponsiveLayout(ActualWidth);
             RefreshLocalServiceStatus();
             await ConnectAndRefreshAsync();
             _ = TestInfrastructureConnectionsAsync();
@@ -85,6 +87,83 @@ public partial class MainWindow : Window
             _pollTimer.Stop();
             _rpc.Dispose();
         };
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyResponsiveLayout(e.NewSize.Width);
+    }
+
+    private void ApplyResponsiveLayout(double width)
+    {
+        if (TopologyGrid != null)
+            TopologyGrid.Columns = width >= 1100 ? 3 : (width >= 740 ? 2 : 1);
+
+        if (EngineConfigGrid != null)
+            EngineConfigGrid.Columns = width >= 960 ? 2 : 1;
+
+        if (ProfileGrid != null)
+            ProfileGrid.Columns = width >= 960 ? 2 : 1;
+
+        if (KpiGrid != null)
+            KpiGrid.Columns = width >= 1150 ? 6 : (width >= 740 ? 3 : 2);
+    }
+
+    private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (e.Key == Key.D1 || e.Key == Key.NumPad1) { MainTabs.SelectedIndex = 0; e.Handled = true; return; }
+            if (e.Key == Key.D2 || e.Key == Key.NumPad2) { MainTabs.SelectedIndex = 1; e.Handled = true; return; }
+            if (e.Key == Key.D3 || e.Key == Key.NumPad3) { MainTabs.SelectedIndex = 2; e.Handled = true; return; }
+            if (e.Key == Key.D4 || e.Key == Key.NumPad4) { MainTabs.SelectedIndex = 3; e.Handled = true; return; }
+            if (e.Key == Key.S)
+            {
+                e.Handled = true;
+                if (MainTabs.SelectedIndex == 1)
+                    await SaveEngineConfigAsync();
+                else if (MainTabs.SelectedIndex == 2)
+                    SaveManagerProfile();
+                return;
+            }
+        }
+
+        if (e.Key == Key.F5)
+        {
+            e.Handled = true;
+            if (MainTabs.SelectedIndex == 0)
+            {
+                await RefreshStatusAndSessionsAsync();
+                await TestInfrastructureConnectionsAsync();
+            }
+            else if (MainTabs.SelectedIndex == 1)
+            {
+                await LoadEngineConfigAsync();
+            }
+            else if (MainTabs.SelectedIndex == 3)
+            {
+                await RefreshLogsAsync();
+            }
+            SetFooter("Aktif sekme yenilendi (F5).");
+        }
+    }
+
+    private async void TopConnectBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await ConnectAndRefreshAsync();
+        }
+    }
+
+    private async void SessionsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete)
+        {
+            e.Handled = true;
+            await DisconnectSelectedSessionAsync();
+        }
     }
 
     private void ApplyTheme(bool dark)
@@ -243,13 +322,14 @@ public partial class MainWindow : Window
         string nodeId = GetStr(r, "node_id", "-");
         string videoStd = GetStr(r, "video_standard", "1080i50");
         string clipsDir = GetStr(r, "clips_directory", "-");
-        string activeClip = GetStr(r, "active_clip_name", "-");
+        string activeClip = GetStr(r, "active_item_title", "");
+        if (string.IsNullOrWhiteSpace(activeClip)) activeClip = GetStr(r, "active_clip_name", "-");
         bool liveOv = GetBool(r, "live_override");
         bool emerg = GetBool(r, "emergency_slate");
         _controlLocked = GetBool(r, "control_locked");
         int connClients = (int)GetLong(r, "connected_clients");
 
-        string badgeTxt = liveOv ? "CANLI YAYINDA" : (emerg ? "ACİL YAYINDA" : (transport == "PLAYING" ? "YAYINDA" : transport));
+        string badgeTxt = liveOv ? "CANLI" : (emerg ? "ACİL" : (transport == "PLAYING" ? "YAYINDA" : transport));
         UpdateConnectionBadge(true, badgeTxt);
         UpdateLockUi(_controlLocked);
 
@@ -261,32 +341,33 @@ public partial class MainWindow : Window
         KpiStandard.Text = videoStd;
         KpiClients.Text = $"Bağlı İstemci: {connClients}";
 
+        long freeB = 0, totalB = 0;
         if (r.TryGetProperty("system", out var sys))
         {
-            double cpu = GetDbl(sys, "cpu_usage_percent");
-            double memMb = GetDbl(sys, "process_memory_mb");
-            long upSec = GetLong(sys, "uptime_sec");
+            double cpu = GetDbl(sys, "process_cpu_percent");
+            double memMb = GetDbl(sys, "process_ram_mb");
+            long upSec = GetLong(sys, "uptime_seconds");
             KpiCpuRam.Text = $"{cpu:F1}% / {memMb:F0} MB";
             KpiUptime.Text = $"Çalışma: {TimeSpan.FromSeconds(upSec):d\\.hh\\:mm\\:ss}";
+            freeB = GetLong(sys, "clips_disk_free_bytes");
+            totalB = GetLong(sys, "clips_disk_total_bytes");
         }
 
-        long bufDepth = GetLong(r, "video_buffer_depth");
-        long bufCap = GetLong(r, "video_buffer_capacity");
+        long bufDepth = GetLong(r, "playout_buffer_depth");
+        long bufCap = GetLong(r, "playout_buffer_capacity");
         KpiBuffer.Text = $"{bufDepth} / {bufCap} kare";
 
-        long drops = GetLong(r, "dropped_frames");
-        long dmaErr = GetLong(r, "dma_errors");
         long underruns = GetLong(r, "underrun_frames");
-        KpiDrops.Text = $"{drops} / {dmaErr} / {underruns}";
-        KpiDrops.Foreground = (drops + dmaErr + underruns) > 0
-            ? new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71))
-            : (Brush)Application.Current.Resources["TextPrimaryBrush"];
+        long drops = 0, dmaErr = 0;
 
         if (r.TryGetProperty("hardware", out var hw))
         {
             string hwName = GetStr(hw, "device_name", "AJA");
             bool genlock = GetBool(hw, "genlock_locked");
-            string refMode = GetStr(hw, "reference_source", "-");
+            string refMode = GetStr(hw, "reference_source_active", "-");
+            drops = GetLong(hw, "output_dropped_frames");
+            dmaErr = GetLong(hw, "output_bad_xfers");
+
             KpiGenlock.Text = genlock ? "KİLİTLİ (OK)" : "SERBEST";
             KpiGenlock.Foreground = genlock
                 ? new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E))
@@ -298,8 +379,11 @@ public partial class MainWindow : Window
             TxtConnSdiTarget.Text = $"Kart: {hwName} | Ref: {refMode} | {videoStd}";
         }
 
-        long freeB = GetLong(r, "clips_disk_free_bytes");
-        long totalB = GetLong(r, "clips_disk_total_bytes");
+        KpiDrops.Text = $"{drops} / {dmaErr} / {underruns}";
+        KpiDrops.Foreground = (drops + dmaErr + underruns) > 0
+            ? new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71))
+            : (Brush)Application.Current.Resources["TextPrimaryBrush"];
+
         if (totalB > 0)
         {
             double freeGb = freeB / (1024.0 * 1024.0 * 1024.0);
@@ -311,6 +395,12 @@ public partial class MainWindow : Window
                 ? new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C))
                 : new SolidColorBrush(Color.FromRgb(0x15, 0x80, 0x3D));
             TxtConnDiskTarget.Text = $"Servis: {nodeId} | {clipsDir} ({freeGb:F0}/{totalGb:F0} GB boş)";
+        }
+        else
+        {
+            TxtConnDiskState.Text = "AKTİF";
+            BadgeConnDisk.Background = new SolidColorBrush(Color.FromRgb(0x15, 0x80, 0x3D));
+            TxtConnDiskTarget.Text = $"Servis: {nodeId} | Clips: {clipsDir}";
         }
 
         // Sessions
@@ -474,17 +564,39 @@ public partial class MainWindow : Window
         TxtConnTransferState.Text = trOk ? "ERİŞİLEBİLİR" : "ERİŞİLEMEDİ";
         BadgeConnTransfer.Background = new SolidColorBrush(trOk ? Color.FromRgb(0x15, 0x80, 0x3D) : Color.FromRgb(0xB9, 0x1C, 0x1C));
 
-        // 2. Orchestrator HTTP test
+        // 2. Orchestrator HTTP (/health, /api/v1/health) + TCP port fallback
         bool orchOk = false;
+        string orchLabel = "ERİŞİLEMEDİ";
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-            string url = _settings.OrchestratorApiUrl.TrimEnd('/') + "/health";
-            var res = await http.GetAsync(url);
-            orchOk = res.IsSuccessStatusCode;
+            string baseUrl = _settings.OrchestratorApiUrl.TrimEnd('/');
+            foreach (string ep in new[] { "/health", "/api/v1/health", "/api/health" })
+            {
+                try
+                {
+                    var res = await http.GetAsync(baseUrl + ep);
+                    if (res.IsSuccessStatusCode)
+                    {
+                        orchOk = true;
+                        orchLabel = "AKTİF (HTTP 200)";
+                        break;
+                    }
+                }
+                catch { }
+            }
+            if (!orchOk && Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+            {
+                int port = uri.Port > 0 ? uri.Port : 80;
+                if (await TestTcpAsync(uri.Host, port, 1500))
+                {
+                    orchOk = true;
+                    orchLabel = "ERİŞİLEBİLİR (TCP)";
+                }
+            }
         }
         catch { }
-        TxtConnOrchState.Text = orchOk ? "AKTİF (HTTP 200)" : "ERİŞİLEMEDİ";
+        TxtConnOrchState.Text = orchLabel;
         BadgeConnOrch.Background = new SolidColorBrush(orchOk ? Color.FromRgb(0x15, 0x80, 0x3D) : Color.FromRgb(0xB9, 0x1C, 0x1C));
 
         // 3. NAS UNC test
@@ -588,6 +700,53 @@ public partial class MainWindow : Window
         ProfOrchKey.Password = ManagerSettings.UnprotectSecret(_settings.OrchestratorApiKeyProtected);
     }
 
+    private void SaveManagerProfile()
+    {
+        _settings.HdEngineHost = ProfHdHost.Text.Trim();
+        _settings.HdEnginePort = ParseInt(ProfHdPort.Text, 9550);
+        _settings.HdServiceName = ProfHdSvc.Text.Trim();
+        _settings.WayEngineHost = ProfWayHost.Text.Trim();
+        _settings.WayEnginePort = ParseInt(ProfWayPort.Text, 9551);
+        _settings.WayServiceName = ProfWaySvc.Text.Trim();
+        _settings.TransferServiceHost = ProfTransferHost.Text.Trim();
+        _settings.OrchestratorApiUrl = ProfOrchUrl.Text.Trim();
+        _settings.NasMamUnc = ProfNasMam.Text.Trim();
+        _settings.NasSetupUnc = ProfNasSetup.Text.Trim();
+        _settings.AllowedControllerNote = ProfAllowedCtrl.Text.Trim();
+        _settings.OperatorName = ProfOperatorName.Text.Trim();
+        _settings.WindowsServiceAccount = ProfSvcAccount.Text.Trim();
+        _settings.NasUsername = ProfNasUser.Text.Trim();
+        _settings.NasPasswordProtected = ManagerSettings.ProtectSecret(ProfNasPass.Password);
+        _settings.OrchestratorApiKeyProtected = ManagerSettings.ProtectSecret(ProfOrchKey.Password);
+        _settings.Save();
+
+        SetFooter($"Profil kaydedildi ({ManagerSettings.SettingsPath}).");
+        _ = TestInfrastructureConnectionsAsync();
+        MessageBox.Show("Bağlantı ve kullanıcı profili kaydedildi.", "Kaydedildi", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async Task DisconnectSelectedSessionAsync()
+    {
+        if (SessionsGrid.SelectedItem is not SessionRow row)
+        {
+            MessageBox.Show("Kesmek için tablodan bir oturum seçin.", "Seçim Gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (row.IsSelf)
+        {
+            MessageBox.Show("Kendi Engine Manager oturumunuzu kesemezsiniz.", "Uyarı", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var confirm = MessageBox.Show(
+            $"#{row.Id} ({row.ClientName} — {row.RemoteIp}:{row.RemotePort}) bağlantısı kesilsin mi?",
+            "Bağlantıyı Kes", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        var resp = await _rpc.CallAsync("system.disconnect_client", new { client_id = row.Id });
+        SetFooter(resp.Ok ? $"Oturum #{row.Id} ({row.RemoteIp}) bağlantısı kesildi." : $"Hata: {resp.Error}");
+        await RefreshStatusAndSessionsAsync();
+    }
+
     private void UpdateConnectionBadge(bool connected, string label)
     {
         StatusBadgeText.Text = label;
@@ -623,28 +782,7 @@ public partial class MainWindow : Window
     }
 
     private async void BtnRefreshSessions_Click(object sender, RoutedEventArgs e) => await RefreshStatusAndSessionsAsync();
-
-    private async void BtnDisconnectSelected_Click(object sender, RoutedEventArgs e)
-    {
-        if (SessionsGrid.SelectedItem is not SessionRow row)
-        {
-            MessageBox.Show("Kesmek için tablodan bir oturum seçin.", "Seçim Gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        if (row.IsSelf)
-        {
-            MessageBox.Show("Kendi Engine Manager oturumunuzu kesemezsiniz.", "Uyarı", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        var confirm = MessageBox.Show(
-            $"#{row.Id} ({row.ClientName} — {row.RemoteIp}:{row.RemotePort}) bağlantısı kesilsin mi?",
-            "Bağlantıyı Kes", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes) return;
-
-        var resp = await _rpc.CallAsync("system.disconnect_client", new { client_id = row.Id });
-        SetFooter(resp.Ok ? $"Oturum #{row.Id} ({row.RemoteIp}) bağlantısı kesildi." : $"Hata: {resp.Error}");
-        await RefreshStatusAndSessionsAsync();
-    }
+    private async void BtnDisconnectSelected_Click(object sender, RoutedEventArgs e) => await DisconnectSelectedSessionAsync();
 
     private async void BtnDisconnectAll_Click(object sender, RoutedEventArgs e)
     {
@@ -680,29 +818,47 @@ public partial class MainWindow : Window
     private async void BtnLoadEngineConfig_Click(object sender, RoutedEventArgs e) => await LoadEngineConfigAsync();
     private async void BtnSaveEngineConfig_Click(object sender, RoutedEventArgs e) => await SaveEngineConfigAsync();
 
-    private void BtnSaveManagerProfile_Click(object sender, RoutedEventArgs e)
+    private void BtnResetWatchdogDefaults_Click(object sender, RoutedEventArgs e)
     {
-        _settings.HdEngineHost = ProfHdHost.Text.Trim();
-        _settings.HdEnginePort = ParseInt(ProfHdPort.Text, 9550);
-        _settings.HdServiceName = ProfHdSvc.Text.Trim();
-        _settings.WayEngineHost = ProfWayHost.Text.Trim();
-        _settings.WayEnginePort = ParseInt(ProfWayPort.Text, 9551);
-        _settings.WayServiceName = ProfWaySvc.Text.Trim();
-        _settings.TransferServiceHost = ProfTransferHost.Text.Trim();
-        _settings.OrchestratorApiUrl = ProfOrchUrl.Text.Trim();
-        _settings.NasMamUnc = ProfNasMam.Text.Trim();
-        _settings.NasSetupUnc = ProfNasSetup.Text.Trim();
-        _settings.AllowedControllerNote = ProfAllowedCtrl.Text.Trim();
-        _settings.OperatorName = ProfOperatorName.Text.Trim();
-        _settings.WindowsServiceAccount = ProfSvcAccount.Text.Trim();
-        _settings.NasUsername = ProfNasUser.Text.Trim();
-        _settings.NasPasswordProtected = ManagerSettings.ProtectSecret(ProfNasPass.Password);
-        _settings.OrchestratorApiKeyProtected = ManagerSettings.ProtectSecret(ProfOrchKey.Password);
-        _settings.Save();
+        SelectComboValue(CfgFailsafeMode, "black");
+        CfgAutoResume.IsChecked = true;
+        CfgAutoSkip.IsChecked = true;
+        CfgBlackAlarm.Text = "10";
+        CfgBlackSkip.Text = "32";
+        CfgFreezeAlarm.Text = "10";
+        CfgFreezeSkip.Text = "32";
+        CfgSilenceAlarm.Text = "10";
+        CfgDecodeStall.Text = "6000";
+        SetFooter("Watchdog varsayılan değerleri form alanlarına yüklendi (uygulamak için Kaydet'e basın).");
+    }
 
-        SetFooter($"Profil kaydedildi ({ManagerSettings.SettingsPath}).");
-        _ = TestInfrastructureConnectionsAsync();
-        MessageBox.Show("Bağlantı ve kullanıcı profili kaydedildi.", "Kaydedildi", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void BtnSaveManagerProfile_Click(object sender, RoutedEventArgs e) => SaveManagerProfile();
+
+    private void BtnClearSecrets_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show("Kayıtlı NAS şifresi ve Orchestrator API anahtarı silinsin mi?",
+            "Şifreleri Sil", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        ProfNasPass.Password = "";
+        ProfOrchKey.Password = "";
+        _settings.NasPasswordProtected = "";
+        _settings.OrchestratorApiKeyProtected = "";
+        _settings.Save();
+        SetFooter("Kayıtlı şifreler temizlendi.");
+    }
+
+    private void BtnResetProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show("Tüm yerel bağlantı profili varsayılan değerlere sıfırlansın mı?",
+            "Profili Sıfırla", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        bool dark = _settings.IsDarkTheme;
+        _settings = new ManagerSettings { IsDarkTheme = dark };
+        _settings.Save();
+        LoadProfileFieldsToUi();
+        SetFooter("Bağlantı profili varsayılan değerlere sıfırlandı.");
     }
 
     private void BtnCopySummary_Click(object sender, RoutedEventArgs e)
@@ -723,6 +879,13 @@ public partial class MainWindow : Window
 
     private async void BtnRefreshLogs_Click(object sender, RoutedEventArgs e) => await RefreshLogsAsync();
     private void LogFilter_Changed(object sender, EventArgs e) => ApplyLogFilter();
+
+    private void BtnClearLogsView_Click(object sender, RoutedEventArgs e)
+    {
+        _allLogs.Clear();
+        _filteredLogs.Clear();
+        SetFooter("Log görünümü temizlendi (Yenile ile tekrar çekebilirsiniz).");
+    }
 
     private void BtnCopyLog_Click(object sender, RoutedEventArgs e)
     {
