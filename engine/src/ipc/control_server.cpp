@@ -1017,6 +1017,102 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         return res;
     }
 
+    if (method == "system.get_engine_config") {
+        EngineConfig c = runner_ ? runner_->GetActiveConfig() : engine_.Config();
+        JsonValue res = JsonValue::MakeObject();
+        res["config_path"] = runner_ ? runner_->GetConfigPath() : "";
+        res["node_id"] = c.node_id;
+        res["role"] = c.role;
+        res["clips_directory"] = c.clips_directory;
+        res["recordings_directory"] = c.recordings_directory;
+        res["state_file"] = c.state_file;
+        res["log_directory"] = c.log_directory;
+        res["log_level"] = c.log_level;
+        res["ipc_bind_address"] = c.ipc_bind_address;
+        res["ipc_port"] = c.ipc_port;
+        res["preview_shared_memory"] = c.preview_shared_memory;
+        res["backend"] = c.backend;
+        res["device_index"] = c.device_index;
+        res["video_standard"] = c.format.StandardName();
+        res["sdi_output_channel"] = c.sdi_output_channel;
+        res["sdi_output_mirror_channel"] = c.sdi_output_mirror_channel;
+        res["sdi_input_channel"] = c.sdi_input_channel;
+        res["sdi_input_secondary_channel"] = c.sdi_input_secondary_channel;
+        res["shared_card_mode"] = c.shared_card_mode;
+        res["card_clock_master"] = c.card_clock_master;
+        res["shared_live_input_shm"] = c.shared_live_input_shm;
+        res["reference_source"] = c.reference_source;
+        res["bypass_relay_on_shutdown"] = c.bypass_relay_on_shutdown;
+        res["failsafe_mode"] = c.failsafe_mode;
+        res["failsafe_clip_path"] = c.failsafe_clip_path;
+        res["failsafe_tone_enabled"] = c.failsafe_tone_enabled;
+        res["auto_resume_state"] = c.auto_resume_state;
+        res["auto_skip_on_fault"] = c.auto_skip_on_fault;
+        res["black_alarm_sec"] = c.black_alarm_sec;
+        res["black_autoskip_sec"] = c.black_autoskip_sec;
+        res["black_with_audio_autoskip_sec"] = c.black_with_audio_autoskip_sec;
+        res["freeze_alarm_sec"] = c.freeze_alarm_sec;
+        res["freeze_autoskip_sec"] = c.freeze_autoskip_sec;
+        res["freeze_with_audio_warn_sec"] = c.freeze_with_audio_warn_sec;
+        res["decode_stall_alarm_ms"] = c.decode_stall_alarm_ms;
+        res["decode_stall_autoskip_ms"] = c.decode_stall_autoskip_ms;
+        res["silence_alarm_sec"] = c.silence_alarm_sec;
+        res["logo_directory"] = c.graphics.logo.logo_directory;
+        res["banner_directory"] = c.graphics.banner.banner_directory;
+        return res;
+    }
+
+    if (method == "system.save_engine_config") {
+        if (!runner_) {
+            ok = false;
+            err = "Engine config update unavailable in standalone test mode";
+            return JsonValue::MakeObject();
+        }
+        EngineConfig c = runner_->GetActiveConfig();
+        if (auto* v = params.Find("node_id")) c.node_id = v->AsString(c.node_id);
+        if (auto* v = params.Find("role")) c.role = v->AsString(c.role);
+        if (auto* v = params.Find("clips_directory")) c.clips_directory = v->AsString(c.clips_directory);
+        if (auto* v = params.Find("recordings_directory")) c.recordings_directory = v->AsString(c.recordings_directory);
+        if (auto* v = params.Find("state_file")) c.state_file = v->AsString(c.state_file);
+        if (auto* v = params.Find("log_directory")) c.log_directory = v->AsString(c.log_directory);
+        if (auto* v = params.Find("log_level")) c.log_level = v->AsString(c.log_level);
+        if (auto* v = params.Find("ipc_bind_address")) c.ipc_bind_address = v->AsString(c.ipc_bind_address);
+        if (auto* v = params.Find("ipc_port")) c.ipc_port = static_cast<int>(v->AsInt(c.ipc_port));
+        if (auto* v = params.Find("backend")) c.backend = v->AsString(c.backend);
+        if (auto* v = params.Find("device_index")) c.device_index = static_cast<int>(v->AsInt(c.device_index));
+        if (auto* v = params.Find("sdi_output_channel")) c.sdi_output_channel = static_cast<int>(v->AsInt(c.sdi_output_channel));
+        if (auto* v = params.Find("sdi_output_mirror_channel")) c.sdi_output_mirror_channel = static_cast<int>(v->AsInt(c.sdi_output_mirror_channel));
+        if (auto* v = params.Find("sdi_input_channel")) c.sdi_input_channel = static_cast<int>(v->AsInt(c.sdi_input_channel));
+        if (auto* v = params.Find("sdi_input_secondary_channel")) c.sdi_input_secondary_channel = static_cast<int>(v->AsInt(c.sdi_input_secondary_channel));
+        if (auto* v = params.Find("shared_card_mode")) c.shared_card_mode = v->AsBool(c.shared_card_mode);
+        if (auto* v = params.Find("card_clock_master")) c.card_clock_master = v->AsBool(c.card_clock_master);
+        if (auto* v = params.Find("shared_live_input_shm")) c.shared_live_input_shm = v->AsString(c.shared_live_input_shm);
+        if (auto* v = params.Find("reference_source")) c.reference_source = v->AsString(c.reference_source);
+        if (auto* v = params.Find("bypass_relay_on_shutdown")) c.bypass_relay_on_shutdown = v->AsBool(c.bypass_relay_on_shutdown);
+        if (auto* v = params.Find("failsafe_mode")) c.failsafe_mode = v->AsString(c.failsafe_mode);
+        if (auto* v = params.Find("failsafe_clip_path")) c.failsafe_clip_path = v->AsString(c.failsafe_clip_path);
+        if (auto* v = params.Find("failsafe_tone_enabled")) c.failsafe_tone_enabled = v->AsBool(c.failsafe_tone_enabled);
+        if (auto* v = params.Find("auto_resume_state")) c.auto_resume_state = v->AsBool(c.auto_resume_state);
+        if (auto* v = params.Find("auto_skip_on_fault")) c.auto_skip_on_fault = v->AsBool(c.auto_skip_on_fault);
+        if (auto* v = params.Find("black_alarm_sec")) c.black_alarm_sec = static_cast<int>(v->AsInt(c.black_alarm_sec));
+        if (auto* v = params.Find("black_autoskip_sec")) c.black_autoskip_sec = static_cast<int>(v->AsInt(c.black_autoskip_sec));
+        if (auto* v = params.Find("black_with_audio_autoskip_sec")) c.black_with_audio_autoskip_sec = static_cast<int>(v->AsInt(c.black_with_audio_autoskip_sec));
+        if (auto* v = params.Find("freeze_alarm_sec")) c.freeze_alarm_sec = static_cast<int>(v->AsInt(c.freeze_alarm_sec));
+        if (auto* v = params.Find("freeze_autoskip_sec")) c.freeze_autoskip_sec = static_cast<int>(v->AsInt(c.freeze_autoskip_sec));
+        if (auto* v = params.Find("freeze_with_audio_warn_sec")) c.freeze_with_audio_warn_sec = static_cast<int>(v->AsInt(c.freeze_with_audio_warn_sec));
+        if (auto* v = params.Find("decode_stall_alarm_ms")) c.decode_stall_alarm_ms = static_cast<int>(v->AsInt(c.decode_stall_alarm_ms));
+        if (auto* v = params.Find("decode_stall_autoskip_ms")) c.decode_stall_autoskip_ms = static_cast<int>(v->AsInt(c.decode_stall_autoskip_ms));
+        if (auto* v = params.Find("silence_alarm_sec")) c.silence_alarm_sec = static_cast<int>(v->AsInt(c.silence_alarm_sec));
+
+        bool restart_req = false;
+        ok = runner_->UpdateEngineConfig(c, &restart_req, &err);
+        JsonValue res = JsonValue::MakeObject();
+        res["saved"] = ok;
+        res["restart_required"] = restart_req;
+        res["config_path"] = runner_->GetConfigPath();
+        return res;
+    }
+
     if (method == "hardware.get_config") {
         EngineConfig c = runner_ ? runner_->GetActiveConfig() : engine_.Config();
         JsonValue res = JsonValue::MakeObject();

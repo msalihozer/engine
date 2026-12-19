@@ -33,6 +33,8 @@ public:
     SystemResourceSnapshot GetSystemMetrics() const;
     std::string GetTelemetryCsvPath() const;
     EngineConfig GetActiveConfig() const;
+    std::string GetConfigPath() const;
+    bool UpdateEngineConfig(const EngineConfig& updated_cfg, bool* restart_required_out = nullptr, std::string* error_out = nullptr);
     bool ApplyHardwareConfig(const EngineConfig& updated_cfg, std::string* error_out = nullptr);
     void ResetHealthCounters();
     OverlayCompositor* GetCompositor() { return compositor_.get(); }

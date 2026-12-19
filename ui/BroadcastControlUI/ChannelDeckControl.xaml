@@ -2050,6 +2050,175 @@
                                             </ScrollViewer>
                                         </TabItem>
 
+                                        <TabItem x:Name="TabEngineSettings" Header="🖥 Engine Ayarları" FontSize="12" FontWeight="SemiBold">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
+                                                <StackPanel>
+                                                    <!-- 1. ENGINE SERVİS KİMLİĞİ & AĞ -->
+                                                    <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                                        <StackPanel>
+                                                            <DockPanel Margin="0,0,0,6">
+                                                                <TextBlock Text="🖥 ENGINE SERVİS KİMLİĞİ &amp; AĞ" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextHeaderAccent}" VerticalAlignment="Center"/>
+                                                                <Button DockPanel.Dock="Right" Content="🔄 Engine'den Oku" Style="{StaticResource McrButton}" Padding="8,3" FontSize="10.5" Click="RefreshEngineConfigBtn_Click"/>
+                                                            </DockPanel>
+                                                            <TextBlock x:Name="EngConfigPathText" Text="Config: (Bağlanınca okunur)" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                            <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="Engine Servis / Node Adı (node_id)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngNodeIdBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0">
+                                                                    <TextBlock Text="Sunucu Rolü (role)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <ComboBox x:Name="EngRoleCombo" Margin="0,2,0,0" IsEditable="True">
+                                                                        <ComboBoxItem Content="master"/>
+                                                                        <ComboBoxItem Content="backup"/>
+                                                                    </ComboBox>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+                                                            <UniformGrid Columns="2" Margin="0,0,0,4">
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="Dinleme IP Adresi (ipc_bind_address)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngBindIpBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0">
+                                                                    <TextBlock Text="RPC Port (ipc_port)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngPortBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+                                                            <TextBlock x:Name="EngConnectedEndpointText" Text="Aktif Bağlantı: --" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TileElapsedFg}" Margin="0,3,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <!-- 2. ACİL DÖNGÜ KLİBİ & HATA KORUMASI (FAILSAFE / WATCHDOG) -->
+                                                    <Border Background="{DynamicResource BgCardSub}" BorderBrush="#D97706" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                                        <StackPanel>
+                                                            <TextBlock Text="🚨 ACİL DÖNGÜ KLİBİ &amp; HATA KORUMASI (WATCHDOG)" FontWeight="Bold" FontSize="12" Foreground="#F59E0B" Margin="0,0,0,6"/>
+                                                            <TextBlock Text="Acil Döngü / Intro Klibi Yolu (failsafe_clip_path):" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                            <TextBox x:Name="EngFailsafeClipBox" Style="{StaticResource DarkInput}" Margin="0,2,0,6" ToolTip="Örn: D:\Clips\SEMERKAND_intro_v3_2014.mxf"/>
+
+                                                            <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="Boş Bekleme Modu (failsafe_mode)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <ComboBox x:Name="EngFailsafeModeCombo" Margin="0,2,0,0">
+                                                                        <ComboBoxItem Content="black" Tag="black"/>
+                                                                        <ComboBoxItem Content="slate" Tag="slate"/>
+                                                                        <ComboBoxItem Content="ebu_bars" Tag="ebu_bars"/>
+                                                                    </ComboBox>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0" VerticalAlignment="Bottom">
+                                                                    <CheckBox x:Name="EngAutoResumeCheck" Content="Kaldığı yerden devam et" FontSize="11" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,3"/>
+                                                                    <CheckBox x:Name="EngAutoSkipCheck" Content="Arızada otomatik geç" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+
+                                                            <UniformGrid Columns="3" Margin="0,0,0,4">
+                                                                <StackPanel Margin="0,0,4,4">
+                                                                    <TextBlock Text="Siyah Uyarı (sn)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngBlackAlarmBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="2,0,2,4">
+                                                                    <TextBlock Text="Siyah Atlama (sn)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngBlackSkipBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,4">
+                                                                    <TextBlock Text="Sessizlik Uyarı (sn)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngSilenceAlarmBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="Donma Uyarı (sn)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngFreezeAlarmBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="2,0,2,0">
+                                                                    <TextBlock Text="Donma Atlama (sn)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngFreezeSkipBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0">
+                                                                    <TextBlock Text="Dekoder Takılma (ms)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngStallSkipBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <!-- 3. SUNUCU KLASÖR YOLLARI (206) -->
+                                                    <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                                        <StackPanel>
+                                                            <TextBlock Text="📂 SUNUCU KLASÖR YOLLARI (206)" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextHeaderAccent}" Margin="0,0,0,6"/>
+                                                            <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="Clips Klasörü" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngClipsDirBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0">
+                                                                    <TextBlock Text="Kayıt (Ingest) Klasörü" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngRecDirBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+                                                            <UniformGrid Columns="2" Margin="0,0,0,4">
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="State Dosyası (state_file)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngStateFileBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0">
+                                                                    <TextBlock Text="Log Klasörü (log_directory)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngLogDirBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+                                                            <TextBlock x:Name="EngGraphicsDirsText" Text="Logo: -- | Bant: --" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <!-- 4. AJA DONANIM & SDI YAPILANDIRMASI -->
+                                                    <Border Background="{DynamicResource BgCardSub}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                                        <StackPanel>
+                                                            <TextBlock Text="🎬 AJA DONANIM &amp; SDI AYARLARI" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextHeaderAccent}" Margin="0,0,0,6"/>
+                                                            <UniformGrid Columns="3" Margin="0,0,0,6">
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="Backend" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngBackendBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="2,0,2,0">
+                                                                    <TextBlock Text="Kart No" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngDevIdxBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0">
+                                                                    <TextBlock Text="Referans" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <ComboBox x:Name="EngRefCombo" Margin="0,2,0,0" IsEditable="True">
+                                                                        <ComboBoxItem Content="external"/>
+                                                                        <ComboBoxItem Content="freerun"/>
+                                                                        <ComboBoxItem Content="sdi_in"/>
+                                                                    </ComboBox>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+                                                            <UniformGrid Columns="3" Margin="0,0,0,6">
+                                                                <StackPanel Margin="0,0,4,0">
+                                                                    <TextBlock Text="SDI Çıkış" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngSdiOutBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="2,0,2,0">
+                                                                    <TextBlock Text="SDI Mirror" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngSdiMirrorBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Margin="4,0,0,0">
+                                                                    <TextBlock Text="SDI Canlı Giriş" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                                    <TextBox x:Name="EngSdiInBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                            </UniformGrid>
+                                                            <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                                <CheckBox x:Name="EngSharedCardCheck" Content="Shared Card Mode (Çoklu Kanal)" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                                <CheckBox x:Name="EngClockMasterCheck" Content="Card Clock Master (HD)" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                            </UniformGrid>
+                                                            <TextBlock Text="Paylaşımlı Canlı SDI SHM (shared_live_input_shm):" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                            <TextBox x:Name="EngLiveShmBox" Style="{StaticResource DarkInput}" Margin="0,2,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <Button Content="💾 Engine Ayarlarını 206'ya Kaydet" Style="{StaticResource McrButton}" Background="#15803D" Foreground="White" BorderBrush="#4ADE80"
+                                                            Padding="10,9" FontSize="12" FontWeight="Bold" Click="SaveEngineConfigBtn_Click"/>
+                                                    <TextBlock x:Name="EngConfigStatusText" Text="" FontSize="11" Foreground="{DynamicResource TextHeaderAccent}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                                </StackPanel>
+                                            </ScrollViewer>
+                                        </TabItem>
+
                                         <TabItem Header="📊 Canlı Sağlık &amp; Loglar" FontSize="12" FontWeight="SemiBold">
                                             <Grid Margin="4">
                                                 <Grid.RowDefinitions>

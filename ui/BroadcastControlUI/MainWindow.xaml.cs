@@ -133,6 +133,12 @@ public partial class MainWindow : Window
             _autoDiskTimer.Start();
             await RefreshUnifiedTransfersAsync();
             UpdateDiskPanelMetrics();
+
+            if (ControllerSettings.OpenEngineSettingsOnLaunch)
+            {
+                await Task.Delay(500);
+                await PrimaryDeck.OpenEngineSettingsTabAsync();
+            }
         };
 
         Closed += (_, _) =>

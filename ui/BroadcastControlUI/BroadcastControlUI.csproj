@@ -9,6 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>BroadcastControlUI</AssemblyName>
     <RootNamespace>BroadcastControlUI</RootNamespace>
+    <ApplicationIcon>Assets\hd_ctrl.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

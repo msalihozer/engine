@@ -1923,6 +1923,39 @@ EngineTelemetry PlaylistEngine::GetTelemetry() const {
     return t;
 }
 
+void PlaylistEngine::UpdateRuntimeConfig(const EngineConfig& cfg) {
+    bool clip_changed = false;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        clip_changed = (config_.failsafe_clip_path != cfg.failsafe_clip_path);
+        config_.node_id = cfg.node_id;
+        config_.role = cfg.role;
+        config_.failsafe_mode = cfg.failsafe_mode;
+        config_.failsafe_clip_path = cfg.failsafe_clip_path;
+        config_.failsafe_tone_enabled = cfg.failsafe_tone_enabled;
+        config_.auto_resume_state = cfg.auto_resume_state;
+        config_.auto_skip_on_fault = cfg.auto_skip_on_fault;
+        config_.black_alarm_sec = cfg.black_alarm_sec;
+        config_.black_autoskip_sec = cfg.black_autoskip_sec;
+        config_.black_with_audio_autoskip_sec = cfg.black_with_audio_autoskip_sec;
+        config_.freeze_alarm_sec = cfg.freeze_alarm_sec;
+        config_.freeze_autoskip_sec = cfg.freeze_autoskip_sec;
+        config_.freeze_with_audio_warn_sec = cfg.freeze_with_audio_warn_sec;
+        config_.decode_stall_alarm_ms = cfg.decode_stall_alarm_ms;
+        config_.decode_stall_autoskip_ms = cfg.decode_stall_autoskip_ms;
+        config_.silence_alarm_sec = cfg.silence_alarm_sec;
+        config_.clips_directory = cfg.clips_directory;
+        config_.recordings_directory = cfg.recordings_directory;
+    }
+    if (clip_changed && failsafe_loop_active_.load(std::memory_order_relaxed)) {
+        RequestFailsafeSlotUnload();
+        RequestFailsafeSlotLoad();
+    }
+    BC_LOG_INFO("PlaylistEngine", "Runtime Engine config updated (failsafe_mode=" + cfg.failsafe_mode +
+                                  ", failsafe_clip=" + cfg.failsafe_clip_path +
+                                  ", black_alarm=" + std::to_string(cfg.black_alarm_sec) + "s)");
+}
+
 void PlaylistEngine::ResetHealthCounters() {
     underrun_frames_.store(0, std::memory_order_relaxed);
     gapless_switches_.store(0, std::memory_order_relaxed);

@@ -186,6 +186,55 @@ EngineConfig EngineRunner::GetActiveConfig() const {
     return config_;
 }
 
+std::string EngineRunner::GetConfigPath() const {
+    std::lock_guard<std::mutex> cl(config_mutex_);
+    return config_path_;
+}
+
+bool EngineRunner::UpdateEngineConfig(const EngineConfig& updated_cfg, bool* restart_required_out, std::string* error_out) {
+    bool restart_req = false;
+    bool clips_changed = false;
+    EngineConfig copy = updated_cfg;
+    {
+        std::lock_guard<std::mutex> cl(config_mutex_);
+        restart_req =
+            (config_.ipc_bind_address != copy.ipc_bind_address) ||
+            (config_.ipc_port != copy.ipc_port) ||
+            (config_.backend != copy.backend) ||
+            (config_.device_index != copy.device_index) ||
+            (config_.sdi_output_channel != copy.sdi_output_channel) ||
+            (config_.sdi_output_mirror_channel != copy.sdi_output_mirror_channel) ||
+            (config_.sdi_input_channel != copy.sdi_input_channel) ||
+            (config_.shared_card_mode != copy.shared_card_mode) ||
+            (config_.card_clock_master != copy.card_clock_master) ||
+            (config_.shared_live_input_shm != copy.shared_live_input_shm) ||
+            (config_.reference_source != copy.reference_source) ||
+            (config_.state_file != copy.state_file) ||
+            (config_.log_directory != copy.log_directory);
+        clips_changed = (config_.clips_directory != copy.clips_directory);
+        // Preserve current live graphics config unless explicitly changed elsewhere
+        copy.graphics = config_.graphics;
+        config_ = copy;
+    }
+
+    if (restart_required_out) *restart_required_out = restart_req;
+
+    if (playlist_engine_) {
+        playlist_engine_->UpdateRuntimeConfig(copy);
+    }
+    if (clips_changed && media_library_) {
+        media_library_->Start(copy.clips_directory, true);
+    }
+    if (!config_path_.empty()) {
+        if (!copy.SaveToFile(config_path_, error_out)) {
+            return false;
+        }
+        BC_LOG_INFO("EngineRunner", "Saved full engine config to: " + config_path_ +
+                                    (restart_req ? " (restart_required=true)" : " (applied live)"));
+    }
+    return true;
+}
+
 void EngineRunner::ResetHealthCounters() {
     if (playlist_engine_) {
         playlist_engine_->ResetHealthCounters();

@@ -242,6 +242,7 @@ public:
     bool LoadState();
 
     const EngineConfig& Config() const { return config_; }
+    void UpdateRuntimeConfig(const EngineConfig& cfg);
     std::shared_ptr<FramePool> Pool() const { return pool_; }
 
 private:
