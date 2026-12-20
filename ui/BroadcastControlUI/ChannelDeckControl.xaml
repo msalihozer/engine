@@ -2154,18 +2154,20 @@
                                                         </Style>
                                                     </DataGrid.RowStyle>
                                                     <DataGrid.Columns>
-                                                        <DataGridTextColumn Header="Saat" Binding="{Binding ShortTime}" Width="68">
+                                                        <DataGridTextColumn Header="Tarih / Saat" Binding="{Binding DateTimeDisplay}" Width="86">
                                                             <DataGridTextColumn.ElementStyle>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                                                    <Setter Property="FontSize" Value="11.5"/>
+                                                                    <Setter Property="FontSize" Value="11"/>
+                                                                    <Setter Property="LineHeight" Value="15"/>
+                                                                    <Setter Property="TextWrapping" Value="Wrap"/>
                                                                     <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
                                                                     <Setter Property="VerticalAlignment" Value="Top"/>
                                                                     <Setter Property="Padding" Value="5,5"/>
                                                                 </Style>
                                                             </DataGridTextColumn.ElementStyle>
                                                         </DataGridTextColumn>
-                                                        <DataGridTextColumn Header="Grup" Binding="{Binding GroupLabel}" Width="70">
+                                                        <DataGridTextColumn Header="Grup" Binding="{Binding GroupLabel}" Width="84">
                                                             <DataGridTextColumn.ElementStyle>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Foreground" Value="{Binding GroupBrush}"/>

@@ -831,6 +831,22 @@ public sealed class LogEntryDto
         }
     }
 
+    public string DateTimeDisplay
+    {
+        get
+        {
+            if (Timestamp.Length >= 19 && Timestamp[4] == '-' && Timestamp[7] == '-')
+            {
+                string yyyy = Timestamp.Substring(0, 4);
+                string mm = Timestamp.Substring(5, 2);
+                string dd = Timestamp.Substring(8, 2);
+                string hhmmss = Timestamp.Substring(11, 8);
+                return $"{dd}.{mm}.{yyyy}\n{hhmmss}";
+            }
+            return Timestamp;
+        }
+    }
+
     public string GroupLabel => ResolvedCategory switch
     {
         "PLAYOUT" => "YAYIN",
