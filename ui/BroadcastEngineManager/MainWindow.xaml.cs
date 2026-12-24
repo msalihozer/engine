@@ -77,6 +77,8 @@ public partial class MainWindow : Window
         {
             ApplyResponsiveLayout(ActualWidth);
             RefreshLocalServiceStatus();
+            RefreshAllChannelCards();
+            ScanUpdateVersions();
             await ConnectAndRefreshAsync();
             _ = TestInfrastructureConnectionsAsync();
             _pollTimer.Start();
@@ -96,6 +98,9 @@ public partial class MainWindow : Window
 
     private void ApplyResponsiveLayout(double width)
     {
+        if (ChannelsControlGrid != null)
+            ChannelsControlGrid.Columns = width >= 1060 ? 3 : (width >= 720 ? 2 : 1);
+
         if (TopologyGrid != null)
             TopologyGrid.Columns = width >= 1100 ? 3 : (width >= 740 ? 2 : 1);
 
@@ -117,12 +122,13 @@ public partial class MainWindow : Window
             if (e.Key == Key.D2 || e.Key == Key.NumPad2) { MainTabs.SelectedIndex = 1; e.Handled = true; return; }
             if (e.Key == Key.D3 || e.Key == Key.NumPad3) { MainTabs.SelectedIndex = 2; e.Handled = true; return; }
             if (e.Key == Key.D4 || e.Key == Key.NumPad4) { MainTabs.SelectedIndex = 3; e.Handled = true; return; }
+            if (e.Key == Key.D5 || e.Key == Key.NumPad5) { MainTabs.SelectedIndex = 4; e.Handled = true; return; }
             if (e.Key == Key.S)
             {
                 e.Handled = true;
-                if (MainTabs.SelectedIndex == 1)
+                if (MainTabs.SelectedIndex == 2)
                     await SaveEngineConfigAsync();
-                else if (MainTabs.SelectedIndex == 2)
+                else if (MainTabs.SelectedIndex == 3)
                     SaveManagerProfile();
                 return;
             }
@@ -133,14 +139,19 @@ public partial class MainWindow : Window
             e.Handled = true;
             if (MainTabs.SelectedIndex == 0)
             {
-                await RefreshStatusAndSessionsAsync();
-                await TestInfrastructureConnectionsAsync();
+                RefreshAllChannelCards();
+                ScanUpdateVersions();
             }
             else if (MainTabs.SelectedIndex == 1)
             {
+                await RefreshStatusAndSessionsAsync();
+                await TestInfrastructureConnectionsAsync();
+            }
+            else if (MainTabs.SelectedIndex == 2)
+            {
                 await LoadEngineConfigAsync();
             }
-            else if (MainTabs.SelectedIndex == 3)
+            else if (MainTabs.SelectedIndex == 4)
             {
                 await RefreshLogsAsync();
             }
@@ -194,30 +205,30 @@ public partial class MainWindow : Window
 
     private void SelectChannelProfile(string channel, bool connectNow)
     {
-        _activeChannel = channel == "way" ? "way" : "hd";
+        _activeChannel = channel is "way" or "reji" ? channel : "hd";
+        bool isHd = _activeChannel == "hd";
         bool isWay = _activeChannel == "way";
+        bool isReji = _activeChannel == "reji";
 
-        HeaderTitleText.Text = isWay ? "SEMERKAND WAY ENGINE" : "SEMERKAND HD ENGINE";
-        Title = isWay
-            ? "Semerkand WAY — Broadcast Engine Yönetim Merkezi"
-            : "Semerkand HD — Broadcast Engine Yönetim Merkezi";
+        HeaderTitleText.Text = isReji ? "SEMERKAND REJİ ENGINE" : (isWay ? "SEMERKAND WAY ENGINE" : "SEMERKAND HD ENGINE");
+        Title = isReji
+            ? "Semerkand REJİ — Broadcast Engine Yönetim Merkezi"
+            : (isWay ? "Semerkand WAY — Broadcast Engine Yönetim Merkezi" : "Semerkand HD — Broadcast Engine Yönetim Merkezi");
 
-        TopHostBox.Text = isWay ? _settings.WayEngineHost : _settings.HdEngineHost;
-        TopPortBox.Text = (isWay ? _settings.WayEnginePort : _settings.HdEnginePort).ToString();
+        TopHostBox.Text = isReji ? _settings.RejiEngineHost : (isWay ? _settings.WayEngineHost : _settings.HdEngineHost);
+        TopPortBox.Text = (isReji ? _settings.RejiEnginePort : (isWay ? _settings.WayEnginePort : _settings.HdEnginePort)).ToString();
 
-        BtnSelectHd.Background = isWay
-            ? (Brush)Application.Current.Resources["SurfaceAltBrush"]
-            : new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB));
-        BtnSelectHd.Foreground = isWay
-            ? (Brush)Application.Current.Resources["TextPrimaryBrush"]
-            : Brushes.White;
+        var ghostBg = (Brush)Application.Current.Resources["SurfaceAltBrush"];
+        var ghostFg = (Brush)Application.Current.Resources["TextPrimaryBrush"];
 
-        BtnSelectWay.Background = isWay
-            ? new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED))
-            : (Brush)Application.Current.Resources["SurfaceAltBrush"];
-        BtnSelectWay.Foreground = isWay
-            ? Brushes.White
-            : (Brush)Application.Current.Resources["TextPrimaryBrush"];
+        BtnSelectHd.Background = isHd ? new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB)) : ghostBg;
+        BtnSelectHd.Foreground = isHd ? Brushes.White : ghostFg;
+
+        BtnSelectWay.Background = isWay ? new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)) : ghostBg;
+        BtnSelectWay.Foreground = isWay ? Brushes.White : ghostFg;
+
+        BtnSelectReji.Background = isReji ? new SolidColorBrush(Color.FromRgb(0xDC, 0x26, 0x26)) : ghostBg;
+        BtnSelectReji.Foreground = isReji ? Brushes.White : ghostFg;
 
         try
         {
@@ -238,7 +249,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private string CurrentServiceName => _activeChannel == "way" ? _settings.WayServiceName : _settings.HdServiceName;
+    private string CurrentServiceName => _activeChannel switch
+    {
+        "way" => _settings.WayServiceName,
+        "reji" => _settings.RejiServiceName,
+        _ => _settings.HdServiceName
+    };
 
     private async Task ConnectAndRefreshAsync()
     {
@@ -773,6 +789,197 @@ public partial class MainWindow : Window
 
     private void BtnSelectHd_Click(object sender, RoutedEventArgs e) => SelectChannelProfile("hd", connectNow: true);
     private void BtnSelectWay_Click(object sender, RoutedEventArgs e) => SelectChannelProfile("way", connectNow: true);
+    private void BtnSelectReji_Click(object sender, RoutedEventArgs e) => SelectChannelProfile("reji", connectNow: true);
+
+    // ===== ISOLATED 3-CHANNEL CONTROL & ZERO-DOWNTIME SINGLE-CHANNEL UPDATER =====
+
+    private void ScanUpdateVersions()
+    {
+        if (UpdateVersionCombo == null) return;
+        string prev = UpdateVersionCombo.Text;
+        UpdateVersionCombo.Items.Clear();
+        try
+        {
+            string root = _settings.NasSetupUnc;
+            if (Directory.Exists(root))
+            {
+                var dirs = Directory.GetDirectories(root, "BroadcastEngineService-*")
+                    .Select(d => new DirectoryInfo(d))
+                    .OrderByDescending(d => d.LastWriteTime)
+                    .ToList();
+                foreach (var d in dirs)
+                {
+                    string exe = Path.Combine(d.FullName, "BroadcastEngineService.exe");
+                    if (File.Exists(exe))
+                    {
+                        UpdateVersionCombo.Items.Add(new ComboBoxItem
+                        {
+                            Content = $"{d.Name}  ({File.GetLastWriteTime(exe):dd.MM.yyyy HH:mm})",
+                            Tag = exe
+                        });
+                    }
+                }
+            }
+        }
+        catch { }
+        if (UpdateVersionCombo.Items.Count > 0)
+            UpdateVersionCombo.SelectedIndex = 0;
+    }
+
+    private void RefreshAllChannelCards()
+    {
+        RefreshOneChannelCard(_settings.HdServiceName, "BroadcastEngineService_HD.exe", CardHdBadge, CardHdStatus, CardHdExeInfo);
+        RefreshOneChannelCard(_settings.WayServiceName, "BroadcastEngineService_WAY.exe", CardWayBadge, CardWayStatus, CardWayExeInfo);
+        RefreshOneChannelCard(_settings.RejiServiceName, "BroadcastEngineService_REJI.exe", CardRejiBadge, CardRejiStatus, CardRejiExeInfo);
+    }
+
+    private void RefreshOneChannelCard(string svcName, string defaultExeName, Border badge, TextBlock statusText, TextBlock exeInfo)
+    {
+        string exePath = ResolveServiceExePath(svcName, Path.Combine(_settings.EngineInstallDir, defaultExeName));
+        string fileDesc = File.Exists(exePath)
+            ? $"EXE: {Path.GetFileName(exePath)} | {File.GetLastWriteTime(exePath):dd.MM.yyyy HH:mm} ({new FileInfo(exePath).Length / (1024.0 * 1024.0):F2} MB)"
+            : $"EXE: {Path.GetFileName(exePath)} (yerel diskte yok)";
+        exeInfo.Text = fileDesc;
+
+        try
+        {
+            using var sc = new ServiceController(svcName);
+            var st = sc.Status;
+            statusText.Text = st == ServiceControllerStatus.Running ? "ÇALIŞIYOR" : st.ToString().ToUpperInvariant();
+            badge.Background = new SolidColorBrush(st == ServiceControllerStatus.Running
+                ? Color.FromRgb(0x15, 0x80, 0x3D)
+                : Color.FromRgb(0xB9, 0x1C, 0x1C));
+        }
+        catch
+        {
+            statusText.Text = "UZAK / KURULU DEĞİL";
+            badge.Background = new SolidColorBrush(Color.FromRgb(0x47, 0x55, 0x69));
+        }
+    }
+
+    private static string ResolveServiceExePath(string svcName, string fallbackPath)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{svcName}");
+            string raw = key?.GetValue("ImagePath")?.ToString() ?? "";
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                raw = raw.Trim();
+                if (raw.StartsWith('"'))
+                {
+                    int end = raw.IndexOf('"', 1);
+                    if (end > 1) return raw.Substring(1, end - 1);
+                }
+                int sp = raw.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+                if (sp > 0) return raw.Substring(0, sp + 4).Trim('"');
+            }
+        }
+        catch { }
+        return fallbackPath;
+    }
+
+    private async Task UpdateSingleChannelAsync(string channelLabel, string svcName, string defaultExeName)
+    {
+        string? srcExe = (UpdateVersionCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        if (string.IsNullOrWhiteSpace(srcExe) || !File.Exists(srcExe))
+        {
+            MessageBox.Show("Lütfen önce geçerli bir güncelleme sürümü seçin veya Gözat (.exe) ile dosya seçin.",
+                "Kaynak EXE Gerekli", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        string targetExe = ResolveServiceExePath(svcName, Path.Combine(_settings.EngineInstallDir, defaultExeName));
+        if (string.Equals(Path.GetFileName(targetExe), "BroadcastEngineService.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(
+                $"'{svcName}' servisi hâlâ ortak 'BroadcastEngineService.exe' dosyasını kullanıyor.\n\nTekli güncelleme yapabilmek için önce 206 sunucusunda EXE ayrıştırma scriptini çalıştırın (_HD.exe / _WAY.exe / _REJI.exe).",
+                "Ortak EXE Uyarısı", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            $"SADECE {channelLabel} ({svcName}) servisi durdurulup güncellenecek:\n\nKaynak: {srcExe}\nHedef:  {targetExe}\n\nDiğer kanallar KESİNLİKLE durdurulmayacak. Devam edilsin mi?",
+            $"{channelLabel} Tekli Güncelleme", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        try
+        {
+            SetFooter($"{channelLabel} güncelleniyor (diğer kanallar yayında kalıyor)...");
+            await Task.Run(() =>
+            {
+                using var sc = new ServiceController(svcName);
+                if (sc.Status != ServiceControllerStatus.Stopped)
+                {
+                    sc.Stop();
+                    sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
+                }
+                Thread.Sleep(800);
+
+                if (File.Exists(targetExe))
+                {
+                    string bak = $"{targetExe}.{DateTime.Now:yyyyMMdd_HHmm}.bak";
+                    File.Copy(targetExe, bak, true);
+                }
+                File.Copy(srcExe, targetExe, true);
+
+                sc.Start();
+                sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(20));
+            });
+
+            RefreshAllChannelCards();
+            RefreshLocalServiceStatus();
+            SetFooter($"{channelLabel} başarıyla güncellendi ve başlatıldı!");
+            MessageBox.Show($"{channelLabel} başarıyla güncellendi ve çalışıyor (diğer kanallar kesintisiz devam etti).",
+                "Güncelleme Tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            RefreshAllChannelCards();
+            MessageBox.Show($"{channelLabel} güncelleme hatası (Yönetici yetkisi gerekebilir):\n{ex.Message}",
+                "Güncelleme Hatası", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void BtnScanVersions_Click(object sender, RoutedEventArgs e)
+    {
+        ScanUpdateVersions();
+        SetFooter("70 NAS kurulum sürümleri tarandı.");
+    }
+
+    private void BtnBrowseExe_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Filter = "Engine EXE (*.exe)|*.exe",
+            Title = "Güncelleme için BroadcastEngineService.exe seçin"
+        };
+        if (dlg.ShowDialog() != true) return;
+        var item = new ComboBoxItem { Content = $"Özel: {Path.GetFileName(dlg.FileName)} ({dlg.FileName})", Tag = dlg.FileName };
+        UpdateVersionCombo.Items.Insert(0, item);
+        UpdateVersionCombo.SelectedIndex = 0;
+    }
+
+    private void BtnRefreshChannels_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshAllChannelCards();
+        SetFooter("HD, WAY ve REJİ servis durumları yenilendi.");
+    }
+
+    private async void BtnCardHdStart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.HdServiceName, "start");
+    private async void BtnCardHdStop_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.HdServiceName, "stop");
+    private async void BtnCardHdRestart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.HdServiceName, "restart");
+    private async void BtnCardHdUpdate_Click(object sender, RoutedEventArgs e) => await UpdateSingleChannelAsync("HD", _settings.HdServiceName, "BroadcastEngineService_HD.exe");
+
+    private async void BtnCardWayStart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.WayServiceName, "start");
+    private async void BtnCardWayStop_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.WayServiceName, "stop");
+    private async void BtnCardWayRestart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.WayServiceName, "restart");
+    private async void BtnCardWayUpdate_Click(object sender, RoutedEventArgs e) => await UpdateSingleChannelAsync("WAY", _settings.WayServiceName, "BroadcastEngineService_WAY.exe");
+
+    private async void BtnCardRejiStart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.RejiServiceName, "start");
+    private async void BtnCardRejiStop_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.RejiServiceName, "stop");
+    private async void BtnCardRejiRestart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(_settings.RejiServiceName, "restart");
+    private async void BtnCardRejiUpdate_Click(object sender, RoutedEventArgs e) => await UpdateSingleChannelAsync("REJİ", _settings.RejiServiceName, "BroadcastEngineService_REJI.exe");
     private async void BtnConnect_Click(object sender, RoutedEventArgs e) => await ConnectAndRefreshAsync();
     private async void BtnTestConnections_Click(object sender, RoutedEventArgs e)
     {
@@ -915,17 +1122,16 @@ public partial class MainWindow : Window
         _settings.Save();
     }
 
-    private async void BtnSvcStart_Click(object sender, RoutedEventArgs e) => await ControlLocalServiceAsync("start");
-    private async void BtnSvcStop_Click(object sender, RoutedEventArgs e) => await ControlLocalServiceAsync("stop");
-    private async void BtnSvcRestart_Click(object sender, RoutedEventArgs e) => await ControlLocalServiceAsync("restart");
+    private async void BtnSvcStart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(CurrentServiceName, "start");
+    private async void BtnSvcStop_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(CurrentServiceName, "stop");
+    private async void BtnSvcRestart_Click(object sender, RoutedEventArgs e) => await ControlNamedServiceAsync(CurrentServiceName, "restart");
 
-    private async Task ControlLocalServiceAsync(string action)
+    private async Task ControlNamedServiceAsync(string svcName, string action)
     {
-        string svcName = CurrentServiceName;
         if (action is "stop" or "restart")
         {
             var confirm = MessageBox.Show(
-                $"Yerel '{svcName}' servisi {(action == "stop" ? "DURDURULACAK" : "YENİDEN BAŞLATILACAK")}.\nOnaylıyor musunuz?",
+                $"Yerel '{svcName}' servisi {(action == "stop" ? "DURDURULACAK" : "YENİDEN BAŞLATILACAK")}.\n(Diğer kanallar etkilenmez.)\nOnaylıyor musunuz?",
                 "Servis İşlemi", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
         }
@@ -957,6 +1163,7 @@ public partial class MainWindow : Window
                 }
             });
             RefreshLocalServiceStatus();
+            RefreshAllChannelCards();
             SetFooter($"Servis işlemi tamamlandı: {svcName}");
         }
         catch (Exception ex)

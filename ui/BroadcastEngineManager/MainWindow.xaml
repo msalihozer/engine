@@ -38,6 +38,8 @@
                                     Style="{StaticResource ActionBtn}" Background="#2563EB" Click="BtnSelectHd_Click" IsTabStop="False"/>
                             <Button x:Name="BtnSelectWay" Content="WAY (:9551)" Padding="9,4" FontSize="11.5" Margin="2,0,0,0"
                                     Style="{StaticResource GhostBtn}" Click="BtnSelectWay_Click" IsTabStop="False"/>
+                            <Button x:Name="BtnSelectReji" Content="REJİ (:9552)" Padding="9,4" FontSize="11.5" Margin="2,0,0,0"
+                                    Style="{StaticResource GhostBtn}" Click="BtnSelectReji_Click" IsTabStop="False"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -139,8 +141,111 @@
                 </Style>
             </TabControl.Resources>
 
-            <!-- TAB 1: CONNECTIONS MAP & LIVE SESSIONS -->
-            <TabItem Header="🌐 Bağlantılar &amp; Oturumlar (Ctrl+1)">
+            <!-- TAB 1: ISOLATED PER-CHANNEL CONTROL & ZERO-DOWNTIME SINGLE-CHANNEL UPDATER -->
+            <TabItem Header="🎛 Kanallar &amp; Tekli Güncelleme (Ctrl+1)">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,10,6,8">
+                    <StackPanel>
+                        <TextBlock Text="Bağımsız Kanal Kontrol &amp; Tekli Güncelleme Merkezi (HD • WAY • REJİ)" FontSize="14.5" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock Text="Her kanal kendi ayrı EXE dosyasından (_HD.exe, _WAY.exe, _REJI.exe) çalıştığı için tek bir kanalı durdurup güncellerken diğer kanalların yayını 1 kare bile kesilmez."
+                                   FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,10"/>
+
+                        <!-- Update Source Selector Bar -->
+                        <Border Style="{StaticResource CardPanel}" Margin="0,0,0,10" Padding="10">
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Güncelleme Kaynağı (NAS / EXE):" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="11.5" Margin="0,2,8,2"/>
+                                <ComboBox x:Name="UpdateVersionCombo" Style="{StaticResource FieldCombo}" Width="320" Margin="0,2,6,2"/>
+                                <Button Content="🔄 Sürümleri Tara" Style="{StaticResource GhostBtn}" Padding="9,4" Margin="0,2,6,2" Click="BtnScanVersions_Click"/>
+                                <Button Content="📂 Gözat (.exe)" Style="{StaticResource GhostBtn}" Padding="9,4" Margin="0,2,6,2" Click="BtnBrowseExe_Click"/>
+                                <Button Content="🔄 Durumları Yenile" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,4" Margin="0,2,0,2" Click="BtnRefreshChannels_Click"/>
+                            </WrapPanel>
+                        </Border>
+
+                        <!-- 3 Independent Channel Cards -->
+                        <UniformGrid x:Name="ChannelsControlGrid" Columns="3">
+                            <!-- HD CARD -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,8,8">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="📺 SEMERKAND HD" FontSize="14" FontWeight="Bold" Foreground="#38BDF8"/>
+                                            <TextBlock Text="SDI 1 • Port 9550 • D:\Clips" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </StackPanel>
+                                        <Border x:Name="CardHdBadge" Grid.Column="1" Background="#334155" CornerRadius="10" Padding="8,3" VerticalAlignment="Top">
+                                            <TextBlock x:Name="CardHdStatus" Text="KONTROL EDİLİYOR" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock x:Name="CardHdExeInfo" Text="EXE: BroadcastEngineService_HD.exe" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Content="▶ Başlat" Style="{StaticResource ActionBtn}" Background="#15803D" Padding="10,5" Margin="0,0,5,5" Click="BtnCardHdStart_Click"/>
+                                        <Button Content="■ Durdur" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="10,5" Margin="0,0,5,5" Click="BtnCardHdStop_Click"/>
+                                        <Button Content="↻ Yeniden Başlat" Style="{StaticResource ActionBtn}" Background="#D97706" Padding="10,5" Margin="0,0,0,5" Click="BtnCardHdRestart_Click"/>
+                                    </WrapPanel>
+                                    <Button Content="⬆ Sadece HD'yi Güncelle (WAY/REJİ Açık Kalır)" Style="{StaticResource ActionBtn}" Background="#2563EB" Padding="10,7" Click="BtnCardHdUpdate_Click"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- WAY CARD -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,8,8">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="📺 SEMERKAND WAY" FontSize="14" FontWeight="Bold" Foreground="#A78BFA"/>
+                                            <TextBlock Text="SDI 2 • Port 9551 • D:\Clips2" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </StackPanel>
+                                        <Border x:Name="CardWayBadge" Grid.Column="1" Background="#334155" CornerRadius="10" Padding="8,3" VerticalAlignment="Top">
+                                            <TextBlock x:Name="CardWayStatus" Text="KONTROL EDİLİYOR" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock x:Name="CardWayExeInfo" Text="EXE: BroadcastEngineService_WAY.exe" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Content="▶ Başlat" Style="{StaticResource ActionBtn}" Background="#15803D" Padding="10,5" Margin="0,0,5,5" Click="BtnCardWayStart_Click"/>
+                                        <Button Content="■ Durdur" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="10,5" Margin="0,0,5,5" Click="BtnCardWayStop_Click"/>
+                                        <Button Content="↻ Yeniden Başlat" Style="{StaticResource ActionBtn}" Background="#D97706" Padding="10,5" Margin="0,0,0,5" Click="BtnCardWayRestart_Click"/>
+                                    </WrapPanel>
+                                    <Button Content="⬆ Sadece WAY'i Güncelle (HD/REJİ Açık Kalır)" Style="{StaticResource ActionBtn}" Background="#7C3AED" Padding="10,7" Click="BtnCardWayUpdate_Click"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- REJI CARD -->
+                            <Border Style="{StaticResource CardPanel}" Margin="0,0,8,8">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="🎬 SEMERKAND REJİ" FontSize="14" FontWeight="Bold" Foreground="#F87171"/>
+                                            <TextBlock Text="SDI 4 • Port 9552 • D:\Clips4" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </StackPanel>
+                                        <Border x:Name="CardRejiBadge" Grid.Column="1" Background="#334155" CornerRadius="10" Padding="8,3" VerticalAlignment="Top">
+                                            <TextBlock x:Name="CardRejiStatus" Text="KONTROL EDİLİYOR" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock x:Name="CardRejiExeInfo" Text="EXE: BroadcastEngineService_REJI.exe" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Content="▶ Başlat" Style="{StaticResource ActionBtn}" Background="#15803D" Padding="10,5" Margin="0,0,5,5" Click="BtnCardRejiStart_Click"/>
+                                        <Button Content="■ Durdur" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="10,5" Margin="0,0,5,5" Click="BtnCardRejiStop_Click"/>
+                                        <Button Content="↻ Yeniden Başlat" Style="{StaticResource ActionBtn}" Background="#D97706" Padding="10,5" Margin="0,0,0,5" Click="BtnCardRejiRestart_Click"/>
+                                    </WrapPanel>
+                                    <Button Content="⬆ Sadece REJİ'yi Güncelle (HD/WAY Açık Kalır)" Style="{StaticResource ActionBtn}" Background="#DC2626" Padding="10,7" Click="BtnCardRejiUpdate_Click"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 2: CONNECTIONS MAP & LIVE SESSIONS -->
+            <TabItem Header="🌐 Bağlantılar &amp; Oturumlar (Ctrl+2)">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,10,6,8">
                     <StackPanel>
                         <!-- Section Header + Non-Stretching Action Button -->
@@ -343,8 +448,8 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 2: ENGINE.JSON CONFIGURATION -->
-            <TabItem Header="⚙ Engine Ayarları (Ctrl+2)">
+            <!-- TAB 3: ENGINE.JSON CONFIGURATION -->
+            <TabItem Header="⚙ Engine Ayarları (Ctrl+3)">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,10,6,8">
                     <StackPanel KeyboardNavigation.TabNavigation="Continue">
                         <TextBlock Text="Engine Kalıcı Yapılandırma Ayarları (engine.json)" FontSize="14.5" FontWeight="Bold" TextWrapping="Wrap"/>
@@ -526,8 +631,8 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 3: USER, SESSION & INFRASTRUCTURE CREDENTIALS -->
-            <TabItem Header="👤 Kullanıcı &amp; Altyapı (Ctrl+3)">
+            <!-- TAB 4: USER, SESSION & INFRASTRUCTURE CREDENTIALS -->
+            <TabItem Header="👤 Kullanıcı &amp; Altyapı (Ctrl+4)">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,10,6,8">
                     <StackPanel KeyboardNavigation.TabNavigation="Continue">
                         <TextBlock Text="Yeni Engine Kurulumu — Bağlantı, Kullanıcı &amp; Oturum Profili" FontSize="14.5" FontWeight="Bold" TextWrapping="Wrap"/>
@@ -629,8 +734,8 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 4: LIVE HEALTH & ENGINE LOGS -->
-            <TabItem Header="📊 Sağlık &amp; Loglar (Ctrl+4)">
+            <!-- TAB 5: LIVE HEALTH & ENGINE LOGS -->
+            <TabItem Header="📊 Sağlık &amp; Loglar (Ctrl+5)">
                 <Grid Margin="0,10,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

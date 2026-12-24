@@ -19,6 +19,12 @@ public sealed class ManagerSettings
     public int WayEnginePort { get; set; } = 9551;
     public string WayServiceName { get; set; } = "BroadcastEngineServiceWay";
 
+    public string RejiEngineHost { get; set; } = "192.168.3.206";
+    public int RejiEnginePort { get; set; } = 9552;
+    public string RejiServiceName { get; set; } = "BroadcastEngineServiceReji";
+
+    public string EngineInstallDir { get; set; } = @"C:\Program Files\BroadcastEngine";
+
     // Connected infrastructure endpoints (editable when installing on a new Engine PC)
     public string TransferServiceHost { get; set; } = "192.168.3.202";
     public int TransferServicePort { get; set; } = 445;
