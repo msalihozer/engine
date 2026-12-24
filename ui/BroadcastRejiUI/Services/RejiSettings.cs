@@ -65,16 +65,19 @@ public sealed class RejiSettings
             // Auto-inherit Orchestrator API key from BroadcastControlUI settings if empty
             if (string.IsNullOrWhiteSpace(loaded.OrchestratorApiKey))
             {
-                string ctrlSettings = Path.Combine(
+                string ctrlDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "BroadcastControlUI", "settings.json");
-                if (File.Exists(ctrlSettings))
+                    "BroadcastControlUI");
+                foreach (string fn in new[] { "controller_settings.json", "controller_settings_way.json", "settings.json" })
                 {
+                    string ctrlSettings = Path.Combine(ctrlDir, fn);
+                    if (!File.Exists(ctrlSettings)) continue;
                     using var doc = JsonDocument.Parse(File.ReadAllText(ctrlSettings, Encoding.UTF8));
-                    if (doc.RootElement.TryGetProperty("OrchestratorApiKey", out var k) && k.ValueKind == JsonValueKind.String)
-                        loaded.OrchestratorApiKey = k.GetString() ?? "";
+                    if (doc.RootElement.TryGetProperty("OrchestratorApiKey", out var k) && k.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(k.GetString()))
+                        loaded.OrchestratorApiKey = k.GetString()!;
                     if (doc.RootElement.TryGetProperty("OrchestratorUrl", out var u) && u.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(u.GetString()))
                         loaded.OrchestratorProxyUrl = u.GetString()!;
+                    if (!string.IsNullOrWhiteSpace(loaded.OrchestratorApiKey)) break;
                 }
             }
             return loaded;
