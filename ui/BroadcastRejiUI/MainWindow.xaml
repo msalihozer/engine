@@ -20,7 +20,6 @@
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
                 Padding="12,8">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <!-- Brand -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
                     <Border Background="#DC2626" CornerRadius="7" Padding="8,4" Margin="0,0,8,0">
                         <TextBlock Text="REJİ" FontSize="13" FontWeight="ExtraBold" Foreground="White"/>
@@ -31,7 +30,6 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Engine Connection -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
                     <TextBlock Text="Engine IP:" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" Margin="0,0,5,0"/>
                     <TextBox x:Name="HostBox" Style="{StaticResource FieldBox}" Width="118" Text="192.168.3.206" KeyDown="ConnectBox_KeyDown"/>
@@ -47,22 +45,22 @@
                     </Border>
                 </StackPanel>
 
-                <!-- Settings & Theme -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,2">
                     <Button Content="⚙ Engine / SDI Ayarı" Style="{StaticResource GhostBtn}" Padding="10,5" Margin="0,0,6,0"
-                            ToolTip="Engine IP/Port, SDI Kanalı ve Klip Klasörünü değiştir (başka PC'ye taşımak için)"
+                            ToolTip="Engine IP/Port, SDI Kanalı, 202 Proxy ve Arşiv/MAM ayarları"
                             Click="BtnEngineConfig_Click"/>
                     <Button Content="☀ / 🌙" Style="{StaticResource GhostBtn}" Padding="8,5" ToolTip="Açık / Koyu Tema" Click="BtnThemeToggle_Click"/>
                 </StackPanel>
             </WrapPanel>
         </Border>
 
-        <!-- MAIN WORKSPACE: LEFT CUE LIST + TRANSPORT | RIGHT PREVIEW + SEARCH + PROGRAMS -->
+        <!-- MAIN WORKSPACE: LEFT CUE LIST + TRANSPORT | COLLAPSIBLE RIGHT DRAWER + ICON RAIL -->
         <Grid Grid.Row="1" Margin="10,8,10,6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="460"/>
-                <ColumnDefinition Width="6"/>
-                <ColumnDefinition Width="390" MinWidth="300"/>
+                <ColumnDefinition x:Name="RightSplitterCol" Width="6"/>
+                <ColumnDefinition x:Name="RightDrawerCol" Width="410" MinWidth="0"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <!-- LEFT SIDE: CUE LIST + BOTTOM VTR TRANSPORT -->
@@ -80,7 +78,7 @@
                         <Button Content="▶ Yayına Ver (TAKE)" Style="{StaticResource ActionBtn}" Background="#16A34A" Margin="0,2,6,2" Click="BtnTakeSelected_Click"/>
                         <Button Content="▲ Yukarı" Style="{StaticResource GhostBtn}" Padding="9,5" Margin="0,2,4,2" Click="BtnMoveUp_Click"/>
                         <Button Content="▼ Aşağı" Style="{StaticResource GhostBtn}" Padding="9,5" Margin="0,2,6,2" Click="BtnMoveDown_Click"/>
-                        <Button Content="✂ Trim (In/Out)" Style="{StaticResource ActionBtn}" Background="#7C3AED" Margin="0,2,6,2" Click="BtnTrimSelected_Click"/>
+                        <Button Content="✂ Trim" Style="{StaticResource ActionBtn}" Background="#7C3AED" Margin="0,2,6,2" Click="BtnOpenTrimPanel_Click"/>
                         <Button Content="🗑 Sil" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="10,5" Margin="0,2,6,2" Click="BtnDeleteSelected_Click"/>
                         <Button Content="🧹 Listeyi Temizle" Style="{StaticResource GhostBtn}" Padding="10,5" Margin="0,2,0,2" Click="BtnClearList_Click"/>
                     </WrapPanel>
@@ -97,6 +95,7 @@
                           BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                           GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#2A3954"
                           RowHeight="34" FontSize="12"
+                          SelectionChanged="CueGrid_SelectionChanged"
                           MouseDoubleClick="CueGrid_MouseDoubleClick">
                     <DataGrid.ColumnHeaderStyle>
                         <Style TargetType="DataGridColumnHeader">
@@ -131,7 +130,6 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- Per-row START MODE ComboBox -->
                         <DataGridTemplateColumn Header="Başlangıç" Width="125" MinWidth="112">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -145,7 +143,6 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- Per-row END MODE ComboBox -->
                         <DataGridTemplateColumn Header="Bitiş" Width="132" MinWidth="118">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -189,7 +186,6 @@
                 <!-- BOTTOM VTR TRANSPORT DECK -->
                 <Border Grid.Row="2" Style="{StaticResource CardPanel}" Margin="0,8,0,0" Padding="12,10">
                     <StackPanel>
-                        <!-- Timecode & Progress Strip -->
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -227,7 +223,6 @@
                         <ProgressBar x:Name="ClipProgressBar" Height="6" Minimum="0" Maximum="100" Value="0"
                                      Background="{DynamicResource InputBgBrush}" Foreground="#22C55E" BorderThickness="0" Margin="0,0,0,10"/>
 
-                        <!-- Big Tactile Studio VTR Buttons -->
                         <WrapPanel Orientation="Horizontal">
                             <Button x:Name="BtnPlayTake" Content="▶ PLAY / TAKE (Space)" Style="{StaticResource ActionBtn}"
                                     Background="#16A34A" Padding="18,10" FontSize="13.5" Margin="0,2,8,2" Click="BtnPlayTake_Click"/>
@@ -246,147 +241,315 @@
                 </Border>
             </Grid>
 
-            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
+            <GridSplitter x:Name="RightSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
 
-            <!-- RIGHT SIDE: PREVIEW + MEDIA SEARCH + SAVED PROGRAMS -->
-            <Grid Grid.Column="2">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*" MinHeight="180"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <!-- 1. LIVE SDI 4 PREVIEW -->
-                <Border Grid.Row="0" Style="{StaticResource CardPanel}" Margin="0,0,0,8">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="📺 Canlı Önizleme (SDI 4 Program)" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
-                            <CheckBox x:Name="PreviewToggleCheck" Grid.Column="1" Content="Aktif" IsChecked="True"
-                                      Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
-                                      Checked="PreviewToggle_Changed" Unchecked="PreviewToggle_Changed"/>
-                        </Grid>
-                        <Border Background="#000000" CornerRadius="6" Height="188" ClipToBounds="True">
-                            <Grid>
-                                <Image x:Name="PreviewImage" Stretch="Uniform"/>
-                                <Border x:Name="PreviewOverlayBadge" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                        Margin="8" Background="#AA000000" CornerRadius="4" Padding="7,3">
-                                    <TextBlock x:Name="PreviewOverlayText" Text="ÖNİZLEME BEKLİYOR" FontSize="10" FontWeight="Bold" Foreground="White"/>
-                                </Border>
+            <!-- COLLAPSIBLE RIGHT DRAWER (4 Clean Sections: Preview+Trim | Search+Programs | Disk | Transfers) -->
+            <Border x:Name="RightDrawerBorder" Grid.Column="2" Style="{StaticResource CardPanel}" Padding="10">
+                <Grid>
+                    <!-- PANEL 0: PREVIEW & INLINE TRIM -->
+                    <ScrollViewer x:Name="PanelPreviewTrim" Visibility="Visible" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="📺 Canlı Önizleme (SDI 4)" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="PreviewToggleCheck" Grid.Column="1" Content="Canlı" IsChecked="True"
+                                          Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
+                                          Checked="PreviewToggle_Changed" Unchecked="PreviewToggle_Changed"/>
                             </Grid>
-                        </Border>
-                    </StackPanel>
-                </Border>
 
-                <!-- 2. MULTI-SOURCE MEDIA SEARCH & AUTO-FETCH (Clips4 + MAM + Yayın Arşivi) -->
-                <Border Grid.Row="1" Style="{StaticResource CardPanel}" Margin="0,0,0,8">
-                    <Grid>
+                            <Border Background="#000000" CornerRadius="6" Height="210" ClipToBounds="True" Margin="0,0,0,12">
+                                <Grid>
+                                    <Image x:Name="PreviewImage" Stretch="Uniform"/>
+                                    <Border x:Name="PreviewOverlayBadge" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            Margin="8" Background="#AA000000" CornerRadius="4" Padding="7,3">
+                                        <TextBlock x:Name="PreviewOverlayText" Text="ÖNİZLEME BEKLİYOR" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- INLINE TRIM SECTION -->
+                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="10">
+                                <StackPanel>
+                                    <TextBlock Text="✂ Seçili Klip Trim (In / Out)" FontWeight="Bold" FontSize="13" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="InlineTrimTitle" Text="Listeden bir klip seçin..." FontSize="11.5"
+                                               Foreground="#38BDF8" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="52"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="96"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="IN:" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="11.5"/>
+                                        <Slider x:Name="InlineInSlider" Grid.Column="1" Minimum="0" Maximum="100" VerticalAlignment="Center" Margin="6,0" ValueChanged="InlineTrimSlider_ValueChanged"/>
+                                        <TextBox x:Name="InlineInTcBox" Grid.Column="2" Style="{StaticResource FieldBox}" FontFamily="Consolas" FontSize="11.5" Text="00:00:00:00"/>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="52"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="96"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="OUT:" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="11.5"/>
+                                        <Slider x:Name="InlineOutSlider" Grid.Column="1" Minimum="0" Maximum="100" VerticalAlignment="Center" Margin="6,0" ValueChanged="InlineTrimSlider_ValueChanged"/>
+                                        <TextBox x:Name="InlineOutTcBox" Grid.Column="2" Style="{StaticResource FieldBox}" FontFamily="Consolas" FontSize="11.5" Text="00:00:00:00"/>
+                                    </Grid>
+
+                                    <TextBlock x:Name="InlineTrimEffText" Text="Etkin Süre: 00:00:00:00" FontFamily="Consolas" FontSize="11.5"
+                                               Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10"/>
+
+                                    <WrapPanel>
+                                        <Button Content="💾 Trim Uygula" Style="{StaticResource ActionBtn}" Background="#16A34A" Padding="11,6" Margin="0,0,6,0" Click="BtnApplyInlineTrim_Click"/>
+                                        <Button Content="↺ Sıfırla (Tam)" Style="{StaticResource GhostBtn}" Padding="10,6" Click="BtnResetInlineTrim_Click"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- PANEL 1: SEARCH (REJI + MAM + ARCHIVE) & SAVED PROGRAMS -->
+                    <Grid x:Name="PanelSearch" Visibility="Collapsed">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0" Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="MediaDirHeaderText" Text="🔍 Klip Ara (Reji + MAM + Arşiv)" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            <ComboBox x:Name="SearchScopeCombo" Grid.Column="1" Style="{StaticResource FieldCombo}" Width="118" Margin="4,0,4,0" SelectionChanged="SearchScope_Changed">
-                                <ComboBoxItem Content="Tümü (Hepsi)" Tag="ALL" IsSelected="True"/>
-                                <ComboBoxItem Content="🎬 Reji Hazır" Tag="LOCAL"/>
-                                <ComboBoxItem Content="🗄 MAM DB" Tag="MAM"/>
-                                <ComboBoxItem Content="📂 Yayın Arşivi" Tag="ARCHIVE"/>
-                            </ComboBox>
-                            <Button Grid.Column="2" Content="🔄" Style="{StaticResource GhostBtn}" Padding="7,3" ToolTip="Yerel klasörü yenile" Click="BtnRefreshMedia_Click"/>
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MediaDirHeaderText" Text="🔍 Klip Ara (Reji + MAM + Arşiv)" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <ComboBox x:Name="SearchScopeCombo" Grid.Column="1" Style="{StaticResource FieldCombo}" Width="115" Margin="4,0,4,0" SelectionChanged="SearchScope_Changed">
+                                    <ComboBoxItem Content="Tümü (Hepsi)" Tag="ALL" IsSelected="True"/>
+                                    <ComboBoxItem Content="🎬 Reji Hazır" Tag="LOCAL"/>
+                                    <ComboBoxItem Content="🗄 MAM DB" Tag="MAM"/>
+                                    <ComboBoxItem Content="📂 Yayın Arşivi" Tag="ARCHIVE"/>
+                                </ComboBox>
+                                <Button Grid.Column="2" Content="🔄" Style="{StaticResource GhostBtn}" Padding="7,3" ToolTip="Yerel klasörü yenile" Click="BtnRefreshMedia_Click"/>
+                            </Grid>
+
+                            <Grid Grid.Row="1" Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SearchBox" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,5,0"
+                                         ToolTip="Klip adı yazıp Enter'a basın" KeyDown="SearchBox_KeyDown" TextChanged="SearchBox_TextChanged"/>
+                                <Button x:Name="BtnSearchAll" Grid.Column="1" Content="🔎 Ara" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,5" Click="BtnSearchAll_Click"/>
+                            </Grid>
+
+                            <ListBox x:Name="MediaListBox" Grid.Row="2"
+                                     Background="{DynamicResource InputBgBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                     FontSize="11.5"
+                                     MouseDoubleClick="MediaListBox_MouseDoubleClick">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel LastChildFill="True" Margin="2,2" ToolTip="{Binding FullPath}">
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding SourceBadge}" Foreground="{Binding SourceBrush}"
+                                                       FontWeight="Bold" FontSize="10.5" Width="64" VerticalAlignment="Center"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DurationTc}" FontFamily="Consolas"
+                                                       Foreground="#38BDF8" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <Border x:Name="FetchProgressPanel" Grid.Row="3" Visibility="Collapsed"
+                                    Background="{DynamicResource SurfaceAltBrush}" BorderBrush="#0284C7" BorderThickness="1"
+                                    CornerRadius="6" Padding="8,6" Margin="0,6,0,0">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="FetchStatusText" Text="Dosya getiriliyor..." FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Content="✖ İptal" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="6,2" FontSize="10" Margin="6,0,0,0" Click="BtnCancelFetch_Click"/>
+                                    </Grid>
+                                    <ProgressBar x:Name="FetchProgressBar" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="#38BDF8"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Button x:Name="BtnAddMedia" Grid.Row="4" Content="+ Listeye Ekle (Uzak ise 202 ile Getir)" Style="{StaticResource ActionBtn}"
+                                    Background="#2563EB" Margin="0,6,0,0" Click="BtnAddSelectedMedia_Click"/>
                         </Grid>
 
-                        <Grid Grid.Row="1" Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="SearchBox" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,5,0"
-                                     ToolTip="Klip adı yazıp Enter'a basın (Reji + MAM + Yayın Arşivi)" KeyDown="SearchBox_KeyDown" TextChanged="SearchBox_TextChanged"/>
-                            <Button x:Name="BtnSearchAll" Grid.Column="1" Content="🔎 Ara" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,5" Click="BtnSearchAll_Click"/>
-                        </Grid>
-
-                        <ListBox x:Name="MediaListBox" Grid.Row="2"
-                                 Background="{DynamicResource InputBgBrush}"
-                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                                 FontSize="11.5"
-                                 MouseDoubleClick="MediaListBox_MouseDoubleClick">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel LastChildFill="True" Margin="2,2" ToolTip="{Binding FullPath}">
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding SourceBadge}" Foreground="{Binding SourceBrush}"
-                                                   FontWeight="Bold" FontSize="10.5" Width="64" VerticalAlignment="Center"/>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DurationTc}" FontFamily="Consolas"
-                                                   Foreground="#38BDF8" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-
-                        <!-- Fetch Progress Panel (visible when copying from MAM / Yayın Arşivi to D:\Clips4) -->
-                        <Border x:Name="FetchProgressPanel" Grid.Row="3" Visibility="Collapsed"
-                                Background="{DynamicResource SurfaceAltBrush}" BorderBrush="#0284C7" BorderThickness="1"
-                                CornerRadius="6" Padding="8,6" Margin="0,6,0,0">
+                        <!-- SAVED REJI PROGRAMS -->
+                        <Border Grid.Row="1" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="9">
                             <StackPanel>
-                                <Grid Margin="0,0,0,4">
+                                <TextBlock Text="📂 Kayıtlı Reji Programları (Start/Stop/Loop/Trim)" FontWeight="Bold" FontSize="12" Margin="0,0,0,6"/>
+                                <Grid Margin="0,0,0,6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="FetchStatusText" Text="Dosya getiriliyor..." FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="✖ İptal" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="6,2" FontSize="10" Margin="6,0,0,0" Click="BtnCancelFetch_Click"/>
+                                    <TextBox x:Name="ProgramNameBox" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,6,0"
+                                             ToolTip="Program adı (örn: Sabah Haberleri)"/>
+                                    <Button Grid.Column="1" Content="💾 Kaydet" Style="{StaticResource ActionBtn}" Background="#16A34A" Padding="10,5" Click="BtnSaveProgram_Click"/>
                                 </Grid>
-                                <ProgressBar x:Name="FetchProgressBar" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="#38BDF8"/>
+                                <ListBox x:Name="ProgramsListBox" Height="96"
+                                         Background="{DynamicResource InputBgBrush}"
+                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                         FontSize="11.5" Margin="0,0,0,6"
+                                         MouseDoubleClick="ProgramsListBox_MouseDoubleClick"/>
+                                <WrapPanel>
+                                    <Button Content="📂 Yükle" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,5" Margin="0,0,6,0" Click="BtnLoadProgram_Click"/>
+                                    <Button Content="🗑 Sil" Style="{StaticResource GhostBtn}" Padding="10,5" Click="BtnDeleteProgram_Click"/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
-
-                        <Button x:Name="BtnAddMedia" Grid.Row="4" Content="+ Listeye Ekle (Uzak ise Bul &amp; Getir)" Style="{StaticResource ActionBtn}"
-                                Background="#2563EB" Margin="0,6,0,0" Click="BtnAddSelectedMedia_Click"/>
                     </Grid>
-                </Border>
 
-                <!-- 3. SAVED REJI PROGRAMS (Program Bazlı Liste Kaydet / Yükle) -->
-                <Border Grid.Row="2" Style="{StaticResource CardPanel}">
-                    <StackPanel>
-                        <TextBlock Text="📂 Kayıtlı Reji Programları (Liste + Start/Stop/Loop/Trim)" FontWeight="Bold" FontSize="12" Margin="0,0,0,6"/>
-                        <Grid Margin="0,0,0,6">
+                    <!-- PANEL 2: DISK STATUS (D:\Clips4) -->
+                    <ScrollViewer x:Name="PanelDisk" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="💾 Reji Disk Durumu (D:\Clips4)" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,10"/>
+
+                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="DiskDirText" Text="Klasör: D:\Clips4" FontFamily="Consolas" FontSize="11.5" Foreground="#38BDF8"/>
+                                        <TextBlock x:Name="DiskPercentText" Grid.Column="1" Text="%0 dolu" FontWeight="Bold" FontSize="12"/>
+                                    </Grid>
+                                    <ProgressBar x:Name="DiskUsageBar" Height="10" Minimum="0" Maximum="100" Value="0" Foreground="#22C55E" Margin="0,0,0,8"/>
+                                    <TextBlock x:Name="DiskFreeTotalText" Text="Boş: - GB / Toplam: - GB" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="DiskClipCountText" Text="Kayıtlı Reji Klibi: 0 dosya" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="🧹 Kullanılmayan Klipleri Temizle" FontWeight="Bold" FontSize="12.5" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Aktif Reji listesindeki kliplere asla dokunulmaz. Sadece listede olmayan ve 24 saatten eski klipler taranır."
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Content="🔍 Analiz Et (Silmeden Gör)" Style="{StaticResource GhostBtn}" Padding="10,6" Margin="0,0,6,6" Click="BtnDiskDryRun_Click"/>
+                                        <Button Content="🧹 Kullanılmayanları Sil" Style="{StaticResource ActionBtn}" Background="#DC2626" Padding="10,6" Margin="0,0,0,6" Click="BtnDiskCleanNow_Click"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="DiskCleanupResultText" Text="Henüz tarama yapılmadı." FontFamily="Consolas" FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- PANEL 3: TRANSFER STATUS (202 -> 206\Clips4) -->
+                    <Grid x:Name="PanelTransfers" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="ProgramNameBox" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,6,0"
-                                     ToolTip="Program adı girin (örn: Sabah Haberleri)"/>
-                            <Button Grid.Column="1" Content="💾 Kaydet" Style="{StaticResource ActionBtn}" Background="#16A34A" Padding="10,5" Click="BtnSaveProgram_Click"/>
+                            <StackPanel>
+                                <TextBlock Text="🚀 Reji Transfer Durumu (202 → Clips4)" FontWeight="Bold" FontSize="13"/>
+                                <TextBlock x:Name="TransferSummaryText" Text="202 üzerinden bugünkü Reji aktarımları" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="🔄 Yenile" Style="{StaticResource GhostBtn}" Padding="9,4" VerticalAlignment="Center" Click="BtnRefreshTransfers_Click"/>
                         </Grid>
 
-                        <ListBox x:Name="ProgramsListBox" Height="92"
-                                 Background="{DynamicResource InputBgBrush}"
-                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                                 FontSize="11.5" Margin="0,0,0,6"
-                                 MouseDoubleClick="ProgramsListBox_MouseDoubleClick"/>
+                        <DataGrid x:Name="TransfersGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                  Background="{DynamicResource InputBgBrush}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  RowBackground="{DynamicResource SurfaceAltBrush}"
+                                  AlternatingRowBackground="{DynamicResource SurfaceBrush}"
+                                  BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                  GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#2A3954"
+                                  FontSize="11">
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="Padding" Value="6,5"/>
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Durum" Binding="{Binding Status}" Width="78"/>
+                                <DataGridTextColumn Header="Dosya" Binding="{Binding FileName}" Width="*" MinWidth="120"/>
+                                <DataGridTextColumn Header="%" Binding="{Binding ProgressText}" Width="46"/>
+                                <DataGridTextColumn Header="Hız" Binding="{Binding SpeedText}" Width="68"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Grid>
+            </Border>
 
-                        <WrapPanel Orientation="Horizontal">
-                            <Button Content="📂 Programı Yükle" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,5" Margin="0,0,6,0" Click="BtnLoadProgram_Click"/>
-                            <Button Content="🗑 Programı Sil" Style="{StaticResource GhostBtn}" Padding="10,5" Click="BtnDeleteProgram_Click"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
-            </Grid>
+            <!-- RIGHT COLLAPSIBLE ICON RAIL (Click active tab to collapse/expand!) -->
+            <Border Grid.Column="3" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="4" Margin="6,0,0,0">
+                <StackPanel Width="68">
+                    <Button x:Name="RailBtnToggle" Content="▶ Gizle" Style="{StaticResource GhostBtn}"
+                            Padding="4,6" FontSize="10.5" Margin="0,0,0,8" ToolTip="Sağ paneli aç / kapat" Click="RailBtnToggle_Click"/>
+
+                    <Button x:Name="RailBtnPreview" Style="{StaticResource ActionBtn}" Background="#2563EB"
+                            Padding="4,10" Margin="0,0,0,6" Click="RailBtnPreview_Click" ToolTip="Canlı Önizleme &amp; Trim">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="📺" FontSize="16" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Önizleme" FontSize="10" HorizontalAlignment="Center"/>
+                            <TextBlock Text="&amp; Trim" FontSize="9.5" HorizontalAlignment="Center" Opacity="0.85"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="RailBtnSearch" Style="{StaticResource GhostBtn}"
+                            Padding="4,10" Margin="0,0,0,6" Click="RailBtnSearch_Click" ToolTip="Klip Arama &amp; Kayıtlı Programlar">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="🔍" FontSize="16" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Arama" FontSize="10" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Program" FontSize="9.5" HorizontalAlignment="Center" Opacity="0.85"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="RailBtnDisk" Style="{StaticResource GhostBtn}"
+                            Padding="4,10" Margin="0,0,0,6" Click="RailBtnDisk_Click" ToolTip="Reji Disk Durumu (D:\Clips4)">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="💾" FontSize="16" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Disk" FontSize="10" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="RailBtnTransfers" Style="{StaticResource GhostBtn}"
+                            Padding="4,10" Margin="0,0,0,0" Click="RailBtnTransfers_Click" ToolTip="202 Transfer Durumu">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="🚀" FontSize="16" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Transfer" FontSize="10" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!-- FOOTER -->
@@ -400,7 +563,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="FooterText" Grid.Column="0" Text="Hazır — Reji Engine bekleniyor..."
                            FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Grid.Column="1" Margin="10,0,0,0" Text="Space: Play/Take • F5: Yenile • Çift Tıkla: CUE/Ekle"
+                <TextBlock Grid.Column="1" Margin="10,0,0,0" Text="Space: Play/Take • F5: Yenile • Sağ Sekmeler: Aç / Kapat"
                            FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
             </Grid>
         </Border>

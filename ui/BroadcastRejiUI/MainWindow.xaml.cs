@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -12,6 +13,14 @@ using System.Windows.Threading;
 using BroadcastRejiUI.Services;
 
 namespace BroadcastRejiUI;
+
+public sealed class RejiTransferRow
+{
+    public string Status { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string ProgressText { get; set; } = "";
+    public string SpeedText { get; set; } = "";
+}
 
 public sealed class RejiCueItem : INotifyPropertyChanged
 {
@@ -82,10 +91,16 @@ public partial class MainWindow : Window
     private readonly List<SearchResultItem> _localMedia = new();
     private readonly ObservableCollection<SearchResultItem> _filteredMedia = new();
     private readonly ObservableCollection<string> _savedPrograms = new();
+    private readonly ObservableCollection<RejiTransferRow> _transfers = new();
 
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _fetchCts;
     private string _engineClipsDir = @"D:\Clips4";
+    private int _activeRightPanel = 0; // 0=Preview+Trim, 1=Search, 2=Disk, 3=Transfers
+    private bool _rightDrawerOpen = true;
+    private bool _syncingInlineTrim;
+    private long _inlineTrimTotalFrames = 25 * 60;
+    private DateTime _lastTransferPollUtc = DateTime.MinValue;
 
     private bool _pollingStatus;
     private bool _pollingPreview;
@@ -104,6 +119,7 @@ public partial class MainWindow : Window
         CueGrid.ItemsSource = _cues;
         MediaListBox.ItemsSource = _filteredMedia;
         ProgramsListBox.ItemsSource = _savedPrograms;
+        TransfersGrid.ItemsSource = _transfers;
 
         HostBox.Text = _settings.EngineHost;
         PortBox.Text = _settings.EnginePort.ToString();
@@ -225,7 +241,34 @@ public partial class MainWindow : Window
             long totF = GetLong(r, "clip_total_frames");
             long remF = GetLong(r, "clip_remaining_frames");
 
+            MediaDirHeaderText.Text = $"🔍 Klip Ara ({clipsDir})";
+            DiskDirText.Text = $"Klasör: {clipsDir}";
             SubtitleText.Text = $"Stüdyo VTR Kontrol ({_settings.EngineHost}:{_settings.EnginePort} — {clipsDir})";
+
+            if (r.TryGetProperty("system", out var sys))
+            {
+                long freeB = GetLong(sys, "clips_disk_free_bytes");
+                long totalB = GetLong(sys, "clips_disk_total_bytes");
+                if (totalB > 0)
+                {
+                    double freeGb = freeB / (1024.0 * 1024.0 * 1024.0);
+                    double totalGb = totalB / (1024.0 * 1024.0 * 1024.0);
+                    double pctUsed = 100.0 * (1.0 - (double)freeB / totalB);
+                    DiskUsageBar.Value = Math.Clamp(pctUsed, 0, 100);
+                    DiskUsageBar.Foreground = pctUsed > 85
+                        ? new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44))
+                        : new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E));
+                    DiskPercentText.Text = $"%{pctUsed:F0} dolu";
+                    DiskFreeTotalText.Text = $"Boş: {freeGb:F0} GB / Toplam: {totalGb:F0} GB";
+                }
+            }
+            DiskClipCountText.Text = $"Kayıtlı Reji Klibi: {_localMedia.Count} dosya";
+
+            if (_rightDrawerOpen && _activeRightPanel == 3 && (DateTime.UtcNow - _lastTransferPollUtc).TotalSeconds >= 2.5)
+            {
+                _lastTransferPollUtc = DateTime.UtcNow;
+                _ = RefreshTransfersAsync();
+            }
 
             UpdateTally(true, _currentTransport, _currentHoldState);
             ActiveClipTitleText.Text = string.IsNullOrWhiteSpace(activeTitle) ? "Aktif klip yok" : activeTitle;
@@ -274,7 +317,8 @@ public partial class MainWindow : Window
 
     private async Task PollPreviewTickAsync()
     {
-        if (_pollingPreview || !_rpc.IsConnected || PreviewToggleCheck.IsChecked != true) return;
+        if (_pollingPreview || !_rpc.IsConnected || PreviewToggleCheck.IsChecked != true || !_rightDrawerOpen || _activeRightPanel != 0)
+            return;
         _pollingPreview = true;
         try
         {
@@ -593,21 +637,209 @@ public partial class MainWindow : Window
         await RefreshPlaylistAsync();
     }
 
-    private async void BtnTrimSelected_Click(object sender, RoutedEventArgs e)
+    // ===== COLLAPSIBLE RIGHT PANEL NAVIGATION (Önizleme+Trim | Arama | Disk | Transfer) =====
+
+    private void ApplyRightDrawerState()
+    {
+        RightDrawerBorder.Visibility = _rightDrawerOpen ? Visibility.Visible : Visibility.Collapsed;
+        RightSplitter.Visibility = _rightDrawerOpen ? Visibility.Visible : Visibility.Collapsed;
+        RightSplitterCol.Width = _rightDrawerOpen ? new GridLength(6) : new GridLength(0);
+        RightDrawerCol.Width = _rightDrawerOpen ? new GridLength(410) : new GridLength(0);
+        RailBtnToggle.Content = _rightDrawerOpen ? "▶ Gizle" : "◀ Aç";
+
+        PanelPreviewTrim.Visibility = (_rightDrawerOpen && _activeRightPanel == 0) ? Visibility.Visible : Visibility.Collapsed;
+        PanelSearch.Visibility      = (_rightDrawerOpen && _activeRightPanel == 1) ? Visibility.Visible : Visibility.Collapsed;
+        PanelDisk.Visibility        = (_rightDrawerOpen && _activeRightPanel == 2) ? Visibility.Visible : Visibility.Collapsed;
+        PanelTransfers.Visibility   = (_rightDrawerOpen && _activeRightPanel == 3) ? Visibility.Visible : Visibility.Collapsed;
+
+        var activeBg = new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB));
+        var ghostBg = (Brush)Application.Current.Resources["SurfaceAltBrush"];
+        var ghostFg = (Brush)Application.Current.Resources["TextPrimaryBrush"];
+
+        void StyleRail(Button b, bool on)
+        {
+            b.Background = on ? activeBg : ghostBg;
+            b.Foreground = on ? Brushes.White : ghostFg;
+        }
+        StyleRail(RailBtnPreview, _rightDrawerOpen && _activeRightPanel == 0);
+        StyleRail(RailBtnSearch, _rightDrawerOpen && _activeRightPanel == 1);
+        StyleRail(RailBtnDisk, _rightDrawerOpen && _activeRightPanel == 2);
+        StyleRail(RailBtnTransfers, _rightDrawerOpen && _activeRightPanel == 3);
+    }
+
+    private void SelectOrToggleRightPanel(int idx)
+    {
+        if (_rightDrawerOpen && _activeRightPanel == idx)
+        {
+            _rightDrawerOpen = false;
+        }
+        else
+        {
+            _activeRightPanel = idx;
+            _rightDrawerOpen = true;
+            if (idx == 3) _ = RefreshTransfersAsync();
+        }
+        ApplyRightDrawerState();
+    }
+
+    private void RailBtnToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _rightDrawerOpen = !_rightDrawerOpen;
+        ApplyRightDrawerState();
+    }
+
+    private void RailBtnPreview_Click(object sender, RoutedEventArgs e) => SelectOrToggleRightPanel(0);
+    private void RailBtnSearch_Click(object sender, RoutedEventArgs e) => SelectOrToggleRightPanel(1);
+    private void RailBtnDisk_Click(object sender, RoutedEventArgs e) => SelectOrToggleRightPanel(2);
+    private void RailBtnTransfers_Click(object sender, RoutedEventArgs e) => SelectOrToggleRightPanel(3);
+
+    private void BtnOpenTrimPanel_Click(object sender, RoutedEventArgs e)
+    {
+        _activeRightPanel = 0;
+        _rightDrawerOpen = true;
+        ApplyRightDrawerState();
+        SyncInlineTrimFromSelection();
+    }
+
+    private void CueGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) => SyncInlineTrimFromSelection();
+
+    private void SyncInlineTrimFromSelection()
+    {
+        if (CueGrid.SelectedItem is not RejiCueItem row)
+        {
+            InlineTrimTitle.Text = "Listeden bir klip seçin...";
+            return;
+        }
+        InlineTrimTitle.Text = row.Title;
+        _inlineTrimTotalFrames = Math.Max(25, Math.Max(row.OutFrame, row.InFrame + row.DurationFrames));
+        long curIn = Math.Clamp(row.InFrame, 0, _inlineTrimTotalFrames - 1);
+        long curOut = (row.OutFrame > curIn && row.OutFrame <= _inlineTrimTotalFrames) ? row.OutFrame : _inlineTrimTotalFrames;
+
+        _syncingInlineTrim = true;
+        InlineInSlider.Maximum = _inlineTrimTotalFrames;
+        InlineOutSlider.Maximum = _inlineTrimTotalFrames;
+        InlineInSlider.Value = curIn;
+        InlineOutSlider.Value = curOut;
+        InlineInTcBox.Text = TrimDialog.FramesToTc(curIn);
+        InlineOutTcBox.Text = TrimDialog.FramesToTc(curOut);
+        _syncingInlineTrim = false;
+        InlineTrimEffText.Text = $"Etkin Süre: {TrimDialog.FramesToTc(Math.Max(0, curOut - curIn))}";
+    }
+
+    private void InlineTrimSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncingInlineTrim) return;
+        _syncingInlineTrim = true;
+        long i = (long)InlineInSlider.Value;
+        long o = (long)InlineOutSlider.Value;
+        if (o <= i) o = Math.Min(_inlineTrimTotalFrames, i + 25);
+        InlineInSlider.Value = i;
+        InlineOutSlider.Value = o;
+        InlineInTcBox.Text = TrimDialog.FramesToTc(i);
+        InlineOutTcBox.Text = TrimDialog.FramesToTc(o);
+        _syncingInlineTrim = false;
+        InlineTrimEffText.Text = $"Etkin Süre: {TrimDialog.FramesToTc(Math.Max(0, o - i))}";
+    }
+
+    private async void BtnApplyInlineTrim_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
-        long total = Math.Max(row.OutFrame, row.InFrame + row.DurationFrames);
-        if (total <= 0) total = 25 * 60;
-        var dlg = new TrimDialog(row.Title, total, row.InFrame, row.OutFrame) { Owner = this };
-        if (dlg.ShowDialog() != true) return;
-        var resp = await _rpc.CallAsync("playlist.update_item", new
+        long i = Math.Max(0, TrimDialog.ParseTc(InlineInTcBox.Text, (long)InlineInSlider.Value));
+        long o = TrimDialog.ParseTc(InlineOutTcBox.Text, (long)InlineOutSlider.Value);
+        if (o <= i)
         {
-            item_id = row.Id,
-            in_frame = dlg.ResultInFrame,
-            out_frame = dlg.ResultOutFrame
-        });
-        SetFooter(resp.Ok ? $"Trim kaydedildi: {row.Title}" : $"Trim hatası: {resp.Error}");
+            MessageBox.Show("OUT noktası IN noktasından büyük olmalıdır.", "Geçersiz Trim", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var resp = await _rpc.CallAsync("playlist.update_item", new { item_id = row.Id, in_frame = i, out_frame = o });
+        SetFooter(resp.Ok ? $"Trim uygulandı: {row.Title} ({TrimDialog.FramesToTc(i)}–{TrimDialog.FramesToTc(o)})" : $"Trim hatası: {resp.Error}");
         await RefreshPlaylistAsync();
+    }
+
+    private async void BtnResetInlineTrim_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
+        var resp = await _rpc.CallAsync("playlist.update_item", new { item_id = row.Id, in_frame = 0L, out_frame = _inlineTrimTotalFrames });
+        SetFooter(resp.Ok ? $"Trim sıfırlandı: {row.Title}" : $"Hata: {resp.Error}");
+        await RefreshPlaylistAsync();
+        SyncInlineTrimFromSelection();
+    }
+
+    // ===== DISK CLEANUP & 202 TRANSFER STATUS =====
+
+    private async void BtnDiskDryRun_Click(object sender, RoutedEventArgs e) => await RunDiskCleanupAsync(dryRun: true);
+    private async void BtnDiskCleanNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show("Aktif Reji listesinde olmayan ve 24 saatten eski klipler D:\\Clips4 içinden silinsin mi?",
+            "Disk Temizle", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        await RunDiskCleanupAsync(dryRun: false);
+    }
+
+    private async Task RunDiskCleanupAsync(bool dryRun)
+    {
+        if (!_rpc.IsConnected) return;
+        var resp = await _rpc.CallAsync("clips.cleanup_unused", new { min_age_hours = 24, dry_run = dryRun }, timeoutMs: 30000);
+        if (!resp.Ok) { DiskCleanupResultText.Text = $"Hata: {resp.Error}"; return; }
+        var r = resp.Result;
+        long scanned = GetLong(r, "total_scanned");
+        long prot = GetLong(r, "protected_count");
+        long cand = GetLong(r, "candidate_count");
+        long del = GetLong(r, "deleted_count");
+        double candGb = r.TryGetProperty("candidate_gb", out var cg) && cg.TryGetDouble(out double v1) ? v1 : 0;
+        double freedGb = r.TryGetProperty("freed_gb", out var fg) && fg.TryGetDouble(out double v2) ? v2 : 0;
+
+        DiskCleanupResultText.Text = dryRun
+            ? $"[ÖNİZLEME] Taranan: {scanned} | Korumalı: {prot} | Silinebilir: {cand} dosya ({candGb:F2} GB)"
+            : $"[TEMİZLENDİ] Silinen: {del} dosya | Boşaltılan alan: {freedGb:F2} GB";
+        if (!dryRun) await RefreshMediaLibraryAsync();
+    }
+
+    private async void BtnRefreshTransfers_Click(object sender, RoutedEventArgs e) => await RefreshTransfersAsync();
+
+    private async Task RefreshTransfersAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_settings.OrchestratorProxyUrl) || string.IsNullOrWhiteSpace(_settings.OrchestratorApiKey))
+        {
+            TransferSummaryText.Text = "202 Proxy / API anahtarı ayarlı değil";
+            return;
+        }
+        try
+        {
+            using var http = new HttpClient
+            {
+                BaseAddress = new Uri(_settings.OrchestratorProxyUrl.TrimEnd('/') + "/"),
+                Timeout = TimeSpan.FromSeconds(5)
+            };
+            http.DefaultRequestHeaders.Add("X-API-Key", _settings.OrchestratorApiKey.Trim());
+            string bdate = DateTime.Now.ToString("yyyy-MM-dd");
+            using var resp = await http.GetAsync(
+                $"api/v1/transfers?broadcast_date={Uri.EscapeDataString(bdate)}&channel_code={Uri.EscapeDataString(_settings.RejiChannelCode)}");
+            if (!resp.IsSuccessStatusCode) return;
+
+            string raw = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(raw);
+            _transfers.Clear();
+            if (doc.RootElement.TryGetProperty("jobs", out var jobs) && jobs.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var j in jobs.EnumerateArray())
+                {
+                    double pct = j.TryGetProperty("progress_pct", out var p) && p.TryGetDouble(out double pv) ? pv : 0;
+                    double spd = j.TryGetProperty("speed_mbps", out var s) && s.TryGetDouble(out double sv) ? sv : 0;
+                    _transfers.Add(new RejiTransferRow
+                    {
+                        Status = GetStr(j, "status", "-"),
+                        FileName = GetStr(j, "target_file_name", "-"),
+                        ProgressText = $"{pct:F0}%",
+                        SpeedText = spd > 0.1 ? $"{spd:F1} MB/s" : "-"
+                    });
+                }
+            }
+            TransferSummaryText.Text = $"Bugünkü Reji aktarımları: {_transfers.Count} kayıt ({DateTime.Now:HH:mm:ss})";
+        }
+        catch (Exception ex)
+        {
+            TransferSummaryText.Text = $"202 bağlantı hatası: {ex.Message}";
+        }
     }
 
     private async void BtnDeleteSelected_Click(object sender, RoutedEventArgs e)
