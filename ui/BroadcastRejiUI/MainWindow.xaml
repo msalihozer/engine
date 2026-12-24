@@ -281,7 +281,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 2. MEDIA SEARCH & ADD (D:\Clips4) -->
+                <!-- 2. MULTI-SOURCE MEDIA SEARCH & AUTO-FETCH (Clips4 + MAM + Yayın Arşivi) -->
                 <Border Grid.Row="1" Style="{StaticResource CardPanel}" Margin="0,0,0,8">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -290,19 +290,34 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="MediaDirHeaderText" Text="🔍 Klip Ara &amp; Ekle (D:\Clips4)" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Content="🔄" Style="{StaticResource GhostBtn}" Padding="7,3" ToolTip="Klip listesini yenile" Click="BtnRefreshMedia_Click"/>
+                            <TextBlock x:Name="MediaDirHeaderText" Text="🔍 Klip Ara (Reji + MAM + Arşiv)" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <ComboBox x:Name="SearchScopeCombo" Grid.Column="1" Style="{StaticResource FieldCombo}" Width="118" Margin="4,0,4,0" SelectionChanged="SearchScope_Changed">
+                                <ComboBoxItem Content="Tümü (Hepsi)" Tag="ALL" IsSelected="True"/>
+                                <ComboBoxItem Content="🎬 Reji Hazır" Tag="LOCAL"/>
+                                <ComboBoxItem Content="🗄 MAM DB" Tag="MAM"/>
+                                <ComboBoxItem Content="📂 Yayın Arşivi" Tag="ARCHIVE"/>
+                            </ComboBox>
+                            <Button Grid.Column="2" Content="🔄" Style="{StaticResource GhostBtn}" Padding="7,3" ToolTip="Yerel klasörü yenile" Click="BtnRefreshMedia_Click"/>
                         </Grid>
 
-                        <TextBox x:Name="SearchBox" Grid.Row="1" Style="{StaticResource FieldBox}" Margin="0,0,0,6"
-                                 ToolTip="Klip adı yazın..." TextChanged="SearchBox_TextChanged"/>
+                        <Grid Grid.Row="1" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="SearchBox" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,5,0"
+                                     ToolTip="Klip adı yazıp Enter'a basın (Reji + MAM + Yayın Arşivi)" KeyDown="SearchBox_KeyDown" TextChanged="SearchBox_TextChanged"/>
+                            <Button x:Name="BtnSearchAll" Grid.Column="1" Content="🔎 Ara" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,5" Click="BtnSearchAll_Click"/>
+                        </Grid>
 
                         <!-- Default Start/End mode for newly added clips -->
                         <UniformGrid Grid.Row="2" Columns="2" Margin="0,0,0,6">
@@ -332,16 +347,35 @@
                                  MouseDoubleClick="MediaListBox_MouseDoubleClick">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <DockPanel LastChildFill="True" Margin="2,2">
+                                    <DockPanel LastChildFill="True" Margin="2,2" ToolTip="{Binding FullPath}">
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding SourceBadge}" Foreground="{Binding SourceBrush}"
+                                                   FontWeight="Bold" FontSize="10.5" Width="64" VerticalAlignment="Center"/>
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding DurationTc}" FontFamily="Consolas"
-                                                   Foreground="#38BDF8" FontSize="11" Margin="8,0,0,0"/>
-                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis"/>
+                                                   Foreground="#38BDF8" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                     </DockPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
 
-                        <Button Grid.Row="4" Content="+ Seçili Klibi Listeye Ekle" Style="{StaticResource ActionBtn}"
+                        <!-- Fetch Progress Panel (visible when copying from MAM / Yayın Arşivi to D:\Clips4) -->
+                        <Border x:Name="FetchProgressPanel" Grid.Row="4" Visibility="Collapsed"
+                                Background="{DynamicResource SurfaceAltBrush}" BorderBrush="#0284C7" BorderThickness="1"
+                                CornerRadius="6" Padding="8,6" Margin="0,6,0,0">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="FetchStatusText" Text="Dosya getiriliyor..." FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="✖ İptal" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="6,2" FontSize="10" Margin="6,0,0,0" Click="BtnCancelFetch_Click"/>
+                                </Grid>
+                                <ProgressBar x:Name="FetchProgressBar" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="#38BDF8"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Button x:Name="BtnAddMedia" Grid.Row="5" Content="+ Listeye Ekle (Uzak ise Bul &amp; Getir)" Style="{StaticResource ActionBtn}"
                                 Background="#2563EB" Margin="0,6,0,0" Click="BtnAddSelectedMedia_Click"/>
                     </Grid>
                 </Border>

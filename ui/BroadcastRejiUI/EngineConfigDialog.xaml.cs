@@ -8,21 +8,32 @@ namespace BroadcastRejiUI;
 public partial class EngineConfigDialog : Window
 {
     private readonly RejiRpcClient _rpc;
+    private readonly RejiSettings _settings;
 
-    public EngineConfigDialog(RejiRpcClient rpc)
+    public EngineConfigDialog(RejiRpcClient rpc, RejiSettings settings)
     {
         InitializeComponent();
         _rpc = rpc;
+        _settings = settings;
+        TargetShareBox.Text = _settings.RejiTargetShareUnc;
+        ArchiveRootBox.Text = _settings.ArchiveShareRoot;
+        MamRootBox.Text = _settings.MamShareRoot;
+        MamServerBox.Text = _settings.MamServer;
+        MamDbBox.Text = _settings.MamDatabase;
         Loaded += async (_, _) => await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
+        if (!_rpc.IsConnected)
+        {
+            CfgFilePathText.Text = "Yapılandırma: Engine bağlı değil (sadece Arşiv/MAM yolları düzenlenebilir)";
+            return;
+        }
         var resp = await _rpc.CallAsync("system.get_engine_config");
         if (!resp.Ok)
         {
-            MessageBox.Show($"Engine ayarları okunamadı:\n{resp.Error}", "Hata", MessageBoxButton.OK, MessageBoxImage.Error);
-            Close();
+            CfgFilePathText.Text = $"Engine ayarları okunamadı: {resp.Error}";
             return;
         }
         var c = resp.Result;
@@ -43,6 +54,20 @@ public partial class EngineConfigDialog : Window
 
     private async void SaveBtn_Click(object sender, RoutedEventArgs e)
     {
+        _settings.RejiTargetShareUnc = TargetShareBox.Text.Trim();
+        _settings.ArchiveShareRoot = ArchiveRootBox.Text.Trim();
+        _settings.MamShareRoot = MamRootBox.Text.Trim();
+        _settings.MamServer = MamServerBox.Text.Trim();
+        _settings.MamDatabase = MamDbBox.Text.Trim();
+        _settings.Save();
+
+        if (!_rpc.IsConnected)
+        {
+            MessageBox.Show("Arşiv/MAM ayarları yerel olarak kaydedildi.", "Kaydedildi", MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogResult = true;
+            return;
+        }
+
         var payload = new
         {
             node_id = NodeIdBox.Text.Trim(),

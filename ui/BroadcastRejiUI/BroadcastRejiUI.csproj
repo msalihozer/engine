@@ -16,6 +16,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="..\BroadcastControlUI\Assets\hd_ctrl.ico" Link="Assets\reji.ico" />
   </ItemGroup>
 

@@ -14,6 +14,15 @@ public sealed class RejiSettings
     public bool IsDarkTheme { get; set; } = true;
     public string ProgramsDirectory { get; set; } = "";
 
+    // MAM SQL & Yayın Arşivi arama + Reji hedef paylaşım ayarları
+    public string MamServer { get; set; } = "192.168.3.254";
+    public string MamDatabase { get; set; } = "LIBEROMAMSK";
+    public string MamUser { get; set; } = "semerkand";
+    public string MamPassword { get; set; } = "Passw0rd*";
+    public string ArchiveShareRoot { get; set; } = @"\\172.30.6.70\tv_yayin_arsiv";
+    public string MamShareRoot { get; set; } = @"\\172.30.6.70\tv_mam";
+    public string RejiTargetShareUnc { get; set; } = @"\\192.168.3.206\Clips4";
+
     public static string AppDir
     {
         get

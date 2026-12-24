@@ -70,25 +70,22 @@ public sealed class RejiCueItem : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-public sealed class MediaFileItem
-{
-    public string FileName { get; set; } = "";
-    public string FullPath { get; set; } = "";
-    public long DurationFrames { get; set; }
-    public string DurationTc { get; set; } = "00:00:00:00";
-}
-
 public partial class MainWindow : Window
 {
     private readonly RejiRpcClient _rpc = new();
+    private readonly RejiArchiveSearchService _archiveSearch = new();
     private readonly RejiSettings _settings;
     private readonly DispatcherTimer _statusTimer;
     private readonly DispatcherTimer _previewTimer;
 
     private readonly ObservableCollection<RejiCueItem> _cues = new();
-    private readonly List<MediaFileItem> _allMedia = new();
-    private readonly ObservableCollection<MediaFileItem> _filteredMedia = new();
+    private readonly List<SearchResultItem> _localMedia = new();
+    private readonly ObservableCollection<SearchResultItem> _filteredMedia = new();
     private readonly ObservableCollection<string> _savedPrograms = new();
+
+    private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _fetchCts;
+    private string _engineClipsDir = @"D:\Clips4";
 
     private bool _pollingStatus;
     private bool _pollingPreview;
@@ -225,11 +222,11 @@ public partial class MainWindow : Window
             string activeId = GetStr(r, "active_item_id", "");
             string activeTitle = GetStr(r, "active_item_title", "");
             string clipsDir = GetStr(r, "clips_directory", @"D:\Clips4");
+            _engineClipsDir = clipsDir;
             long curF = GetLong(r, "clip_current_frame");
             long totF = GetLong(r, "clip_total_frames");
             long remF = GetLong(r, "clip_remaining_frames");
 
-            MediaDirHeaderText.Text = $"🔍 Klip Ara & Ekle ({clipsDir})";
             SubtitleText.Text = $"Stüdyo VTR Kontrol ({_settings.EngineHost}:{_settings.EnginePort} — {clipsDir})";
 
             UpdateTally(true, _currentTransport, _currentHoldState);
@@ -363,30 +360,63 @@ public partial class MainWindow : Window
         if (!resp.Ok || !resp.Result.TryGetProperty("clips", out var arr) || arr.ValueKind != JsonValueKind.Array)
             return;
 
-        _allMedia.Clear();
+        _localMedia.Clear();
         foreach (var c in arr.EnumerateArray())
         {
             long dur = GetLong(c, "duration_frames");
-            _allMedia.Add(new MediaFileItem
+            string fn = GetStr(c, "file_name");
+            _localMedia.Add(new SearchResultItem
             {
-                FileName = GetStr(c, "file_name"),
+                FileName = fn,
+                DisplayTitle = Path.GetFileNameWithoutExtension(fn),
                 FullPath = GetStr(c, "file_path"),
+                SourceKind = "LOCAL",
+                SourceBadge = "🎬 Reji",
                 DurationFrames = dur,
                 DurationTc = TrimDialog.FramesToTc(dur)
             });
         }
-        ApplyMediaFilter();
+        if (string.IsNullOrWhiteSpace(SearchBox.Text))
+        {
+            _filteredMedia.Clear();
+            foreach (var m in _localMedia) _filteredMedia.Add(m);
+        }
     }
 
-    private void ApplyMediaFilter()
+    private async Task ExecuteSearchAsync()
     {
-        if (MediaListBox == null) return;
+        if (MediaListBox == null || SearchBox == null || SearchScopeCombo == null) return;
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+        var ct = _searchCts.Token;
+
         string q = (SearchBox.Text ?? "").Trim();
-        _filteredMedia.Clear();
-        foreach (var m in _allMedia)
+        string scope = GetComboTag(SearchScopeCombo, "ALL");
+
+        if (string.IsNullOrWhiteSpace(q))
         {
-            if (string.IsNullOrEmpty(q) || m.FileName.Contains(q, StringComparison.OrdinalIgnoreCase))
-                _filteredMedia.Add(m);
+            _filteredMedia.Clear();
+            if (scope is "ALL" or "LOCAL")
+            {
+                foreach (var m in _localMedia) _filteredMedia.Add(m);
+            }
+            return;
+        }
+
+        BtnSearchAll.IsEnabled = false;
+        SetFooter($"Aranıyor ({scope}): '{q}' (Reji + MAM + Yayın Arşivi)...");
+        try
+        {
+            var results = await _archiveSearch.SearchAllAsync(q, scope, _localMedia, _settings, ct);
+            if (ct.IsCancellationRequested) return;
+            _filteredMedia.Clear();
+            foreach (var r in results) _filteredMedia.Add(r);
+            SetFooter($"Arama tamamlandı: {results.Count} klip bulundu ('{q}').");
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            BtnSearchAll.IsEnabled = true;
         }
     }
 
@@ -600,29 +630,116 @@ public partial class MainWindow : Window
         SetFooter("Reji listesi temizlendi.");
     }
 
-    // ===== MEDIA SEARCH & ADD =====
+    // ===== MEDIA SEARCH & AUTO-FETCH ("BUL VE GETİR") =====
 
     private async void BtnAddSelectedMedia_Click(object sender, RoutedEventArgs e) => await AddSelectedMediaAsync();
     private async void MediaListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedMediaAsync();
 
     private async Task AddSelectedMediaAsync()
     {
-        if (!_rpc.IsConnected || MediaListBox.SelectedItem is not MediaFileItem m) return;
+        if (!_rpc.IsConnected)
+        {
+            MessageBox.Show("Önce Reji Engine'e bağlanın.", "Bağlantı Yok", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (MediaListBox.SelectedItem is not SearchResultItem m) return;
+
+        string targetPath = m.FullPath;
+
+        // If the clip is in MAM or Yayın Arşivi (not yet in D:\Clips4), automatically fetch it to D:\Clips4!
+        if (!m.IsLocalReady)
+        {
+            var existingLocal = _localMedia.FirstOrDefault(x =>
+                string.Equals(x.FileName, m.FileName, StringComparison.OrdinalIgnoreCase));
+
+            if (existingLocal != null)
+            {
+                targetPath = existingLocal.FullPath;
+            }
+            else
+            {
+                _fetchCts?.Cancel();
+                _fetchCts = new CancellationTokenSource();
+                FetchProgressPanel.Visibility = Visibility.Visible;
+                FetchProgressBar.Value = 0;
+                FetchStatusText.Text = $"{m.FileName} kaynağından aranıyor...";
+                BtnAddMedia.IsEnabled = false;
+
+                var prog = new Progress<(int Percent, double SpeedMBps, string Status)>(p =>
+                {
+                    FetchProgressBar.Value = p.Percent;
+                    FetchStatusText.Text = p.Status;
+                });
+
+                var fetchRes = await RejiArchiveSearchService.FetchToRejiClipsAsync(
+                    m, _engineClipsDir, _settings, prog, _fetchCts.Token);
+
+                FetchProgressPanel.Visibility = Visibility.Collapsed;
+                BtnAddMedia.IsEnabled = true;
+
+                if (!fetchRes.Ok)
+                {
+                    MessageBox.Show(fetchRes.Error, "Dosya Getirilemedi", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    SetFooter(fetchRes.Error);
+                    return;
+                }
+
+                targetPath = fetchRes.EngineLocalPath;
+                await RefreshMediaLibraryAsync();
+            }
+        }
+
         string sm = GetComboTag(DefaultStartCombo, "hold_first");
         string em = GetComboTag(DefaultEndCombo, "hold_last");
         var resp = await _rpc.CallAsync("playlist.add_clip", new
         {
-            path = m.FullPath,
-            title = Path.GetFileNameWithoutExtension(m.FileName),
+            path = targetPath,
+            title = string.IsNullOrWhiteSpace(m.DisplayTitle) ? Path.GetFileNameWithoutExtension(m.FileName) : m.DisplayTitle,
             start_mode = sm,
             end_mode = em,
             loop = em == "loop"
         });
-        SetFooter(resp.Ok ? $"Eklendi: {m.FileName}" : $"Ekleme hatası: {resp.Error}");
+        SetFooter(resp.Ok ? $"Listeye eklendi: {m.FileName}" : $"Ekleme hatası: {resp.Error}");
         await RefreshPlaylistAsync();
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyMediaFilter();
+    private void BtnCancelFetch_Click(object sender, RoutedEventArgs e)
+    {
+        _fetchCts?.Cancel();
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        // Fast local instant filter while typing; press Enter or 'Ara' for full MAM + Yayın Arşivi search
+        if (SearchScopeCombo == null || MediaListBox == null) return;
+        string scope = GetComboTag(SearchScopeCombo, "ALL");
+        string q = (SearchBox.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(q) || scope == "LOCAL")
+        {
+            _filteredMedia.Clear();
+            foreach (var m in _localMedia)
+            {
+                if (string.IsNullOrEmpty(q) || m.FileName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                    _filteredMedia.Add(m);
+            }
+        }
+    }
+
+    private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await ExecuteSearchAsync();
+        }
+    }
+
+    private async void BtnSearchAll_Click(object sender, RoutedEventArgs e) => await ExecuteSearchAsync();
+    private async void SearchScope_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        await ExecuteSearchAsync();
+    }
     private async void BtnRefreshMedia_Click(object sender, RoutedEventArgs e) => await RefreshMediaLibraryAsync();
 
     private void DefaultMode_Changed(object sender, SelectionChangedEventArgs e)
@@ -758,12 +875,7 @@ public partial class MainWindow : Window
 
     private void BtnEngineConfig_Click(object sender, RoutedEventArgs e)
     {
-        if (!_rpc.IsConnected)
-        {
-            MessageBox.Show("Önce Reji Engine'e bağlanın.", "Bağlantı Yok", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        var dlg = new EngineConfigDialog(_rpc) { Owner = this };
+        var dlg = new EngineConfigDialog(_rpc, _settings) { Owner = this };
         dlg.ShowDialog();
     }
 

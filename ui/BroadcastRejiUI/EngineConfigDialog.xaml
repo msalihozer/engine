@@ -1,8 +1,8 @@
 <Window x:Class="BroadcastRejiUI.EngineConfigDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Reji Engine &amp; SDI Ayarları (Sunucu Taşıma / Değiştirme)"
-        Width="560" Height="450"
+        Title="Reji Engine, SDI &amp; Arşiv/MAM Ayarları"
+        Width="600" Height="560"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResize"
         Background="{DynamicResource AppBgBrush}"
@@ -64,6 +64,37 @@
                     <CheckBox x:Name="SharedCardCheck" Content="Ortak Kart Modu (206'da HD+WAY+Reji için açık)" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,14,6"/>
                     <CheckBox x:Name="ClockMasterCheck" Content="Kart Saat Master (Ayrı PC'de açık, 206'da kapalı)" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
                 </WrapPanel>
+
+                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,4,0,10" Padding="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Arama &amp; Dosya Getirme Yolları (Yayın Arşivi / MAM → Reji)" FontWeight="Bold" FontSize="12.5" Margin="0,0,0,8"/>
+
+                        <TextBlock Text="Reji Hedef Ağ Paylaşımı (Controller'dan kopyalama hedefi)" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                        <TextBox x:Name="TargetShareBox" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
+
+                        <UniformGrid Columns="2" Margin="0,0,0,8">
+                            <StackPanel Margin="0,0,6,0">
+                                <TextBlock Text="Yayın Arşivi Paylaşımı" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBox x:Name="ArchiveRootBox" Style="{StaticResource FieldBox}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="TV MAM Paylaşımı" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBox x:Name="MamRootBox" Style="{StaticResource FieldBox}"/>
+                            </StackPanel>
+                        </UniformGrid>
+
+                        <UniformGrid Columns="2">
+                            <StackPanel Margin="0,0,6,0">
+                                <TextBlock Text="MAM SQL Sunucu IP" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBox x:Name="MamServerBox" Style="{StaticResource FieldBox}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="MAM Veritabanı" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBox x:Name="MamDbBox" Style="{StaticResource FieldBox}"/>
+                            </StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
 
                 <TextBlock Text="* Klip klasörü anında değişir. SDI kanalı veya Port değişikliği sonrası Reji Engine servisinin yeniden başlatılması gerekir."
                            FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
