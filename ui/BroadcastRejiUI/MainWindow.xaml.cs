@@ -32,8 +32,20 @@ public sealed class RejiCueItem : INotifyPropertyChanged
     public long OutFrame { get; set; } = -1;
     public long DurationFrames { get; set; }
     public string DurationTc { get; set; } = "00:00:00:00";
-    public string State { get; set; } = "READY";
-    public string HoldState { get; set; } = "";
+    private string _state = "READY";
+    public string State
+    {
+        get => _state;
+        set { if (_state == value) return; _state = value; OnPropertyChanged(nameof(State)); OnPropertyChanged(nameof(StatusBadge)); OnPropertyChanged(nameof(StatusBrush)); }
+    }
+
+    private string _holdState = "";
+    public string HoldState
+    {
+        get => _holdState;
+        set { if (_holdState == value) return; _holdState = value; OnPropertyChanged(nameof(HoldState)); OnPropertyChanged(nameof(StatusBadge)); OnPropertyChanged(nameof(StatusBrush)); }
+    }
+
     public bool Loop { get; set; }
 
     private string _startMode = "none"; // "none" | "hold_first" | "start" | "loop"
@@ -489,49 +501,79 @@ public partial class MainWindow : Window
         if (!resp.Ok || !resp.Result.TryGetProperty("items", out var arr) || arr.ValueKind != JsonValueKind.Array)
             return;
 
-        string? selectedId = (CueGrid.SelectedItem as RejiCueItem)?.Id;
+        var incoming = new List<RejiCueItem>();
+        int idx = 1;
+        foreach (var it in arr.EnumerateArray())
         {
-            _cues.Clear();
-            int idx = 1;
-            foreach (var it in arr.EnumerateArray())
+            string id = GetStr(it, "id");
+            string st = GetStr(it, "state", "READY");
+            string rawStart = GetStr(it, "start_mode", "auto");
+            string rawEnd = GetStr(it, "end_mode", GetBool(it, "loop") ? "loop" : "next");
+            string uiStart = rawStart == "hold_first"
+                ? "hold_first"
+                : (_explicitStartOnIds.Contains(id) ? "start" : "none");
+            string uiEnd = rawEnd switch
             {
-                string id = GetStr(it, "id");
-                string st = GetStr(it, "state", "READY");
-                string rawStart = GetStr(it, "start_mode", "auto");
-                string rawEnd = GetStr(it, "end_mode", GetBool(it, "loop") ? "loop" : "next");
-                string uiStart = rawStart == "hold_first"
-                    ? "hold_first"
-                    : (_explicitStartOnIds.Contains(id) ? "start" : "none");
-                string uiEnd = rawEnd switch
-                {
-                    "hold_last" => "hold_last",
-                    "loop" => "loop",
-                    "stop" => "stop",
-                    _ => _explicitEndStartIds.Contains(id) ? "start" : "none"
-                };
+                "hold_last" => "hold_last",
+                "loop" => "loop",
+                "stop" => "stop",
+                _ => _explicitEndStartIds.Contains(id) ? "start" : "none"
+            };
 
-                var row = new RejiCueItem
-                {
-                    Index = idx++,
-                    Id = id,
-                    Title = GetStr(it, "title"),
-                    FilePath = GetStr(it, "file_path"),
-                    InFrame = GetLong(it, "in_frame"),
-                    OutFrame = GetLong(it, "out_frame", -1),
-                    DurationFrames = GetLong(it, "duration_frames"),
-                    DurationTc = GetStr(it, "duration_tc", "00:00:00:00"),
-                    State = st,
-                    HoldState = (id == _activeItemId) ? _currentHoldState : "",
-                    Loop = GetBool(it, "loop"),
-                    StartMode = uiStart,
-                    EndMode = uiEnd
-                };
-                _cues.Add(row);
-            }
-            if (selectedId != null)
+            incoming.Add(new RejiCueItem
             {
-                CueGrid.SelectedItem = _cues.FirstOrDefault(x => x.Id == selectedId);
+                Index = idx++,
+                Id = id,
+                Title = GetStr(it, "title"),
+                FilePath = GetStr(it, "file_path"),
+                InFrame = GetLong(it, "in_frame"),
+                OutFrame = GetLong(it, "out_frame", -1),
+                DurationFrames = GetLong(it, "duration_frames"),
+                DurationTc = GetStr(it, "duration_tc", "00:00:00:00"),
+                State = st,
+                HoldState = (id == _activeItemId) ? _currentHoldState : "",
+                Loop = GetBool(it, "loop"),
+                StartMode = uiStart,
+                EndMode = uiEnd
+            });
+        }
+
+        // In-place update when order/IDs match -> ZERO selection flicker or gray-out!
+        bool sameStructure = incoming.Count == _cues.Count;
+        if (sameStructure)
+        {
+            for (int i = 0; i < incoming.Count; i++)
+            {
+                if (_cues[i].Id != incoming[i].Id ||
+                    _cues[i].InFrame != incoming[i].InFrame ||
+                    _cues[i].OutFrame != incoming[i].OutFrame ||
+                    _cues[i].DurationFrames != incoming[i].DurationFrames)
+                {
+                    sameStructure = false;
+                    break;
+                }
             }
+        }
+
+        if (sameStructure)
+        {
+            for (int i = 0; i < incoming.Count; i++)
+            {
+                _cues[i].State = incoming[i].State;
+                _cues[i].HoldState = incoming[i].HoldState;
+                _cues[i].Loop = incoming[i].Loop;
+                if (_cues[i].StartMode != incoming[i].StartMode) _cues[i].StartMode = incoming[i].StartMode;
+                if (_cues[i].EndMode != incoming[i].EndMode) _cues[i].EndMode = incoming[i].EndMode;
+            }
+            return;
+        }
+
+        string? selectedId = (CueGrid.SelectedItem as RejiCueItem)?.Id;
+        _cues.Clear();
+        foreach (var row in incoming) _cues.Add(row);
+        if (selectedId != null)
+        {
+            CueGrid.SelectedItem = _cues.FirstOrDefault(x => x.Id == selectedId);
         }
     }
 
@@ -732,12 +774,11 @@ public partial class MainWindow : Window
     private async void RowStartIconBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected || sender is not Button btn || btn.DataContext is not RejiCueItem row) return;
-        // Cycle: none -> hold_first (STOP) -> loop (LOOP) -> start (START) -> none
+        // Cycle: none -> hold_first (STOP: ilk karede dur) -> start (START: direkt başla) -> none
         string next = row.StartMode switch
         {
             "none" => "hold_first",
-            "hold_first" => "loop",
-            "loop" => "start",
+            "hold_first" => "start",
             _ => "none"
         };
         await ApplyRowStartModeAsync(row, next);
