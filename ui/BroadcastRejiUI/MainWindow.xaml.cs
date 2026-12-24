@@ -36,19 +36,143 @@ public sealed class RejiCueItem : INotifyPropertyChanged
     public string HoldState { get; set; } = "";
     public bool Loop { get; set; }
 
-    private string _startMode = "auto";
+    private string _startMode = "none"; // "none" | "hold_first" | "start" | "loop"
     public string StartMode
     {
         get => _startMode;
-        set { _startMode = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StartMode))); }
+        set
+        {
+            _startMode = value;
+            OnPropertyChanged(nameof(StartMode));
+            OnPropertyChanged(nameof(StartIconGlyph));
+            OnPropertyChanged(nameof(StartIconLabel));
+            OnPropertyChanged(nameof(StartIconBg));
+            OnPropertyChanged(nameof(StartIconBorder));
+            OnPropertyChanged(nameof(StartIconFg));
+            OnPropertyChanged(nameof(StartIconTooltip));
+        }
     }
 
-    private string _endMode = "next";
+    private string _endMode = "none"; // "none" | "hold_last" | "loop" | "start" | "stop"
     public string EndMode
     {
         get => _endMode;
-        set { _endMode = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EndMode))); }
+        set
+        {
+            _endMode = value;
+            OnPropertyChanged(nameof(EndMode));
+            OnPropertyChanged(nameof(EndIconGlyph));
+            OnPropertyChanged(nameof(EndIconLabel));
+            OnPropertyChanged(nameof(EndIconBg));
+            OnPropertyChanged(nameof(EndIconBorder));
+            OnPropertyChanged(nameof(EndIconFg));
+            OnPropertyChanged(nameof(EndIconTooltip));
+        }
     }
+
+    public string StartIconGlyph => StartMode switch
+    {
+        "hold_first" => "⏹",
+        "loop" => "🔁",
+        "start" => "▶",
+        _ => ""
+    };
+
+    public string StartIconLabel => StartMode switch
+    {
+        "hold_first" => "STOP",
+        "loop" => "LOOP",
+        "start" => "START",
+        _ => ""
+    };
+
+    public Brush StartIconBg => StartMode switch
+    {
+        "hold_first" => new SolidColorBrush(Color.FromArgb(0x38, 0xEF, 0x44, 0x44)),
+        "loop" => new SolidColorBrush(Color.FromArgb(0x38, 0xA8, 0x55, 0xF7)),
+        "start" => new SolidColorBrush(Color.FromArgb(0x38, 0x22, 0xC5, 0x5E)),
+        _ => Brushes.Transparent
+    };
+
+    public Brush StartIconBorder => StartMode switch
+    {
+        "hold_first" => new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)),
+        "loop" => new SolidColorBrush(Color.FromRgb(0xA8, 0x55, 0xF7)),
+        "start" => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)),
+        _ => new SolidColorBrush(Color.FromArgb(0x30, 0x94, 0xA3, 0xB8))
+    };
+
+    public Brush StartIconFg => StartMode switch
+    {
+        "hold_first" => new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5)),
+        "loop" => new SolidColorBrush(Color.FromRgb(0xD8, 0xB4, 0xFE)),
+        "start" => new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC)),
+        _ => Brushes.Transparent
+    };
+
+    public string StartIconTooltip => StartMode switch
+    {
+        "hold_first" => "ÖNCE: STOP — Klibin ilk karesinde durur (tıkla: değiştir, sağ tık: temizle)",
+        "loop" => "ÖNCE: LOOP — Klibi döngü modunda açar (tıkla: değiştir, sağ tık: temizle)",
+        "start" => "ÖNCE: START — Sırası gelince doğrudan oynatır (tıkla: değiştir, sağ tık: temizle)",
+        _ => "ÖNCE: Yok (STOP / LOOP / START eklemek için tıklayın)"
+    };
+
+    public string EndIconGlyph => EndMode switch
+    {
+        "hold_last" => "⏹",
+        "loop" => "🔁",
+        "start" => "▶",
+        "stop" => "⬛",
+        _ => ""
+    };
+
+    public string EndIconLabel => EndMode switch
+    {
+        "hold_last" => "STOP",
+        "loop" => "LOOP",
+        "start" => "START",
+        "stop" => "SİYAH",
+        _ => ""
+    };
+
+    public Brush EndIconBg => EndMode switch
+    {
+        "hold_last" => new SolidColorBrush(Color.FromArgb(0x38, 0xF5, 0x9E, 0x0B)),
+        "loop" => new SolidColorBrush(Color.FromArgb(0x38, 0xA8, 0x55, 0xF7)),
+        "start" => new SolidColorBrush(Color.FromArgb(0x38, 0x22, 0xC5, 0x5E)),
+        "stop" => new SolidColorBrush(Color.FromArgb(0x55, 0x33, 0x41, 0x55)),
+        _ => Brushes.Transparent
+    };
+
+    public Brush EndIconBorder => EndMode switch
+    {
+        "hold_last" => new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)),
+        "loop" => new SolidColorBrush(Color.FromRgb(0xA8, 0x55, 0xF7)),
+        "start" => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)),
+        "stop" => new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B)),
+        _ => new SolidColorBrush(Color.FromArgb(0x30, 0x94, 0xA3, 0xB8))
+    };
+
+    public Brush EndIconFg => EndMode switch
+    {
+        "hold_last" => new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A)),
+        "loop" => new SolidColorBrush(Color.FromRgb(0xD8, 0xB4, 0xFE)),
+        "start" => new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC)),
+        "stop" => new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1)),
+        _ => Brushes.Transparent
+    };
+
+    public string EndIconTooltip => EndMode switch
+    {
+        "hold_last" => "SONRA: STOP — Klibin son karesinde durur (tıkla: değiştir, sağ tık: temizle)",
+        "loop" => "SONRA: LOOP — Klip bitince başa sarar (tıkla: değiştir, sağ tık: temizle)",
+        "start" => "SONRA: START — Bitince sıradaki klibi başlatır (tıkla: değiştir, sağ tık: temizle)",
+        "stop" => "SONRA: SİYAH — Bitince siyaha düşüp durur (tıkla: değiştir, sağ tık: temizle)",
+        _ => "SONRA: Yok (STOP / LOOP / START / SİYAH eklemek için tıklayın)"
+    };
+
+    private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     public string TrimDisplay =>
         (InFrame > 0 || (OutFrame > 0 && DurationFrames > 0 && OutFrame > InFrame))
@@ -96,6 +220,8 @@ public partial class MainWindow : Window
 
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _fetchCts;
+    private readonly HashSet<string> _explicitStartOnIds = new();
+    private readonly HashSet<string> _explicitEndStartIds = new();
     private string _engineClipsDir = @"D:\Clips4";
     private int _activeRightPanel = 0; // 0=Preview+Trim, 1=Search, 2=Disk, 3=Transfers
     private bool _rightDrawerOpen = true;
@@ -374,6 +500,19 @@ public partial class MainWindow : Window
             {
                 string id = GetStr(it, "id");
                 string st = GetStr(it, "state", "READY");
+                string rawStart = GetStr(it, "start_mode", "auto");
+                string rawEnd = GetStr(it, "end_mode", GetBool(it, "loop") ? "loop" : "next");
+                string uiStart = rawStart == "hold_first"
+                    ? "hold_first"
+                    : (_explicitStartOnIds.Contains(id) ? "start" : "none");
+                string uiEnd = rawEnd switch
+                {
+                    "hold_last" => "hold_last",
+                    "loop" => "loop",
+                    "stop" => "stop",
+                    _ => _explicitEndStartIds.Contains(id) ? "start" : "none"
+                };
+
                 var row = new RejiCueItem
                 {
                     Index = idx++,
@@ -387,8 +526,8 @@ public partial class MainWindow : Window
                     State = st,
                     HoldState = (id == _activeItemId) ? _currentHoldState : "",
                     Loop = GetBool(it, "loop"),
-                    StartMode = GetStr(it, "start_mode", "auto"),
-                    EndMode = GetStr(it, "end_mode", GetBool(it, "loop") ? "loop" : "next")
+                    StartMode = uiStart,
+                    EndMode = uiEnd
                 };
                 _cues.Add(row);
             }
@@ -613,21 +752,37 @@ public partial class MainWindow : Window
         await RefreshPlaylistAsync();
     }
 
-    private async void RowStartModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void RowStartIconBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_suppressRowCombo || !_rpc.IsConnected) return;
-        if (sender is not ComboBox cb || cb.DataContext is not RejiCueItem row) return;
-
-        // If user picks LOOP in "Önce" column, enable loop on the clip as well
-        string engineStart = row.StartMode == "hold_first" ? "hold_first" : "auto";
-        bool loopOn = row.StartMode == "loop" || row.EndMode == "loop";
-        string engineEnd = row.StartMode == "loop" ? "loop" : row.EndMode;
-        if (row.StartMode == "loop" && row.EndMode != "loop")
+        if (!_rpc.IsConnected || sender is not Button btn || btn.DataContext is not RejiCueItem row) return;
+        // Cycle: none -> hold_first (STOP) -> loop (LOOP) -> start (START) -> none
+        string next = row.StartMode switch
         {
-            _suppressRowCombo = true;
-            row.EndMode = "loop";
-            _suppressRowCombo = false;
-        }
+            "none" => "hold_first",
+            "hold_first" => "loop",
+            "loop" => "start",
+            _ => "none"
+        };
+        await ApplyRowStartModeAsync(row, next);
+    }
+
+    private async void RowStartIconBtn_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (!_rpc.IsConnected || sender is not Button btn || btn.DataContext is not RejiCueItem row) return;
+        await ApplyRowStartModeAsync(row, "none");
+    }
+
+    private async Task ApplyRowStartModeAsync(RejiCueItem row, string uiMode)
+    {
+        row.StartMode = uiMode;
+        if (uiMode == "start") _explicitStartOnIds.Add(row.Id); else _explicitStartOnIds.Remove(row.Id);
+
+        string engineStart = uiMode == "hold_first" ? "hold_first" : "auto";
+        bool loopOn = uiMode == "loop" || row.EndMode == "loop";
+        string engineEnd = uiMode == "loop" ? "loop" : (row.EndMode is "hold_last" or "loop" or "stop" ? row.EndMode : "next");
+        if (uiMode == "loop") row.EndMode = "loop";
+
         await _rpc.CallAsync("playlist.update_item", new
         {
             item_id = row.Id,
@@ -635,24 +790,48 @@ public partial class MainWindow : Window
             end_mode = engineEnd,
             loop = loopOn
         });
-        SetFooter($"Önce güncellendi ({row.Title}): {(row.StartMode == "hold_first" ? "STOP (İlk Kare Dur)" : row.StartMode == "loop" ? "LOOP" : "START")}");
+        SetFooter($"Önce ({row.Title}): {(string.IsNullOrEmpty(row.StartIconLabel) ? "Yok" : row.StartIconLabel)}");
     }
 
-    private async void RowEndModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void RowEndIconBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_suppressRowCombo || !_rpc.IsConnected) return;
-        if (sender is not ComboBox cb || cb.DataContext is not RejiCueItem row) return;
+        if (!_rpc.IsConnected || sender is not Button btn || btn.DataContext is not RejiCueItem row) return;
+        // Cycle: none -> hold_last (STOP) -> loop (LOOP) -> start (START) -> stop (SİYAH) -> none
+        string next = row.EndMode switch
+        {
+            "none" => "hold_last",
+            "hold_last" => "loop",
+            "loop" => "start",
+            "start" => "stop",
+            _ => "none"
+        };
+        await ApplyRowEndModeAsync(row, next);
+    }
+
+    private async void RowEndIconBtn_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (!_rpc.IsConnected || sender is not Button btn || btn.DataContext is not RejiCueItem row) return;
+        await ApplyRowEndModeAsync(row, "none");
+    }
+
+    private async Task ApplyRowEndModeAsync(RejiCueItem row, string uiMode)
+    {
+        row.EndMode = uiMode;
+        if (uiMode == "start") _explicitEndStartIds.Add(row.Id); else _explicitEndStartIds.Remove(row.Id);
 
         string engineStart = row.StartMode == "hold_first" ? "hold_first" : "auto";
-        bool loopOn = row.EndMode == "loop";
+        string engineEnd = uiMode is "hold_last" or "loop" or "stop" ? uiMode : "next";
+        bool loopOn = uiMode == "loop";
+
         await _rpc.CallAsync("playlist.update_item", new
         {
             item_id = row.Id,
             start_mode = engineStart,
-            end_mode = row.EndMode,
+            end_mode = engineEnd,
             loop = loopOn
         });
-        SetFooter($"Sonra güncellendi ({row.Title}): {(row.EndMode == "hold_last" ? "STOP (Son Kare Dur)" : row.EndMode == "loop" ? "LOOP" : row.EndMode == "stop" ? "SİYAH" : "START (Sonraki)")}");
+        SetFooter($"Sonra ({row.Title}): {(string.IsNullOrEmpty(row.EndIconLabel) ? "Yok" : row.EndIconLabel)}");
     }
 
     private async void BtnMoveUp_Click(object sender, RoutedEventArgs e)
@@ -958,16 +1137,14 @@ public partial class MainWindow : Window
             ? Path.GetFileNameWithoutExtension(m.FileName)
             : m.DisplayTitle;
 
-        // 1) Klip ANINDA listeye girsin (operatör beklemeden sıradaki klipleri ekleyip düzenleyebilsin!)
-        string sm = _settings.DefaultStartMode;
-        string em = _settings.DefaultEndMode;
+        // 1) Klip ANINDA listeye girsin — başlangıç/bitiş boş olarak başlar, operatör tıklayarak seçer!
         var addResp = await _rpc.CallAsync("playlist.add_clip", new
         {
             path = engineTargetPath,
             title = clipTitle,
-            start_mode = sm,
-            end_mode = em,
-            loop = em == "loop",
+            start_mode = "auto",
+            end_mode = "next",
+            loop = false,
             allow_missing = true,
             expected_duration_frames = m.DurationFrames
         });

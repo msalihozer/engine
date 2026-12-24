@@ -119,17 +119,29 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <!-- BEFORE CLIP (ÖNCE): START / STOP (İlk Kare Dur) / LOOP -->
-                        <DataGridTemplateColumn Header="Önce" Width="116" MinWidth="105">
+                        <!-- BEFORE CLIP (ÖNCE): 1-Click Visual Icon Cycle (Boş -> STOP -> START -> LOOP -> Boş) -->
+                        <DataGridTemplateColumn Header="Önce" Width="76" MinWidth="68">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding StartMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              SelectionChanged="RowStartModeCombo_SelectionChanged"
-                                              FontSize="11" FontWeight="SemiBold" Padding="4,2" VerticalAlignment="Center" Margin="2">
-                                        <ComboBoxItem Content="▶ START" Tag="auto"/>
-                                        <ComboBoxItem Content="⏹ STOP" Tag="hold_first"/>
-                                        <ComboBoxItem Content="🔁 LOOP" Tag="loop"/>
-                                    </ComboBox>
+                                    <Button Click="RowStartIconBtn_Click" MouseRightButtonUp="RowStartIconBtn_RightClick"
+                                            Background="{Binding StartIconBg}" BorderBrush="{Binding StartIconBorder}" BorderThickness="1"
+                                            Foreground="{Binding StartIconFg}" ToolTip="{Binding StartIconTooltip}"
+                                            Cursor="Hand" Height="26" Margin="4,2" Padding="0">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="6">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StartIconGlyph}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding StartIconLabel}" FontSize="9.5" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -146,18 +158,29 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- AFTER CLIP (SONRA): START (Sonraki) / STOP (Son Kare Dur) / LOOP / SİYAH -->
-                        <DataGridTemplateColumn Header="Sonra" Width="116" MinWidth="105">
+                        <!-- AFTER CLIP (SONRA): 1-Click Visual Icon Cycle (Boş -> STOP -> LOOP -> START -> SİYAH -> Boş) -->
+                        <DataGridTemplateColumn Header="Sonra" Width="76" MinWidth="68">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding EndMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              SelectionChanged="RowEndModeCombo_SelectionChanged"
-                                              FontSize="11" FontWeight="SemiBold" Padding="4,2" VerticalAlignment="Center" Margin="2">
-                                        <ComboBoxItem Content="▶ START" Tag="next"/>
-                                        <ComboBoxItem Content="⏹ STOP" Tag="hold_last"/>
-                                        <ComboBoxItem Content="🔁 LOOP" Tag="loop"/>
-                                        <ComboBoxItem Content="⬛ SİYAH" Tag="stop"/>
-                                    </ComboBox>
+                                    <Button Click="RowEndIconBtn_Click" MouseRightButtonUp="RowEndIconBtn_RightClick"
+                                            Background="{Binding EndIconBg}" BorderBrush="{Binding EndIconBorder}" BorderThickness="1"
+                                            Foreground="{Binding EndIconFg}" ToolTip="{Binding EndIconTooltip}"
+                                            Cursor="Hand" Height="26" Margin="4,2" Padding="0">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="6">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding EndIconGlyph}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding EndIconLabel}" FontSize="9.5" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

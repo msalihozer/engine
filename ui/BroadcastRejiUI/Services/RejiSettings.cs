@@ -8,8 +8,8 @@ public sealed class RejiSettings
 {
     public string EngineHost { get; set; } = "192.168.3.206";
     public int EnginePort { get; set; } = 9552;
-    public string DefaultStartMode { get; set; } = "hold_first";
-    public string DefaultEndMode { get; set; } = "hold_last";
+    public string DefaultStartMode { get; set; } = "none";
+    public string DefaultEndMode { get; set; } = "none";
     public bool PreviewEnabled { get; set; } = true;
     public bool IsDarkTheme { get; set; } = true;
     public string ProgramsDirectory { get; set; } = "";
