@@ -47,6 +47,8 @@ struct PlaylistItem {
     std::string category;         // MAM category (e.g. Reklam, Dini, Haber, Tanıtım)
     bool file_missing = false;    // True if physical file does not exist on playout disk
     std::string warning_text;     // Non-fatal broadcast compliance/audio/duration warning
+    std::string start_mode = "auto"; // "auto" | "hold_first" (Reji: ilk karede dur)
+    std::string end_mode = "next";   // "next" | "hold_last" (son karede dur) | "loop" | "stop"
 };
 
 enum class TransportState {
@@ -61,6 +63,7 @@ struct EngineTelemetry {
     std::string role;
     std::string video_standard;
     TransportState transport_state = TransportState::Stopped;
+    std::string hold_state; // "" | "HOLD_FIRST" | "HOLD_LAST"
     bool live_override = false;
     bool emergency_slate = false;
     FrameSource active_source = FrameSource::Black;
@@ -123,6 +126,7 @@ public:
     void Unload();
 
     bool TryPopFrame(MediaFramePtr& out);
+    void SetLoop(bool enabled) { loop_flag_.store(enabled, std::memory_order_release); }
     bool IsLoaded() const { return loaded_.load(std::memory_order_acquire); }
     bool IsEof() const { return eof_.load(std::memory_order_acquire) && ring_.Empty(); }
     bool HasError() const { return has_error_.load(std::memory_order_acquire); }
@@ -146,6 +150,7 @@ private:
     std::string last_error_;
 
     std::atomic<bool> stop_flag_{false};
+    std::atomic<bool> loop_flag_{false};
     std::atomic<bool> loaded_{false};
     std::atomic<bool> eof_{false};
     std::atomic<bool> has_error_{false};
@@ -185,6 +190,8 @@ public:
         std::string category;
         bool allow_missing = true;
         int64_t expected_duration_frames = 0;
+        std::string start_mode = "auto";
+        std::string end_mode = "next";
     };
 
     std::vector<PlaylistItem> GetPlaylist() const;
@@ -201,7 +208,9 @@ public:
     bool UpdateItem(const std::string& item_id, const std::string* title,
                     const std::string* logo_file, const std::string* category,
                     const int64_t* in_frame, const int64_t* out_frame,
-                    const bool* loop, std::string* error_out = nullptr);
+                    const bool* loop, std::string* error_out = nullptr,
+                    const std::string* start_mode = nullptr,
+                    const std::string* end_mode = nullptr);
     struct ClipsCleanupReport {
         bool dry_run = true;
         int total_scanned = 0;
@@ -223,6 +232,7 @@ public:
 
     // Transport Controls
     bool CueItem(const std::string& item_id, std::string* error_out = nullptr);
+    bool CueHoldFirst(const std::string& item_id, std::string* error_out = nullptr);
     bool Play(std::string* error_out = nullptr);
     void Pause();
     void Stop();
@@ -283,6 +293,7 @@ private:
     int active_index_ = -1;
     int cued_index_ = -1;
     TransportState transport_state_ = TransportState::Stopped;
+    std::string hold_state_;
     bool live_override_ = false;
     bool emergency_slate_ = false;
     bool rundown_exhausted_failsafe_ = false;

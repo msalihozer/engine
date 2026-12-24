@@ -59,6 +59,7 @@ bool DecoderSlot::Load(const PlaylistItem& item, std::string* error_out) {
     }
 
     stop_flag_.store(false, std::memory_order_release);
+    loop_flag_.store(item.loop || item.end_mode == "loop", std::memory_order_release);
     eof_.store(false, std::memory_order_release);
     has_error_.store(false, std::memory_order_release);
     decoded_frame_.store(0, std::memory_order_release);
@@ -139,7 +140,7 @@ void DecoderSlot::DecodeLoop(std::unique_ptr<MxfReader> reader_ptr) {
         bool ok = reader.ReadNextFrame(*frame, &reached_eof);
 
         if (!ok || (max_frames > 0 && local_decoded >= max_frames)) {
-            if (local_item.loop && !stop_flag_.load(std::memory_order_acquire)) {
+            if (loop_flag_.load(std::memory_order_acquire) && !stop_flag_.load(std::memory_order_acquire)) {
                 reader.SeekToFrame(local_item.in_frame);
                 local_decoded = 0;
                 decoded_frame_.store(0, std::memory_order_release);
@@ -533,7 +534,9 @@ std::vector<std::string> PlaylistEngine::AddItemsBatch(const std::vector<BatchIt
         item.id = GenerateItemId();
         item.type = PlaylistItemType::Clip;
         item.file_path = resolved_path;
-        item.loop = spec.loop;
+        item.start_mode = spec.start_mode.empty() ? "auto" : spec.start_mode;
+        item.end_mode = spec.end_mode.empty() ? (spec.loop ? "loop" : "next") : spec.end_mode;
+        item.loop = spec.loop || (item.end_mode == "loop");
         item.logo_file = spec.logo_file;
         item.category = spec.category;
 
@@ -584,7 +587,9 @@ std::vector<std::string> PlaylistEngine::AddItemsBatch(const std::vector<BatchIt
 bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* title,
                                 const std::string* logo_file, const std::string* category,
                                 const int64_t* in_frame, const int64_t* out_frame,
-                                const bool* loop, std::string* error_out) {
+                                const bool* loop, std::string* error_out,
+                                const std::string* start_mode,
+                                const std::string* end_mode) {
     bool need_reload_standby = false;
     PlaylistItem updated_copy;
     {
@@ -600,11 +605,33 @@ bool PlaylistEngine::UpdateItem(const std::string& item_id, const std::string* t
         if (title) it.title = *title;
         if (logo_file) it.logo_file = *logo_file;
         if (category) it.category = *category;
-        if (loop) it.loop = *loop;
+        if (start_mode) it.start_mode = (*start_mode == "hold_first") ? "hold_first" : "auto";
+        if (end_mode) {
+            if (*end_mode == "hold_last" || *end_mode == "loop" || *end_mode == "stop")
+                it.end_mode = *end_mode;
+            else
+                it.end_mode = "next";
+            it.loop = (it.end_mode == "loop");
+        }
+        if (loop) {
+            it.loop = *loop;
+            if (!end_mode) {
+                if (*loop) it.end_mode = "loop";
+                else if (it.end_mode == "loop") it.end_mode = "next";
+            }
+        }
         if (in_frame) it.in_frame = std::max<int64_t>(0, *in_frame);
         if (out_frame) it.out_frame = *out_frame;
         if (it.out_frame > it.in_frame) {
             it.duration_frames = it.out_frame - it.in_frame;
+        }
+
+        // Apply live loop toggle immediately to active/standby decoder slot
+        if (slots_[active_slot_idx_] && slots_[active_slot_idx_]->IsLoaded() && slots_[active_slot_idx_]->ItemId() == it.id) {
+            slots_[active_slot_idx_]->SetLoop(it.loop);
+        }
+        if (slots_[standby_slot_idx_] && slots_[standby_slot_idx_]->IsLoaded() && slots_[standby_slot_idx_]->ItemId() == it.id) {
+            slots_[standby_slot_idx_]->SetLoop(it.loop);
         }
 
         // If Trim In/Out changed on an item already pre-rolled in standby_slot (CUED / next),
@@ -994,19 +1021,92 @@ bool PlaylistEngine::CueItem(const std::string& item_id, std::string* error_out)
     return true;
 }
 
+bool PlaylistEngine::CueHoldFirst(const std::string& item_id, std::string* error_out) {
+    PlaylistItem target;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        int idx = FindItemIndexLocked(item_id);
+        if (idx < 0 || idx >= static_cast<int>(playlist_.size())) {
+            if (error_out) *error_out = "Item not found: " + item_id;
+            return false;
+        }
+        target = playlist_[idx];
+    }
+
+    if (target.type != PlaylistItemType::Clip) {
+        if (error_out) *error_out = "CueHoldFirst only applies to clips";
+        return false;
+    }
+
+    std::string err;
+    if (!slots_[standby_slot_idx_]->Load(target, &err)) {
+        if (error_out) *error_out = err;
+        return false;
+    }
+    for (int i = 0; i < 200 && slots_[standby_slot_idx_]->BufferDepth() < 1 && !slots_[standby_slot_idx_]->IsEof(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    MediaFramePtr first_frame;
+    slots_[standby_slot_idx_]->TryPopFrame(first_frame);
+
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        int idx = FindItemIndexLocked(item_id);
+        if (idx < 0) return false;
+        for (int i = 0; i < static_cast<int>(playlist_.size()); ++i) {
+            if (playlist_[i].state == PlaylistItemState::OnAir || playlist_[i].state == PlaylistItemState::Cued) {
+                playlist_[i].state = PlaylistItemState::Ready;
+            }
+        }
+        active_index_ = idx;
+        cued_index_ = -1;
+        active_clip_played_frames_ = first_frame ? 1 : 0;
+        active_live_elapsed_frames_ = 0;
+        paused_hold_frame_ = first_frame;
+        transport_state_ = TransportState::Paused;
+        hold_state_ = "HOLD_FIRST";
+        rundown_exhausted_failsafe_ = false;
+        playlist_[active_index_].state = PlaylistItemState::OnAir;
+        playlist_[active_index_].file_missing = false;
+        playlist_[active_index_].error_message.clear();
+        std::swap(active_slot_idx_, standby_slot_idx_);
+        TriggerPrerollNextLocked();
+    }
+
+    ResetWatchdogCounters();
+    RequestFailsafeSlotUnload();
+    SaveState();
+    BC_LOG_INFO("PlaylistEngine", "REJI HOLD_FIRST (Cued on frame 0): " + target.title);
+    return true;
+}
+
 bool PlaylistEngine::Play(std::string* error_out) {
     PlaylistItem to_load;
     bool need_load = false;
+    bool advance_from_hold_last = false;
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         if (transport_state_ == TransportState::Paused) {
-            transport_state_ = TransportState::Playing;
-            paused_hold_frame_.reset();
-            BC_LOG_INFO("PlaylistEngine", "Resumed playback from pause.");
-            return true;
+            if (hold_state_ == "HOLD_LAST") {
+                advance_from_hold_last = true;
+            } else {
+                transport_state_ = TransportState::Playing;
+                hold_state_.clear();
+                paused_hold_frame_.reset();
+                BC_LOG_INFO("PlaylistEngine", "Resumed playback from pause/hold_first.");
+                return true;
+            }
         }
+    }
 
+    if (advance_from_hold_last) {
+        return TakeNext(error_out);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
         if (playlist_.empty()) {
             if (error_out) *error_out = "Playlist is empty";
             return false;
@@ -1047,6 +1147,7 @@ bool PlaylistEngine::Play(std::string* error_out) {
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         transport_state_ = TransportState::Playing;
+        hold_state_.clear();
         rundown_exhausted_failsafe_ = false;
         active_clip_played_frames_ = 0;
         active_live_elapsed_frames_ = 0;
@@ -1077,6 +1178,7 @@ void PlaylistEngine::Stop() {
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         transport_state_ = TransportState::Stopped;
+        hold_state_.clear();
         rundown_exhausted_failsafe_ = false;
         paused_hold_frame_.reset();
         if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
@@ -1231,6 +1333,7 @@ bool PlaylistEngine::JumpToItem(const std::string& item_id, std::string* error_o
         active_live_elapsed_frames_ = 0;
         paused_hold_frame_.reset();
         transport_state_ = TransportState::Playing;
+        hold_state_.clear();
         rundown_exhausted_failsafe_ = false;
         playlist_[active_index_].state = PlaylistItemState::OnAir;
         playlist_[active_index_].file_missing = false;
@@ -1613,37 +1716,86 @@ MediaFramePtr PlaylistEngine::PullProgramFrame(int64_t output_seq) {
                 }
             }
         } else if (active->IsEof()) {
-            // Exact frame boundary reached -> switch atomically to standby slot!
-            AdvanceToNextOnAir();
-            bool still_playing = false;
-            bool next_is_live = false;
-            MediaFramePtr hold;
+            // Check Reji end_mode (hold_last / stop) before advancing to next item!
+            std::string cur_end_mode = "next";
+            std::string cur_title;
             {
                 std::lock_guard<std::mutex> lock(state_mutex_);
-                still_playing = (transport_state_ == TransportState::Playing);
                 if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
-                    next_is_live = (playlist_[active_index_].type == PlaylistItemType::LiveSdi);
+                    cur_end_mode = playlist_[active_index_].end_mode;
+                    cur_title = playlist_[active_index_].title;
                 }
-                hold = paused_hold_frame_;
             }
-            if (!still_playing) {
-                out_frame = MakeFailsafeFrame(output_seq, "RUNDOWN STANDBY", true);
-            } else if (next_is_live) {
-                MediaFramePtr cap;
-                if (!capture_ring_.TryPop(cap)) {
-                    std::lock_guard<std::mutex> cl(latest_capture_mutex_);
-                    cap = latest_capture_frame_;
-                }
-                out_frame = cap ? cap : MakeHoldOrBlackFrame(output_seq, hold, "LIVE TRANSITION");
-            } else {
-                DecoderSlot* new_active = slots_[active_slot_idx_].get();
-                if (new_active->TryPopFrame(out_frame)) {
+
+            if (cur_end_mode == "hold_last") {
+                MediaFramePtr hold;
+                {
                     std::lock_guard<std::mutex> lock(state_mutex_);
-                    active_clip_played_frames_ = 1;
-                    paused_hold_frame_ = out_frame;
+                    transport_state_ = TransportState::Paused;
+                    hold_state_ = "HOLD_LAST";
+                    hold = paused_hold_frame_;
+                }
+                ResetWatchdogCounters();
+                BC_LOG_INFO("PlaylistEngine", "REJI HOLD_LAST (frozen on last frame): " + cur_title);
+                out_frame = MakeHoldOrBlackFrame(output_seq, hold, "HOLD LAST FRAME");
+            } else if (cur_end_mode == "stop") {
+                {
+                    std::lock_guard<std::mutex> lock(state_mutex_);
+                    if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
+                        playlist_[active_index_].state = PlaylistItemState::Done;
+                    }
+                    transport_state_ = TransportState::Stopped;
+                    hold_state_.clear();
+                    rundown_exhausted_failsafe_ = false;
+                    paused_hold_frame_.reset();
+                }
+                ResetWatchdogCounters();
+                BC_LOG_INFO("PlaylistEngine", "REJI END STOP: " + cur_title);
+                out_frame = MakeFailsafeFrame(output_seq, "END STOP", false);
+            } else {
+                // Exact frame boundary reached -> switch atomically to standby slot!
+                AdvanceToNextOnAir();
+                bool still_playing = false;
+                bool next_is_live = false;
+                bool next_hold_first = false;
+                std::string next_title;
+                MediaFramePtr hold;
+                {
+                    std::lock_guard<std::mutex> lock(state_mutex_);
+                    still_playing = (transport_state_ == TransportState::Playing);
+                    if (active_index_ >= 0 && active_index_ < static_cast<int>(playlist_.size())) {
+                        next_is_live = (playlist_[active_index_].type == PlaylistItemType::LiveSdi);
+                        next_hold_first = (!next_is_live && playlist_[active_index_].start_mode == "hold_first");
+                        next_title = playlist_[active_index_].title;
+                    }
+                    hold = paused_hold_frame_;
+                }
+                if (!still_playing) {
+                    out_frame = MakeFailsafeFrame(output_seq, "RUNDOWN STANDBY", true);
+                } else if (next_is_live) {
+                    MediaFramePtr cap;
+                    if (!capture_ring_.TryPop(cap)) {
+                        std::lock_guard<std::mutex> cl(latest_capture_mutex_);
+                        cap = latest_capture_frame_;
+                    }
+                    out_frame = cap ? cap : MakeHoldOrBlackFrame(output_seq, hold, "LIVE TRANSITION");
                 } else {
-                    // Next clip is still buffering frame 0 -> hold last clean frame (NEVER flash color bars!)
-                    out_frame = MakeHoldOrBlackFrame(output_seq, hold, "CLIP TRANSITION HOLD");
+                    DecoderSlot* new_active = slots_[active_slot_idx_].get();
+                    if (new_active->TryPopFrame(out_frame)) {
+                        std::lock_guard<std::mutex> lock(state_mutex_);
+                        active_clip_played_frames_ = 1;
+                        paused_hold_frame_ = out_frame;
+                        if (next_hold_first) {
+                            transport_state_ = TransportState::Paused;
+                            hold_state_ = "HOLD_FIRST";
+                        }
+                    } else {
+                        // Next clip is still buffering frame 0 -> hold last clean frame (NEVER flash color bars!)
+                        out_frame = MakeHoldOrBlackFrame(output_seq, hold, "CLIP TRANSITION HOLD");
+                    }
+                    if (next_hold_first) {
+                        BC_LOG_INFO("PlaylistEngine", "REJI AUTO HOLD_FIRST on transition: " + next_title);
+                    }
                 }
             }
         } else {
@@ -1831,6 +1983,7 @@ EngineTelemetry PlaylistEngine::GetTelemetry() const {
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         t.transport_state = transport_state_;
+        t.hold_state = hold_state_;
         t.live_override = live_override_;
         t.emergency_slate = emergency_slate_;
 
@@ -2001,6 +2154,8 @@ bool PlaylistEngine::SaveState() const {
                 o["category"] = item.category;
                 o["file_missing"] = item.file_missing;
                 o["warning_text"] = item.warning_text;
+                o["start_mode"] = item.start_mode;
+                o["end_mode"] = item.end_mode;
                 arr.PushBack(std::move(o));
             }
         }
@@ -2082,6 +2237,8 @@ bool PlaylistEngine::LoadState() {
         it.category = elem.Find("category") ? elem.Find("category")->AsString("") : "";
         it.file_missing = elem.Find("file_missing") ? elem.Find("file_missing")->AsBool(false) : false;
         it.warning_text = elem.Find("warning_text") ? elem.Find("warning_text")->AsString("") : "";
+        it.start_mode = elem.Find("start_mode") ? elem.Find("start_mode")->AsString("auto") : "auto";
+        it.end_mode = elem.Find("end_mode") ? elem.Find("end_mode")->AsString(it.loop ? "loop" : "next") : (it.loop ? "loop" : "next");
         it.state = PlaylistItemState::Ready;
         playlist_.push_back(std::move(it));
     }

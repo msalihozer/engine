@@ -567,6 +567,7 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["telemetry_csv_path"] = runner_ ? runner_->GetTelemetryCsvPath() : "";
 
         res["transport_state"] = TransportStateToString(t.transport_state);
+        res["hold_state"] = t.hold_state;
         res["live_override"] = t.live_override;
         res["emergency_slate"] = t.emergency_slate;
         res["control_locked"] = control_locked_.load(std::memory_order_acquire);
@@ -969,6 +970,8 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             o["category"] = it.category;
             o["file_missing"] = it.file_missing;
             o["warning_text"] = it.warning_text;
+            o["start_mode"] = it.start_mode;
+            o["end_mode"] = it.end_mode;
             arr.PushBack(std::move(o));
         }
         JsonValue res = JsonValue::MakeObject();
@@ -987,11 +990,16 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         bool allow_missing = params.Find("allow_missing") ? params.Find("allow_missing")->AsBool(false) : false;
         int64_t exp_dur = params.Find("expected_duration_frames") ? params.Find("expected_duration_frames")->AsInt(0) : 0;
         int insert_idx = params.Find("insert_index") ? static_cast<int>(params.Find("insert_index")->AsInt(-1)) : -1;
-        std::string id = engine_.AddClipEx(path, title, in_f, out_f, loop, logo_file, category,
+        std::string start_mode = params.Find("start_mode") ? params.Find("start_mode")->AsString("auto") : "auto";
+        std::string end_mode = params.Find("end_mode") ? params.Find("end_mode")->AsString(loop ? "loop" : "next") : (loop ? "loop" : "next");
+        std::string id = engine_.AddClipEx(path, title, in_f, out_f, loop || end_mode == "loop", logo_file, category,
                                            allow_missing, exp_dur, insert_idx, &err);
         if (id.empty()) {
             ok = false;
             return JsonValue::MakeObject();
+        }
+        if (start_mode != "auto" || end_mode != "next") {
+            engine_.UpdateItem(id, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &start_mode, &end_mode);
         }
         JsonValue res = JsonValue::MakeObject();
         res["item_id"] = id;
@@ -1020,6 +1028,8 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
             sp.category = elem.Find("category") ? elem.Find("category")->AsString("") : "";
             sp.allow_missing = elem.Find("allow_missing") ? elem.Find("allow_missing")->AsBool(true) : true;
             sp.expected_duration_frames = elem.Find("expected_duration_frames") ? elem.Find("expected_duration_frames")->AsInt(0) : 0;
+            sp.start_mode = elem.Find("start_mode") ? elem.Find("start_mode")->AsString("auto") : "auto";
+            sp.end_mode = elem.Find("end_mode") ? elem.Find("end_mode")->AsString(sp.loop ? "loop" : "next") : (sp.loop ? "loop" : "next");
             specs.push_back(std::move(sp));
         }
         auto ids = engine_.AddItemsBatch(specs);
@@ -1034,7 +1044,7 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
 
     if (method == "playlist.update_item") {
         std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
-        std::string title_v, logo_v, cat_v;
+        std::string title_v, logo_v, cat_v, start_v, end_v;
         int64_t in_v = 0, out_v = -1;
         bool loop_v = false;
         const std::string* p_title = nullptr;
@@ -1043,13 +1053,17 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         const int64_t* p_in = nullptr;
         const int64_t* p_out = nullptr;
         const bool* p_loop = nullptr;
+        const std::string* p_start = nullptr;
+        const std::string* p_end = nullptr;
         if (auto* v = params.Find("title")) { title_v = v->AsString(""); p_title = &title_v; }
         if (auto* v = params.Find("logo_file")) { logo_v = v->AsString(""); p_logo = &logo_v; }
         if (auto* v = params.Find("category")) { cat_v = v->AsString(""); p_cat = &cat_v; }
         if (auto* v = params.Find("in_frame")) { in_v = v->AsInt(0); p_in = &in_v; }
         if (auto* v = params.Find("out_frame")) { out_v = v->AsInt(-1); p_out = &out_v; }
         if (auto* v = params.Find("loop")) { loop_v = v->AsBool(false); p_loop = &loop_v; }
-        ok = engine_.UpdateItem(id, p_title, p_logo, p_cat, p_in, p_out, p_loop, &err);
+        if (auto* v = params.Find("start_mode")) { start_v = v->AsString("auto"); p_start = &start_v; }
+        if (auto* v = params.Find("end_mode")) { end_v = v->AsString("next"); p_end = &end_v; }
+        ok = engine_.UpdateItem(id, p_title, p_logo, p_cat, p_in, p_out, p_loop, &err, p_start, p_end);
         return JsonValue::MakeObject();
     }
 
@@ -1124,6 +1138,12 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
     if (method == "transport.cue") {
         std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
         ok = engine_.CueItem(id, &err);
+        return JsonValue::MakeObject();
+    }
+
+    if (method == "transport.cue_hold_first") {
+        std::string id = params.Find("item_id") ? params.Find("item_id")->AsString("") : "";
+        ok = engine_.CueHoldFirst(id, &err);
         return JsonValue::MakeObject();
     }
 
@@ -1223,6 +1243,9 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         res["recordings_directory"] = c.recordings_directory;
         res["state_file"] = c.state_file;
         res["log_directory"] = c.log_directory;
+        res["cache_directory"] = c.cache_directory;
+        res["log_retention_days"] = c.log_retention_days;
+        res["max_log_dir_mb"] = c.max_log_dir_mb;
         res["log_level"] = c.log_level;
         res["ipc_bind_address"] = c.ipc_bind_address;
         res["ipc_port"] = c.ipc_port;
@@ -1271,6 +1294,9 @@ JsonValue ControlServer::DispatchRequest(const std::string& method, const JsonVa
         if (auto* v = params.Find("recordings_directory")) c.recordings_directory = v->AsString(c.recordings_directory);
         if (auto* v = params.Find("state_file")) c.state_file = v->AsString(c.state_file);
         if (auto* v = params.Find("log_directory")) c.log_directory = v->AsString(c.log_directory);
+        if (auto* v = params.Find("cache_directory")) c.cache_directory = v->AsString(c.cache_directory);
+        if (auto* v = params.Find("log_retention_days")) c.log_retention_days = static_cast<int>(v->AsInt(c.log_retention_days));
+        if (auto* v = params.Find("max_log_dir_mb")) c.max_log_dir_mb = static_cast<int>(v->AsInt(c.max_log_dir_mb));
         if (auto* v = params.Find("log_level")) c.log_level = v->AsString(c.log_level);
         if (auto* v = params.Find("ipc_bind_address")) c.ipc_bind_address = v->AsString(c.ipc_bind_address);
         if (auto* v = params.Find("ipc_port")) c.ipc_port = static_cast<int>(v->AsInt(c.ipc_port));

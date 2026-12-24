@@ -1,0 +1,83 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+
+namespace BroadcastRejiUI.Services;
+
+public sealed class RejiSettings
+{
+    public string EngineHost { get; set; } = "192.168.3.206";
+    public int EnginePort { get; set; } = 9552;
+    public string DefaultStartMode { get; set; } = "hold_first";
+    public string DefaultEndMode { get; set; } = "hold_last";
+    public bool PreviewEnabled { get; set; } = true;
+    public bool IsDarkTheme { get; set; } = true;
+    public string ProgramsDirectory { get; set; } = "";
+
+    public static string AppDir
+    {
+        get
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "BroadcastRejiUI");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
+    public string ResolvedProgramsDir
+    {
+        get
+        {
+            string dir = string.IsNullOrWhiteSpace(ProgramsDirectory)
+                ? Path.Combine(AppDir, "Programs")
+                : ProgramsDirectory;
+            try { Directory.CreateDirectory(dir); } catch { }
+            return dir;
+        }
+    }
+
+    public static RejiSettings Load()
+    {
+        try
+        {
+            string path = Path.Combine(AppDir, "reji_settings.json");
+            if (File.Exists(path))
+            {
+                var loaded = JsonSerializer.Deserialize<RejiSettings>(File.ReadAllText(path, Encoding.UTF8));
+                if (loaded != null) return loaded;
+            }
+        }
+        catch { }
+        return new RejiSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            string path = Path.Combine(AppDir, "reji_settings.json");
+            File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+        }
+        catch { }
+    }
+}
+
+public sealed class SavedRejiCue
+{
+    public string Title { get; set; } = "";
+    public string FilePath { get; set; } = "";
+    public long InFrame { get; set; }
+    public long OutFrame { get; set; } = -1;
+    public long DurationFrames { get; set; }
+    public string StartMode { get; set; } = "hold_first"; // "auto" | "hold_first"
+    public string EndMode { get; set; } = "hold_last";    // "next" | "hold_last" | "loop" | "stop"
+}
+
+public sealed class SavedRejiProgram
+{
+    public string ProgramName { get; set; } = "";
+    public string SavedAt { get; set; } = "";
+    public List<SavedRejiCue> Items { get; set; } = new();
+}

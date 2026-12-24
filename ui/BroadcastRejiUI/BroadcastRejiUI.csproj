@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>BroadcastRejiUI</AssemblyName>
+    <RootNamespace>BroadcastRejiUI</RootNamespace>
+    <ApplicationIcon>..\BroadcastControlUI\Assets\hd_ctrl.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Semerkand-TV Reji Playout Controller</Product>
+    <Company>Semerkand-TV</Company>
+    <Description>Stüdyo ve Reji VTR Playout Kontrol Merkezi (Hold First, Hold Last, Loop, Trim, Program Listeleri)</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\BroadcastControlUI\Assets\hd_ctrl.ico" Link="Assets\reji.ico" />
+  </ItemGroup>
+
+</Project>
