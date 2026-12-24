@@ -231,7 +231,6 @@ public partial class MainWindow : Window
 
     private bool _pollingStatus;
     private bool _pollingPreview;
-    private bool _suppressRowCombo;
     private string _activeItemId = "";
     private bool _activeItemLoop;
     private string _currentTransport = "STOPPED";
@@ -491,8 +490,6 @@ public partial class MainWindow : Window
             return;
 
         string? selectedId = (CueGrid.SelectedItem as RejiCueItem)?.Id;
-        _suppressRowCombo = true;
-        try
         {
             _cues.Clear();
             int idx = 1;
@@ -535,10 +532,6 @@ public partial class MainWindow : Window
             {
                 CueGrid.SelectedItem = _cues.FirstOrDefault(x => x.Id == selectedId);
             }
-        }
-        finally
-        {
-            _suppressRowCombo = false;
         }
     }
 
@@ -733,22 +726,6 @@ public partial class MainWindow : Window
         if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
         var resp = await _rpc.CallAsync("transport.jump", new { item_id = row.Id });
         SetFooter(resp.Ok ? $"Yayına verildi (TAKE): {row.Title}" : $"TAKE hatası: {resp.Error}");
-        await RefreshPlaylistAsync();
-    }
-
-    private async void CueGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
-        if (row.StartMode == "hold_first")
-        {
-            await _rpc.CallAsync("transport.cue_hold_first", new { item_id = row.Id });
-            SetFooter($"İlk kareye alındı (PLAY bekliyor): {row.Title}");
-        }
-        else
-        {
-            await _rpc.CallAsync("transport.jump", new { item_id = row.Id });
-            SetFooter($"Yayına verildi: {row.Title}");
-        }
         await RefreshPlaylistAsync();
     }
 

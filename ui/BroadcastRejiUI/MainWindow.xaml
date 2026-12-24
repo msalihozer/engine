@@ -95,8 +95,7 @@
                           BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                           GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#2A3954"
                           RowHeight="34" FontSize="12"
-                          SelectionChanged="CueGrid_SelectionChanged"
-                          MouseDoubleClick="CueGrid_MouseDoubleClick">
+                          SelectionChanged="CueGrid_SelectionChanged">
                     <DataGrid.ColumnHeaderStyle>
                         <Style TargetType="DataGridColumnHeader">
                             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
