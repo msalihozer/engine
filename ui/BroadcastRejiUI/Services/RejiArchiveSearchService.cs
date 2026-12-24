@@ -157,8 +157,17 @@ SELECT TOP 150
     ISNULL(f.duration, 0) AS durationMs,
     ISNULL(c.categoryName, '') AS categoryName,
     (SELECT TOP 1 fl.filePath FROM dbo.FileLocations fl
-     WHERE fl.fileId=f.fileId AND ISNULL(fl.deleted,0)=0
-     ORDER BY CASE WHEN fl.filePath LIKE '%tv_yayin_arsiv%' THEN 0 WHEN fl.isMain=1 THEN 1 ELSE 2 END, fl.id DESC) AS bestPath
+     WHERE fl.fileId=f.fileId
+       AND ISNULL(fl.deleted,0)=0
+       AND ISNULL(fl.filePath,'') NOT LIKE '%LowRes%'
+       AND ISNULL(fl.filePath,'') NOT LIKE '%Proxy%'
+       AND ISNULL(fl.filePath,'') NOT LIKE '%Thumb%'
+     ORDER BY CASE
+                WHEN fl.filePath LIKE '%HighRes%' THEN 0
+                WHEN fl.filePath LIKE '%tv_yayin_arsiv%' THEN 1
+                WHEN fl.isMain=1 THEN 2
+                ELSE 3
+              END, fl.id DESC) AS bestPath
 FROM dbo.Files f
 LEFT JOIN dbo.Categories c ON c.categoryId = f.categoryId
 {where}
@@ -173,6 +182,11 @@ ORDER BY f.fileId DESC";
                 string cat = r.GetString(3);
                 string rawPath = r.IsDBNull(4) ? "" : r.GetString(4);
                 string path = RewriteNasPath(rawPath);
+
+                // Never return LowRes / Proxy files to broadcast Reji playout!
+                if (path.Contains("LowRes", StringComparison.OrdinalIgnoreCase) ||
+                    path.Contains("Proxy", StringComparison.OrdinalIgnoreCase))
+                    continue;
 
                 string fn = !string.IsNullOrEmpty(path)
                     ? Path.GetFileName(path)
@@ -239,6 +253,9 @@ ORDER BY f.fileId DESC";
                         foreach (string file in Directory.EnumerateFiles(dir, pattern, opts))
                         {
                             if (ct.IsCancellationRequested || sw.Elapsed > budget || list.Count >= maxResults) break;
+                            if (file.Contains("LowRes", StringComparison.OrdinalIgnoreCase) ||
+                                file.Contains("Proxy", StringComparison.OrdinalIgnoreCase) ||
+                                file.Contains("Thumb", StringComparison.OrdinalIgnoreCase)) continue;
                             if (!MediaExts.Contains(Path.GetExtension(file))) continue;
                             string fn = Path.GetFileName(file);
                             bool allMatch = true;
@@ -265,8 +282,15 @@ ORDER BY f.fileId DESC";
                 // 1) Root files
                 ScanDir(rootDir, recursive: false);
 
-                // 2) Top-level subfolders: prioritize folders whose name matches query, then small category sets (like HighRes)
-                var subDirs = Directory.GetDirectories(rootDir);
+                // 2) Top-level subfolders: skip LowRes/Proxy/Thumb folders completely!
+                var subDirs = Directory.GetDirectories(rootDir)
+                    .Where(d =>
+                    {
+                        string dn = Path.GetFileName(d);
+                        return !dn.Contains("LowRes", StringComparison.OrdinalIgnoreCase) &&
+                               !dn.Contains("Proxy", StringComparison.OrdinalIgnoreCase) &&
+                               !dn.Contains("Thumb", StringComparison.OrdinalIgnoreCase);
+                    }).ToArray();
                 var matchingDirs = subDirs.Where(d =>
                     tokens.Any(t => Path.GetFileName(d).Contains(t, StringComparison.OrdinalIgnoreCase))).ToList();
                 foreach (string d in matchingDirs)

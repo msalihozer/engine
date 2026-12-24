@@ -119,40 +119,44 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="Klip Adı" Binding="{Binding Title}" IsReadOnly="True" Width="*" MinWidth="150">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                    <Setter Property="ToolTip" Value="{Binding FilePath}"/>
-                                    <Setter Property="Padding" Value="4,0"/>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-
-                        <DataGridTemplateColumn Header="Başlangıç" Width="125" MinWidth="112">
+                        <!-- BEFORE CLIP (ÖNCE): START / STOP (İlk Kare Dur) / LOOP -->
+                        <DataGridTemplateColumn Header="Önce" Width="116" MinWidth="105">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding StartMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              SelectionChanged="RowModeCombo_SelectionChanged"
-                                              FontSize="11" Padding="4,2" VerticalAlignment="Center" Margin="2">
-                                        <ComboBoxItem Content="▶ Oto Başlat" Tag="auto"/>
-                                        <ComboBoxItem Content="⏸ İlk Kare Dur" Tag="hold_first"/>
+                                              SelectionChanged="RowStartModeCombo_SelectionChanged"
+                                              FontSize="11" FontWeight="SemiBold" Padding="4,2" VerticalAlignment="Center" Margin="2">
+                                        <ComboBoxItem Content="▶ START" Tag="auto"/>
+                                        <ComboBoxItem Content="⏹ STOP" Tag="hold_first"/>
+                                        <ComboBoxItem Content="🔁 LOOP" Tag="loop"/>
                                     </ComboBox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="Bitiş" Width="132" MinWidth="118">
+                        <DataGridTextColumn Header="Klip Adı" Binding="{Binding Title}" IsReadOnly="True" Width="*" MinWidth="150">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    <Setter Property="ToolTip" Value="{Binding FilePath}"/>
+                                    <Setter Property="Padding" Value="6,0"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <!-- AFTER CLIP (SONRA): START (Sonraki) / STOP (Son Kare Dur) / LOOP / SİYAH -->
+                        <DataGridTemplateColumn Header="Sonra" Width="116" MinWidth="105">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding EndMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              SelectionChanged="RowModeCombo_SelectionChanged"
-                                              FontSize="11" Padding="4,2" VerticalAlignment="Center" Margin="2">
-                                        <ComboBoxItem Content="⏭ Sonrakine Geç" Tag="next"/>
-                                        <ComboBoxItem Content="⏹ Son Kare Dur" Tag="hold_last"/>
-                                        <ComboBoxItem Content="🔁 Döngü (Loop)" Tag="loop"/>
-                                        <ComboBoxItem Content="⬛ Dur (Siyah)" Tag="stop"/>
+                                              SelectionChanged="RowEndModeCombo_SelectionChanged"
+                                              FontSize="11" FontWeight="SemiBold" Padding="4,2" VerticalAlignment="Center" Margin="2">
+                                        <ComboBoxItem Content="▶ START" Tag="next"/>
+                                        <ComboBoxItem Content="⏹ STOP" Tag="hold_last"/>
+                                        <ComboBoxItem Content="🔁 LOOP" Tag="loop"/>
+                                        <ComboBoxItem Content="⬛ SİYAH" Tag="stop"/>
                                     </ComboBox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -407,15 +411,18 @@
                                 <Button Grid.Column="2" Content="🔄" Style="{StaticResource GhostBtn}" Padding="7,3" ToolTip="Yerel klasörü yenile" Click="BtnRefreshMedia_Click"/>
                             </Grid>
 
-                            <Grid Grid.Row="1" Margin="0,0,0,6">
+                            <Grid Grid.Row="1" Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBox x:Name="SearchBox" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,5,0"
-                                         ToolTip="Klip adı yazıp Enter'a basın" KeyDown="SearchBox_KeyDown" TextChanged="SearchBox_TextChanged"/>
+                                         ToolTip="Klip adı yazın (yazarken otomatik arar, sadece HighRes klipler)" KeyDown="SearchBox_KeyDown" TextChanged="SearchBox_TextChanged"/>
                                 <Button x:Name="BtnSearchAll" Grid.Column="1" Content="🔎 Ara" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,5" Click="BtnSearchAll_Click"/>
                             </Grid>
+
+                            <TextBlock x:Name="SearchStatusInfoText" Grid.Row="1" VerticalAlignment="Bottom" Margin="0,0,0,-14"
+                                       FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Visibility="Collapsed"/>
 
                             <ListBox x:Name="MediaListBox" Grid.Row="2"
                                      Background="{DynamicResource InputBgBrush}"

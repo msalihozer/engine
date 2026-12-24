@@ -86,6 +86,7 @@ public partial class MainWindow : Window
     private readonly RejiSettings _settings;
     private readonly DispatcherTimer _statusTimer;
     private readonly DispatcherTimer _previewTimer;
+    private readonly DispatcherTimer _searchDebounceTimer;
 
     private readonly ObservableCollection<RejiCueItem> _cues = new();
     private readonly List<SearchResultItem> _localMedia = new();
@@ -132,6 +133,13 @@ public partial class MainWindow : Window
 
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
         _previewTimer.Tick += async (_, _) => await PollPreviewTickAsync();
+
+        _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        _searchDebounceTimer.Tick += async (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            await ExecuteSearchAsync();
+        };
 
         Loaded += async (_, _) =>
         {
@@ -605,18 +613,46 @@ public partial class MainWindow : Window
         await RefreshPlaylistAsync();
     }
 
-    private async void RowModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void RowStartModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressRowCombo || !_rpc.IsConnected) return;
         if (sender is not ComboBox cb || cb.DataContext is not RejiCueItem row) return;
+
+        // If user picks LOOP in "Önce" column, enable loop on the clip as well
+        string engineStart = row.StartMode == "hold_first" ? "hold_first" : "auto";
+        bool loopOn = row.StartMode == "loop" || row.EndMode == "loop";
+        string engineEnd = row.StartMode == "loop" ? "loop" : row.EndMode;
+        if (row.StartMode == "loop" && row.EndMode != "loop")
+        {
+            _suppressRowCombo = true;
+            row.EndMode = "loop";
+            _suppressRowCombo = false;
+        }
         await _rpc.CallAsync("playlist.update_item", new
         {
             item_id = row.Id,
-            start_mode = row.StartMode,
-            end_mode = row.EndMode,
-            loop = row.EndMode == "loop"
+            start_mode = engineStart,
+            end_mode = engineEnd,
+            loop = loopOn
         });
-        SetFooter($"Mod güncellendi ({row.Title}): Başlangıç={row.StartMode}, Bitiş={row.EndMode}");
+        SetFooter($"Önce güncellendi ({row.Title}): {(row.StartMode == "hold_first" ? "STOP (İlk Kare Dur)" : row.StartMode == "loop" ? "LOOP" : "START")}");
+    }
+
+    private async void RowEndModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressRowCombo || !_rpc.IsConnected) return;
+        if (sender is not ComboBox cb || cb.DataContext is not RejiCueItem row) return;
+
+        string engineStart = row.StartMode == "hold_first" ? "hold_first" : "auto";
+        bool loopOn = row.EndMode == "loop";
+        await _rpc.CallAsync("playlist.update_item", new
+        {
+            item_id = row.Id,
+            start_mode = engineStart,
+            end_mode = row.EndMode,
+            loop = loopOn
+        });
+        SetFooter($"Sonra güncellendi ({row.Title}): {(row.EndMode == "hold_last" ? "STOP (Son Kare Dur)" : row.EndMode == "loop" ? "LOOP" : row.EndMode == "stop" ? "SİYAH" : "START (Sonraki)")}");
     }
 
     private async void BtnMoveUp_Click(object sender, RoutedEventArgs e)
@@ -980,19 +1016,18 @@ public partial class MainWindow : Window
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        // Fast local instant filter while typing; press Enter or 'Ara' for full MAM + Yayın Arşivi search
         if (SearchScopeCombo == null || MediaListBox == null) return;
-        string scope = GetComboTag(SearchScopeCombo, "ALL");
         string q = (SearchBox.Text ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(q) || scope == "LOCAL")
+        if (string.IsNullOrWhiteSpace(q))
         {
+            _searchDebounceTimer.Stop();
             _filteredMedia.Clear();
-            foreach (var m in _localMedia)
-            {
-                if (string.IsNullOrEmpty(q) || m.FileName.Contains(q, StringComparison.OrdinalIgnoreCase))
-                    _filteredMedia.Add(m);
-            }
+            foreach (var m in _localMedia) _filteredMedia.Add(m);
+            return;
         }
+        // Auto-trigger full Reji + MAM + Yayın Arşivi HighRes search 350ms after typing stops
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Start();
     }
 
     private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
