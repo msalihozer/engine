@@ -947,66 +947,86 @@ public partial class MainWindow : Window
         }
         if (MediaListBox.SelectedItem is not SearchResultItem m) return;
 
-        string targetPath = m.FullPath;
+        var existingLocal = _localMedia.FirstOrDefault(x =>
+            string.Equals(x.FileName, m.FileName, StringComparison.OrdinalIgnoreCase));
+        bool alreadyOn206 = m.IsLocalReady || existingLocal != null;
 
-        // If the clip is in MAM or Yayın Arşivi (not yet in D:\Clips4), automatically fetch it to D:\Clips4!
-        if (!m.IsLocalReady)
-        {
-            var existingLocal = _localMedia.FirstOrDefault(x =>
-                string.Equals(x.FileName, m.FileName, StringComparison.OrdinalIgnoreCase));
+        string engineTargetPath = existingLocal != null
+            ? existingLocal.FullPath
+            : Path.Combine(_engineClipsDir, Path.GetFileName(m.FileName));
+        string clipTitle = string.IsNullOrWhiteSpace(m.DisplayTitle)
+            ? Path.GetFileNameWithoutExtension(m.FileName)
+            : m.DisplayTitle;
 
-            if (existingLocal != null)
-            {
-                targetPath = existingLocal.FullPath;
-            }
-            else
-            {
-                _fetchCts?.Cancel();
-                _fetchCts = new CancellationTokenSource();
-                FetchProgressPanel.Visibility = Visibility.Visible;
-                FetchProgressBar.Value = 0;
-                FetchStatusText.Text = $"{m.FileName} kaynağından aranıyor...";
-                BtnAddMedia.IsEnabled = false;
-
-                var prog = new Progress<(int Percent, double SpeedMBps, string Status)>(p =>
-                {
-                    FetchProgressBar.Value = p.Percent;
-                    FetchStatusText.Text = p.Status;
-                });
-
-                var fetchRes = _settings.UseTransferService202
-                    ? await RejiArchiveSearchService.FetchVia202TransferServiceAsync(
-                        m, _engineClipsDir, _settings, prog, _fetchCts.Token)
-                    : await RejiArchiveSearchService.FetchToRejiClipsAsync(
-                        m, _engineClipsDir, _settings, prog, _fetchCts.Token);
-
-                FetchProgressPanel.Visibility = Visibility.Collapsed;
-                BtnAddMedia.IsEnabled = true;
-
-                if (!fetchRes.Ok)
-                {
-                    MessageBox.Show(fetchRes.Error, "Dosya Getirilemedi", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    SetFooter(fetchRes.Error);
-                    return;
-                }
-
-                targetPath = fetchRes.EngineLocalPath;
-                await RefreshMediaLibraryAsync();
-            }
-        }
-
+        // 1) Klip ANINDA listeye girsin (operatör beklemeden sıradaki klipleri ekleyip düzenleyebilsin!)
         string sm = _settings.DefaultStartMode;
         string em = _settings.DefaultEndMode;
-        var resp = await _rpc.CallAsync("playlist.add_clip", new
+        var addResp = await _rpc.CallAsync("playlist.add_clip", new
         {
-            path = targetPath,
-            title = string.IsNullOrWhiteSpace(m.DisplayTitle) ? Path.GetFileNameWithoutExtension(m.FileName) : m.DisplayTitle,
+            path = engineTargetPath,
+            title = clipTitle,
             start_mode = sm,
             end_mode = em,
-            loop = em == "loop"
+            loop = em == "loop",
+            allow_missing = true,
+            expected_duration_frames = m.DurationFrames
         });
-        SetFooter(resp.Ok ? $"Listeye eklendi: {m.FileName}" : $"Ekleme hatası: {resp.Error}");
+
+        if (!addResp.Ok)
+        {
+            SetFooter($"Listeye eklenemedi: {addResp.Error}");
+            return;
+        }
+
         await RefreshPlaylistAsync();
+
+        if (alreadyOn206)
+        {
+            SetFooter($"Listeye eklendi (Reji'de hazır): {clipTitle}");
+            return;
+        }
+
+        // 2) Klip listeye girdikten SONRA arka planda 202 üzerinden transfer başlasın!
+        SetFooter($"Listeye eklendi → 202 transfer başlatılıyor: {clipTitle}");
+        _ = StartBackgroundFetchForClipAsync(m, clipTitle);
+    }
+
+    private async Task StartBackgroundFetchForClipAsync(SearchResultItem m, string clipTitle)
+    {
+        var localCts = new CancellationTokenSource();
+        _fetchCts = localCts;
+        var ct = localCts.Token;
+
+        FetchProgressPanel.Visibility = Visibility.Visible;
+        FetchProgressBar.Value = 2;
+        FetchStatusText.Text = $"202 kuyruğa alınıyor: {clipTitle}...";
+
+        var prog = new Progress<(int Percent, double SpeedMBps, string Status)>(p =>
+        {
+            FetchProgressBar.Value = p.Percent;
+            FetchStatusText.Text = p.Status;
+        });
+
+        var fetchRes = _settings.UseTransferService202
+            ? await RejiArchiveSearchService.FetchVia202TransferServiceAsync(
+                m, _engineClipsDir, _settings, prog, ct)
+            : await RejiArchiveSearchService.FetchToRejiClipsAsync(
+                m, _engineClipsDir, _settings, prog, ct);
+
+        FetchProgressPanel.Visibility = Visibility.Collapsed;
+
+        if (!fetchRes.Ok)
+        {
+            SetFooter($"Transfer hatası ({clipTitle}): {fetchRes.Error}");
+            return;
+        }
+
+        // Transfer tamamlandı -> 206 dosyayı doğrulasın ve satır HAZIR olsun
+        await _rpc.CallAsync("playlist.verify_files");
+        await RefreshMediaLibraryAsync();
+        await RefreshPlaylistAsync();
+        if (_activeRightPanel == 3) await RefreshTransfersAsync();
+        SetFooter($"✓ Transfer tamamlandı ve yayına hazır: {clipTitle}");
     }
 
     private void BtnCancelFetch_Click(object sender, RoutedEventArgs e)

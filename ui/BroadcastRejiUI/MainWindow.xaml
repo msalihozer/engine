@@ -437,7 +437,7 @@
                                                        FontWeight="Bold" FontSize="10.5" Width="64" VerticalAlignment="Center"/>
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding DurationTc}" FontFamily="Consolas"
                                                        Foreground="#38BDF8" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                         </DockPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
