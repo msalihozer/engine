@@ -57,9 +57,9 @@
         <!-- MAIN WORKSPACE: LEFT CUE LIST + TRANSPORT | COLLAPSIBLE RIGHT DRAWER + ICON RAIL -->
         <Grid Grid.Row="1" Margin="10,8,10,6">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="460"/>
+                <ColumnDefinition Width="*" MinWidth="540"/>
                 <ColumnDefinition x:Name="RightSplitterCol" Width="6"/>
-                <ColumnDefinition x:Name="RightDrawerCol" Width="410" MinWidth="0"/>
+                <ColumnDefinition x:Name="RightDrawerCol" Width="370" MinWidth="0"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
@@ -84,7 +84,7 @@
                     </WrapPanel>
                 </Border>
 
-                <!-- Cue List DataGrid -->
+                <!-- Cue List DataGrid (Enlarged & Cleanly Centered) -->
                 <DataGrid x:Name="CueGrid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
                           CanUserSortColumns="False" SelectionMode="Single" HeadersVisibility="Column"
                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
@@ -94,7 +94,7 @@
                           AlternatingRowBackground="{DynamicResource SurfaceBrush}"
                           BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                           GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#2A3954"
-                          RowHeight="34" FontSize="12"
+                          RowHeight="42" FontSize="13.5"
                           SelectionChanged="CueGrid_SelectionChanged">
                     <DataGrid.Resources>
                         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#2563EB"/>
@@ -107,31 +107,44 @@
                             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
                             <Setter Property="FontWeight" Value="Bold"/>
-                            <Setter Property="Padding" Value="8,7"/>
+                            <Setter Property="FontSize" Value="12.5"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                            <Setter Property="Padding" Value="10,9"/>
                             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                             <Setter Property="BorderThickness" Value="0,0,0,1"/>
                         </Style>
                     </DataGrid.ColumnHeaderStyle>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="#" Binding="{Binding Index}" IsReadOnly="True" Width="36" MinWidth="32"/>
-                        <DataGridTextColumn Header="Durum" Binding="{Binding StatusBadge}" IsReadOnly="True" Width="100" MinWidth="85">
+                        <DataGridTextColumn Header="#" Binding="{Binding Index}" IsReadOnly="True" Width="44" MinWidth="38">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Durum" Binding="{Binding StatusBadge}" IsReadOnly="True" Width="112" MinWidth="95">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="FontSize" Value="12"/>
                                     <Setter Property="Foreground" Value="{Binding StatusBrush}"/>
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="Padding" Value="4,0"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <!-- BEFORE CLIP (ÖNCE): 1-Click Visual Icon Cycle (Boş -> STOP -> START -> LOOP -> Boş) -->
-                        <DataGridTemplateColumn Header="Önce" Width="76" MinWidth="68">
+                        <!-- BEFORE CLIP (ÖNCE): 1-Click Visual Icon Cycle (Boş -> STOP -> START -> Boş) -->
+                        <DataGridTemplateColumn Header="Önce" Width="84" MinWidth="74">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Button Click="RowStartIconBtn_Click" MouseRightButtonUp="RowStartIconBtn_RightClick"
                                             Background="{Binding StartIconBg}" BorderBrush="{Binding StartIconBorder}" BorderThickness="1"
                                             Foreground="{Binding StartIconFg}" ToolTip="{Binding StartIconTooltip}"
-                                            Cursor="Hand" Height="26" Margin="4,2" Padding="0">
+                                            Cursor="Hand" Height="30" Margin="4,3" Padding="0">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border Background="{TemplateBinding Background}"
@@ -143,34 +156,36 @@
                                             </ControlTemplate>
                                         </Button.Template>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding StartIconGlyph}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding StartIconLabel}" FontSize="9.5" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding StartIconGlyph}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding StartIconLabel}" FontSize="10" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTextColumn Header="Klip Adı" Binding="{Binding Title}" IsReadOnly="True" Width="*" MinWidth="150">
+                        <DataGridTextColumn Header="Klip Adı" Binding="{Binding Title}" IsReadOnly="True" Width="*" MinWidth="200">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="FontSize" Value="14"/>
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                                     <Setter Property="ToolTip" Value="{Binding FilePath}"/>
-                                    <Setter Property="Padding" Value="6,0"/>
+                                    <Setter Property="Padding" Value="8,0"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
                         <!-- AFTER CLIP (SONRA): 1-Click Visual Icon Cycle (Boş -> STOP -> LOOP -> START -> SİYAH -> Boş) -->
-                        <DataGridTemplateColumn Header="Sonra" Width="76" MinWidth="68">
+                        <DataGridTemplateColumn Header="Sonra" Width="84" MinWidth="74">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Button Click="RowEndIconBtn_Click" MouseRightButtonUp="RowEndIconBtn_RightClick"
                                             Background="{Binding EndIconBg}" BorderBrush="{Binding EndIconBorder}" BorderThickness="1"
                                             Foreground="{Binding EndIconFg}" ToolTip="{Binding EndIconTooltip}"
-                                            Cursor="Hand" Height="26" Margin="4,2" Padding="0">
+                                            Cursor="Hand" Height="30" Margin="4,3" Padding="0">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border Background="{TemplateBinding Background}"
@@ -182,31 +197,34 @@
                                             </ControlTemplate>
                                         </Button.Template>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding EndIconGlyph}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding EndIconLabel}" FontSize="9.5" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding EndIconGlyph}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding EndIconLabel}" FontSize="10" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTextColumn Header="Trim (In–Out)" Binding="{Binding TrimDisplay}" IsReadOnly="True" Width="130" MinWidth="95">
+                        <DataGridTextColumn Header="Trim (In–Out)" Binding="{Binding TrimDisplay}" IsReadOnly="True" Width="136" MinWidth="100">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                    <Setter Property="FontSize" Value="11"/>
+                                    <Setter Property="FontSize" Value="11.5"/>
                                     <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="Padding" Value="4,0"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn Header="Süre" Binding="{Binding DurationTc}" IsReadOnly="True" Width="88" MinWidth="78">
+                        <DataGridTextColumn Header="Süre" Binding="{Binding DurationTc}" IsReadOnly="True" Width="102" MinWidth="88">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="Consolas"/>
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="FontSize" Value="13"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="Padding" Value="4,0"/>
                                 </Style>

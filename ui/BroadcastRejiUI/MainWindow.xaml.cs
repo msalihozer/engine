@@ -877,7 +877,7 @@ public partial class MainWindow : Window
         RightDrawerBorder.Visibility = _rightDrawerOpen ? Visibility.Visible : Visibility.Collapsed;
         RightSplitter.Visibility = _rightDrawerOpen ? Visibility.Visible : Visibility.Collapsed;
         RightSplitterCol.Width = _rightDrawerOpen ? new GridLength(6) : new GridLength(0);
-        RightDrawerCol.Width = _rightDrawerOpen ? new GridLength(410) : new GridLength(0);
+        RightDrawerCol.Width = _rightDrawerOpen ? new GridLength(370) : new GridLength(0);
         RailBtnToggle.Content = _rightDrawerOpen ? "▶ Gizle" : "◀ Aç";
 
         PanelPreviewTrim.Visibility = (_rightDrawerOpen && _activeRightPanel == 0) ? Visibility.Visible : Visibility.Collapsed;

@@ -46,6 +46,36 @@ public sealed class RejiArchiveSearchService
         return p;
     }
 
+    private static string NormalizeTr(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        return s.Replace('İ', 'i').Replace('I', 'i').Replace('ı', 'i')
+                .Replace('Ğ', 'g').Replace('ğ', 'g')
+                .Replace('Ü', 'u').Replace('ü', 'u')
+                .Replace('Ş', 's').Replace('ş', 's')
+                .Replace('Ö', 'o').Replace('ö', 'o')
+                .Replace('Ç', 'c').Replace('ç', 'c')
+                .ToLowerInvariant();
+    }
+
+    private static int ScoreResult(SearchResultItem item, string normQuery, string[] normTokens)
+    {
+        string nt = NormalizeTr(item.DisplayTitle);
+        string nf = NormalizeTr(item.FileName);
+        int score = 100;
+        if (nt == normQuery || nf == normQuery) score = 0;
+        else if (nt.StartsWith(normQuery, StringComparison.Ordinal)) score = 10;
+        else if (nt.Contains(normQuery, StringComparison.Ordinal)) score = 20;
+        else if (nf.StartsWith(normQuery, StringComparison.Ordinal)) score = 30;
+        else if (normTokens.All(t => nt.Contains(t, StringComparison.Ordinal))) score = 40;
+        else if (normTokens.All(t => nf.Contains(t, StringComparison.Ordinal))) score = 50;
+        else score = 70;
+
+        // Slight boost for clips already ready on 206 D:\Clips4
+        if (item.IsLocalReady) score -= 5;
+        return score;
+    }
+
     public async Task<List<SearchResultItem>> SearchAllAsync(
         string query,
         string scope, // ALL | LOCAL | MAM | ARCHIVE
@@ -54,19 +84,21 @@ public sealed class RejiArchiveSearchService
         CancellationToken ct)
     {
         string q = (query ?? "").Trim();
+        string normQ = NormalizeTr(q);
+        string[] normTokens = normQ.Split(new[] { ' ', '\t', '_', '-' }, StringSplitOptions.RemoveEmptyEntries);
+
         var merged = new List<SearchResultItem>();
         var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var diagParts = new List<string>();
 
-        // 1) Local Reji clips (D:\Clips4)
+        // 1) Local Reji clips (D:\Clips4) with Turkish-insensitive multi-word match
         if (scope is "ALL" or "LOCAL")
         {
             int localHits = 0;
             foreach (var c in localClips)
             {
-                if (string.IsNullOrEmpty(q) ||
-                    c.FileName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                    c.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase))
+                string hay = NormalizeTr(c.DisplayTitle + " " + c.FileName);
+                if (normTokens.Length == 0 || normTokens.All(t => hay.Contains(t, StringComparison.Ordinal)))
                 {
                     merged.Add(c);
                     seenFiles.Add(c.FileName);
@@ -116,6 +148,12 @@ public sealed class RejiArchiveSearchService
                 if (seenFiles.Add(it.FileName)) merged.Add(it);
         }
 
+        // 3) Rank results by relevance (exact -> startsWith -> phrase -> all-words -> local ready boost)
+        merged = merged
+            .OrderBy(x => ScoreResult(x, normQ, normTokens))
+            .ThenBy(x => x.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         LastSearchDiagnostics = string.Join(" | ", diagParts);
         return merged;
     }
@@ -146,9 +184,12 @@ public sealed class RejiArchiveSearchService
             for (int i = 0; i < tokens.Length; i++)
             {
                 string p = $"@t{i}";
-                where += $" AND (f.name LIKE {p} OR f.fileName LIKE {p} OR ISNULL(f.tags,'') LIKE {p})";
+                where += $" AND (f.name LIKE {p} OR f.fileName LIKE {p})";
                 cmd.Parameters.AddWithValue(p, "%" + tokens[i] + "%");
             }
+            cmd.Parameters.AddWithValue("@exactQ", query);
+            cmd.Parameters.AddWithValue("@prefixQ", query + "%");
+            cmd.Parameters.AddWithValue("@phraseQ", "%" + query + "%");
 
             cmd.CommandText = $@"
 SELECT TOP 150
@@ -171,7 +212,15 @@ SELECT TOP 150
 FROM dbo.Files f
 LEFT JOIN dbo.Categories c ON c.categoryId = f.categoryId
 {where}
-ORDER BY f.fileId DESC";
+ORDER BY
+    CASE
+        WHEN f.name = @exactQ THEN 0
+        WHEN f.name LIKE @prefixQ THEN 1
+        WHEN f.name LIKE @phraseQ THEN 2
+        WHEN f.fileName LIKE @prefixQ THEN 3
+        ELSE 4
+    END,
+    f.fileId DESC";
 
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
