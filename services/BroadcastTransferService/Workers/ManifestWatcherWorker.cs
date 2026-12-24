@@ -190,8 +190,10 @@ public sealed class ManifestWatcherWorker : BackgroundService
                 });
 
                 string prio = string.IsNullOrWhiteSpace(startTime) ? "23:59:59" : startTime;
-                if (!uniqueFilesForEnqueue.TryGetValue(lplFileId, out var cur) ||
-                    string.CompareOrdinal(prio, cur.AirTime) < 0)
+                bool isLiveRow = IsNonTransferableLiveItem(rowType, category, title, lplFileId, physicalName);
+                if (!isLiveRow &&
+                    (!uniqueFilesForEnqueue.TryGetValue(lplFileId, out var cur) ||
+                     string.CompareOrdinal(prio, cur.AirTime) < 0))
                 {
                     uniqueFilesForEnqueue[lplFileId] = (mamFileId, smbPath, prio, expectedSize);
                 }
@@ -252,6 +254,27 @@ public sealed class ManifestWatcherWorker : BackgroundService
                 _auditLog.Info("ManifestWatch", $"Auto-enqueued {files.Count} file(s) for {broadcastDate} {channelCode}");
             }
         }
+    }
+
+    private static bool IsNonTransferableLiveItem(string? rowType, string? category, string? title, string? lplId, string? physName)
+    {
+        string rt = (rowType ?? "").Trim().ToUpperInvariant();
+        if (rt is "LIVE" or "LIVE_SDI" or "CANLI" or "LIVE_INPUT" or "ROUTER" or "SWITCH") return true;
+
+        string cat = (category ?? "").Trim().ToUpperInvariant();
+        if (cat is "CANLI" or "LIVE" or "CANLI YAYIN") return true;
+
+        foreach (string? raw in new[] { lplId, physName, title })
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string up = raw.Trim().ToUpperInvariant();
+            if (up is "LIVE" or "CANLI" or "LIVE_SDI" or "LIVE_IN" or "SDI_IN" or "CANLI_YAYIN" ||
+                up.StartsWith("LIVE_") || up.StartsWith("LIVE ") || up.StartsWith("CANLI_") || up.StartsWith("CANLI ") ||
+                up.Contains("CANLI YAYIN") || up.Contains("CANLI_YAYIN") || up.Contains("LIVE_SDI") ||
+                up.Contains("SDI_IN") || up.Contains("SDI IN"))
+                return true;
+        }
+        return false;
     }
 
     private static string? GetStr(JsonElement el, string name) =>
