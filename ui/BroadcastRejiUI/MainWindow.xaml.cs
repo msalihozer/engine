@@ -453,7 +453,7 @@ public partial class MainWindow : Window
             if (ct.IsCancellationRequested) return;
             _filteredMedia.Clear();
             foreach (var r in results) _filteredMedia.Add(r);
-            SetFooter($"Arama tamamlandı: {results.Count} klip bulundu ('{q}').");
+            SetFooter($"Arama: {results.Count} klip ({_archiveSearch.LastSearchDiagnostics})");
         }
         catch (OperationCanceledException) { }
         finally
@@ -716,43 +716,80 @@ public partial class MainWindow : Window
         long curOut = (row.OutFrame > curIn && row.OutFrame <= _inlineTrimTotalFrames) ? row.OutFrame : _inlineTrimTotalFrames;
 
         _syncingInlineTrim = true;
-        InlineInSlider.Maximum = _inlineTrimTotalFrames;
-        InlineOutSlider.Maximum = _inlineTrimTotalFrames;
-        InlineInSlider.Value = curIn;
-        InlineOutSlider.Value = curOut;
+        TrimCursorSlider.Maximum = _inlineTrimTotalFrames;
+        TrimCursorSlider.Value = curIn;
+        TrimTotalTcText.Text = $"/ {TrimDialog.FramesToTc( _inlineTrimTotalFrames )}";
+        TrimCursorTcText.Text = $"{TrimDialog.FramesToTc(curIn)} (Kare: {curIn})";
         InlineInTcBox.Text = TrimDialog.FramesToTc(curIn);
         InlineOutTcBox.Text = TrimDialog.FramesToTc(curOut);
         _syncingInlineTrim = false;
-        InlineTrimEffText.Text = $"Etkin Süre: {TrimDialog.FramesToTc(Math.Max(0, curOut - curIn))}";
+        InlineTrimEffText.Text = $"Süre: {TrimDialog.FramesToTc(Math.Max(0, curOut - curIn))}";
     }
 
-    private void InlineTrimSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void TrimCursorSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_syncingInlineTrim) return;
-        _syncingInlineTrim = true;
-        long i = (long)InlineInSlider.Value;
-        long o = (long)InlineOutSlider.Value;
-        if (o <= i) o = Math.Min(_inlineTrimTotalFrames, i + 25);
-        InlineInSlider.Value = i;
-        InlineOutSlider.Value = o;
-        InlineInTcBox.Text = TrimDialog.FramesToTc(i);
-        InlineOutTcBox.Text = TrimDialog.FramesToTc(o);
-        _syncingInlineTrim = false;
-        InlineTrimEffText.Text = $"Etkin Süre: {TrimDialog.FramesToTc(Math.Max(0, o - i))}";
+        if (_syncingInlineTrim || TrimCursorTcText == null) return;
+        long f = (long)TrimCursorSlider.Value;
+        TrimCursorTcText.Text = $"{TrimDialog.FramesToTc(f)} (Kare: {f})";
+    }
+
+    private void JogCursor(long deltaFrames)
+    {
+        long next = Math.Clamp((long)TrimCursorSlider.Value + deltaFrames, 0, _inlineTrimTotalFrames);
+        TrimCursorSlider.Value = next;
+    }
+
+    private void BtnJogM10s_Click(object sender, RoutedEventArgs e) => JogCursor(-250);
+    private void BtnJogM1s_Click(object sender, RoutedEventArgs e)  => JogCursor(-25);
+    private void BtnJogM1f_Click(object sender, RoutedEventArgs e)  => JogCursor(-1);
+    private void BtnJogP1f_Click(object sender, RoutedEventArgs e)  => JogCursor(+1);
+    private void BtnJogP1s_Click(object sender, RoutedEventArgs e)  => JogCursor(+25);
+    private void BtnJogP10s_Click(object sender, RoutedEventArgs e) => JogCursor(+250);
+
+    private void BtnJumpToIn_Click(object sender, RoutedEventArgs e)
+    {
+        long f = Math.Clamp(TrimDialog.ParseTc(InlineInTcBox.Text, 0), 0, _inlineTrimTotalFrames);
+        TrimCursorSlider.Value = f;
+    }
+
+    private void BtnJumpToOut_Click(object sender, RoutedEventArgs e)
+    {
+        long f = Math.Clamp(TrimDialog.ParseTc(InlineOutTcBox.Text, _inlineTrimTotalFrames), 0, _inlineTrimTotalFrames);
+        TrimCursorSlider.Value = f;
+    }
+
+    private void BtnMarkIn_Click(object sender, RoutedEventArgs e)
+    {
+        long f = (long)TrimCursorSlider.Value;
+        long outF = TrimDialog.ParseTc(InlineOutTcBox.Text, _inlineTrimTotalFrames);
+        if (f >= outF) outF = Math.Min(_inlineTrimTotalFrames, f + 25);
+        InlineInTcBox.Text = TrimDialog.FramesToTc(f);
+        InlineOutTcBox.Text = TrimDialog.FramesToTc(outF);
+        InlineTrimEffText.Text = $"Süre: {TrimDialog.FramesToTc(Math.Max(0, outF - f))}";
+    }
+
+    private void BtnMarkOut_Click(object sender, RoutedEventArgs e)
+    {
+        long f = (long)TrimCursorSlider.Value;
+        long inF = TrimDialog.ParseTc(InlineInTcBox.Text, 0);
+        if (f <= inF) inF = Math.Max(0, f - 25);
+        InlineInTcBox.Text = TrimDialog.FramesToTc(inF);
+        InlineOutTcBox.Text = TrimDialog.FramesToTc(f);
+        InlineTrimEffText.Text = $"Süre: {TrimDialog.FramesToTc(Math.Max(0, f - inF))}";
     }
 
     private async void BtnApplyInlineTrim_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
-        long i = Math.Max(0, TrimDialog.ParseTc(InlineInTcBox.Text, (long)InlineInSlider.Value));
-        long o = TrimDialog.ParseTc(InlineOutTcBox.Text, (long)InlineOutSlider.Value);
+        long i = Math.Max(0, TrimDialog.ParseTc(InlineInTcBox.Text, 0));
+        long o = TrimDialog.ParseTc(InlineOutTcBox.Text, _inlineTrimTotalFrames);
         if (o <= i)
         {
             MessageBox.Show("OUT noktası IN noktasından büyük olmalıdır.", "Geçersiz Trim", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         var resp = await _rpc.CallAsync("playlist.update_item", new { item_id = row.Id, in_frame = i, out_frame = o });
-        SetFooter(resp.Ok ? $"Trim uygulandı: {row.Title} ({TrimDialog.FramesToTc(i)}–{TrimDialog.FramesToTc(o)})" : $"Trim hatası: {resp.Error}");
+        SetFooter(resp.Ok ? $"Trim motora gönderildi: {row.Title} ({TrimDialog.FramesToTc(i)}–{TrimDialog.FramesToTc(o)})" : $"Trim hatası: {resp.Error}");
         await RefreshPlaylistAsync();
     }
 

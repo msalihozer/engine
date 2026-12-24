@@ -35,6 +35,8 @@ public sealed class RejiArchiveSearchService
         ".mxf", ".mp4", ".mov", ".mpg", ".mpeg", ".ts", ".mkv", ".avi"
     };
 
+    public string LastSearchDiagnostics { get; private set; } = "";
+
     public static string RewriteNasPath(string rawPath)
     {
         if (string.IsNullOrWhiteSpace(rawPath)) return "";
@@ -54,10 +56,12 @@ public sealed class RejiArchiveSearchService
         string q = (query ?? "").Trim();
         var merged = new List<SearchResultItem>();
         var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var diagParts = new List<string>();
 
         // 1) Local Reji clips (D:\Clips4)
         if (scope is "ALL" or "LOCAL")
         {
+            int localHits = 0;
             foreach (var c in localClips)
             {
                 if (string.IsNullOrEmpty(q) ||
@@ -66,37 +70,58 @@ public sealed class RejiArchiveSearchService
                 {
                     merged.Add(c);
                     seenFiles.Add(c.FileName);
+                    localHits++;
                 }
             }
+            diagParts.Add($"Reji:{localHits}");
         }
 
         if (string.IsNullOrWhiteSpace(q))
-            return merged;
-
-        var tasks = new List<Task<List<SearchResultItem>>>();
-        if (scope is "ALL" or "MAM")
-            tasks.Add(SearchMamSqlAsync(q, settings, ct));
-        if (scope is "ALL" or "ARCHIVE")
-            tasks.Add(SearchUncDirectoryAsync(q, settings.ArchiveShareRoot, "ARCHIVE", "📂 Arşiv", 120, ct));
-        if (scope is "ALL" or "MAM")
-            tasks.Add(SearchUncDirectoryAsync(q, Path.Combine(settings.MamShareRoot, "HighRes"), "MAM", "🗄 MAM", 80, ct));
-
-        var batches = await Task.WhenAll(tasks);
-        foreach (var batch in batches)
         {
-            foreach (var item in batch)
-            {
-                if (seenFiles.Add(item.FileName))
-                {
-                    merged.Add(item);
-                }
-            }
+            LastSearchDiagnostics = string.Join(" | ", diagParts);
+            return merged;
         }
 
+        // 2) Fast parallel search: MAM SQL (indexes both tv_mam & tv_yayin_arsiv!) + fast SMB wildcard scan (4s budget)
+        Task<(List<SearchResultItem> Items, string Diag)>? mamTask = null;
+        Task<(List<SearchResultItem> Items, string Diag)>? archiveFsTask = null;
+        Task<(List<SearchResultItem> Items, string Diag)>? mamFsTask = null;
+
+        if (scope is "ALL" or "MAM" or "ARCHIVE")
+            mamTask = SearchMamSqlAsync(q, scope, settings, ct);
+        if (scope is "ALL" or "ARCHIVE")
+            archiveFsTask = SearchUncFastAsync(q, settings.ArchiveShareRoot, "ARCHIVE", "📂 Arşiv", 60, TimeSpan.FromSeconds(4), ct);
+        if (scope is "ALL" or "MAM")
+            mamFsTask = SearchUncFastAsync(q, Path.Combine(settings.MamShareRoot, "HighRes"), "MAM", "🗄 MAM", 60, TimeSpan.FromSeconds(4), ct);
+
+        if (mamTask != null)
+        {
+            var (items, diag) = await mamTask;
+            diagParts.Add(diag);
+            foreach (var it in items)
+                if (seenFiles.Add(it.FileName)) merged.Add(it);
+        }
+        if (archiveFsTask != null)
+        {
+            var (items, diag) = await archiveFsTask;
+            diagParts.Add(diag);
+            foreach (var it in items)
+                if (seenFiles.Add(it.FileName)) merged.Add(it);
+        }
+        if (mamFsTask != null)
+        {
+            var (items, diag) = await mamFsTask;
+            diagParts.Add(diag);
+            foreach (var it in items)
+                if (seenFiles.Add(it.FileName)) merged.Add(it);
+        }
+
+        LastSearchDiagnostics = string.Join(" | ", diagParts);
         return merged;
     }
 
-    private async Task<List<SearchResultItem>> SearchMamSqlAsync(string query, RejiSettings s, CancellationToken ct)
+    private async Task<(List<SearchResultItem> Items, string Diag)> SearchMamSqlAsync(
+        string query, string scope, RejiSettings s, CancellationToken ct)
     {
         var results = new List<SearchResultItem>();
         try
@@ -114,7 +139,7 @@ public sealed class RejiArchiveSearchService
             await using var conn = new SqlConnection(csb.ConnectionString);
             await conn.OpenAsync(ct);
             await using var cmd = conn.CreateCommand();
-            cmd.CommandTimeout = 10;
+            cmd.CommandTimeout = 8;
 
             var tokens = query.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             string where = "WHERE ISNULL(f.deleted,0)=0 AND ISNULL(f.isDirectory,0)=0";
@@ -156,6 +181,9 @@ ORDER BY f.fileId DESC";
                     path = Path.Combine(s.MamShareRoot, "HighRes", fn);
 
                 bool isArchive = path.Contains("tv_yayin_arsiv", StringComparison.OrdinalIgnoreCase);
+                if (scope == "ARCHIVE" && !isArchive) continue;
+                if (scope == "MAM" && isArchive) continue;
+
                 long frames = Math.Max(0, (durMs * 25) / 1000);
 
                 results.Add(new SearchResultItem
@@ -170,61 +198,96 @@ ORDER BY f.fileId DESC";
                     Category = cat
                 });
             }
+            return (results, $"MAM-SQL:{results.Count}");
         }
-        catch { }
-        return results;
+        catch (Exception ex)
+        {
+            return (results, $"MAM-SQL HATA:{ex.Message}");
+        }
     }
 
-    private static Task<List<SearchResultItem>> SearchUncDirectoryAsync(
-        string query, string rootDir, string kind, string badge, int maxResults, CancellationToken ct)
+    /// <summary>
+    /// Fast server-side SMB wildcard search with strict time budget (never hangs UI on huge NAS trees!).
+    /// Searches root + matching top-level subfolders + known HighRes category folders.
+    /// </summary>
+    private static Task<(List<SearchResultItem> Items, string Diag)> SearchUncFastAsync(
+        string query, string rootDir, string kind, string badge, int maxResults, TimeSpan budget, CancellationToken ct)
     {
         return Task.Run(() =>
         {
             var list = new List<SearchResultItem>();
-            if (string.IsNullOrWhiteSpace(rootDir)) return list;
+            if (string.IsNullOrWhiteSpace(rootDir)) return (list, $"{kind}:yol-yok");
             try
             {
-                if (!Directory.Exists(rootDir)) return list;
+                if (!Directory.Exists(rootDir)) return (list, $"{kind}:erişim-yok");
+                var sw = Stopwatch.StartNew();
                 var tokens = query.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                var opts = new EnumerationOptions
-                {
-                    IgnoreInaccessible = true,
-                    RecurseSubdirectories = true,
-                    MaxRecursionDepth = 3
-                };
+                if (tokens.Length == 0) return (list, $"{kind}:0");
+                string pattern = "*" + tokens[0] + "*";
 
-                foreach (string file in Directory.EnumerateFiles(rootDir, "*", opts))
+                void ScanDir(string dir, bool recursive)
                 {
-                    if (ct.IsCancellationRequested || list.Count >= maxResults) break;
-                    string ext = Path.GetExtension(file);
-                    if (!MediaExts.Contains(ext)) continue;
-
-                    string fn = Path.GetFileName(file);
-                    bool match = true;
-                    foreach (string tok in tokens)
+                    if (ct.IsCancellationRequested || sw.Elapsed > budget || list.Count >= maxResults) return;
+                    try
                     {
-                        if (!fn.Contains(tok, StringComparison.OrdinalIgnoreCase))
+                        var opts = new EnumerationOptions
                         {
-                            match = false;
-                            break;
+                            IgnoreInaccessible = true,
+                            RecurseSubdirectories = recursive,
+                            MaxRecursionDepth = recursive ? 2 : 0
+                        };
+                        foreach (string file in Directory.EnumerateFiles(dir, pattern, opts))
+                        {
+                            if (ct.IsCancellationRequested || sw.Elapsed > budget || list.Count >= maxResults) break;
+                            if (!MediaExts.Contains(Path.GetExtension(file))) continue;
+                            string fn = Path.GetFileName(file);
+                            bool allMatch = true;
+                            for (int i = 1; i < tokens.Length; i++)
+                            {
+                                if (!fn.Contains(tokens[i], StringComparison.OrdinalIgnoreCase)) { allMatch = false; break; }
+                            }
+                            if (!allMatch) continue;
+                            list.Add(new SearchResultItem
+                            {
+                                FileName = fn,
+                                DisplayTitle = Path.GetFileNameWithoutExtension(fn),
+                                FullPath = file,
+                                SourceKind = kind,
+                                SourceBadge = badge,
+                                DurationFrames = 0,
+                                DurationTc = "--:--:--:--"
+                            });
                         }
                     }
-                    if (!match) continue;
-
-                    list.Add(new SearchResultItem
-                    {
-                        FileName = fn,
-                        DisplayTitle = Path.GetFileNameWithoutExtension(fn),
-                        FullPath = file,
-                        SourceKind = kind,
-                        SourceBadge = badge,
-                        DurationFrames = 0,
-                        DurationTc = "--:--:--:--"
-                    });
+                    catch { }
                 }
+
+                // 1) Root files
+                ScanDir(rootDir, recursive: false);
+
+                // 2) Top-level subfolders: prioritize folders whose name matches query, then small category sets (like HighRes)
+                var subDirs = Directory.GetDirectories(rootDir);
+                var matchingDirs = subDirs.Where(d =>
+                    tokens.Any(t => Path.GetFileName(d).Contains(t, StringComparison.OrdinalIgnoreCase))).ToList();
+                foreach (string d in matchingDirs)
+                    ScanDir(d, recursive: true);
+
+                // For HighRes (~11 category folders), scan all of them fast with SMB wildcard pattern
+                if (subDirs.Length <= 25)
+                {
+                    foreach (string d in subDirs)
+                    {
+                        if (!matchingDirs.Contains(d))
+                            ScanDir(d, recursive: false);
+                    }
+                }
+
+                return (list, $"{badge}:{list.Count}");
             }
-            catch { }
-            return list;
+            catch (Exception ex)
+            {
+                return (list, $"{kind} HATA:{ex.Message}");
+            }
         }, ct);
     }
 
@@ -313,7 +376,6 @@ ORDER BY f.fileId DESC";
             return (false, "", $"202 Proxy bağlantı hatası: {ex.Message}");
         }
 
-        // Poll 202/100.82 until COMPLETED or FAILED
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(1000, ct);
@@ -387,13 +449,12 @@ ORDER BY f.fileId DESC";
             ? settings.RejiTargetShareUnc
             : engineClipsDir;
 
-        // If running on the Engine PC itself, prefer local D:\Clips4 directly if accessible
         if (!string.IsNullOrWhiteSpace(engineClipsDir) && Directory.Exists(engineClipsDir))
             targetDir = engineClipsDir;
 
         if (!Directory.Exists(targetDir))
         {
-            return (false, "", $"Reji hedef klasörüne erişilemiyor: {targetDir}\n(⚙ Engine / SDI Ayarı penceresinden 'Reji Hedef Paylaşım' yolunu kontrol edin)");
+            return (false, "", $"Reji hedef klasörüne erişilemiyor: {targetDir}");
         }
 
         string fileName = Path.GetFileName(srcPath);
