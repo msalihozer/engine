@@ -222,10 +222,9 @@ public sealed class FileTransferExecutor
             long bytesCopied = 0;
             var swTotal = Stopwatch.StartNew();
             var swReport = Stopwatch.StartNew();
+            var swPace = Stopwatch.StartNew();
             long bytesSinceReport = 0;
-
-            // Bandwidth throttle target (bytes/sec; 0 = unlimited)
-            double maxBytesPerSec = Opt.MaxBandwidthMBps > 0 ? Opt.MaxBandwidthMBps * 1024.0 * 1024.0 : 0.0;
+            bool isRejiJob = string.Equals(job.ChannelCode, "Semerkand_REJI", StringComparison.OrdinalIgnoreCase);
 
             await using (var srcStream = new FileStream(
                 src.ResolvedPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
@@ -237,19 +236,30 @@ public sealed class FileTransferExecutor
                 int read;
                 while ((read = await srcStream.ReadAsync(buffer.AsMemory(0, chunkBytes), ct)) > 0)
                 {
+                    swPace.Restart();
                     await dstStream.WriteAsync(buffer.AsMemory(0, read), jct);
                     bytesCopied += read;
                     bytesSinceReport += read;
                     Interlocked.Exchange(ref liveBytesCopied, bytesCopied);
 
-                    // Gentle token-bucket bandwidth cap to protect 206 disk I/O during live playout
-                    if (maxBytesPerSec > 0)
+                    // Dynamic fair-share bandwidth allocator across all concurrent transfers:
+                    // Total combined cap stays <= Opt.MaxBandwidthMBps (e.g. 100 MB/s).
+                    // 1 job -> 100%, 2 jobs -> 50/50% (or 65% Reji / 35% background), 3 jobs -> 33/33/33%.
+                    double totalCapMBps = Opt.MaxBandwidthMBps;
+                    if (totalCapMBps > 0)
                     {
-                        double expectedSec = bytesCopied / maxBytesPerSec;
-                        double actualSec = swTotal.Elapsed.TotalSeconds;
-                        if (expectedSec > actualSec + 0.015)
+                        int activeNow = Math.Max(1, ActiveTransfers);
+                        double shareMBps = activeNow == 1
+                            ? totalCapMBps
+                            : (isRejiJob
+                                ? totalCapMBps * 0.65
+                                : (totalCapMBps / activeNow));
+                        double maxBytesPerSec = Math.Max(5.0, shareMBps) * 1024.0 * 1024.0;
+                        double expectedChunkSec = read / maxBytesPerSec;
+                        double elapsedChunkSec = swPace.Elapsed.TotalSeconds;
+                        if (expectedChunkSec > elapsedChunkSec + 0.005)
                         {
-                            int sleepMs = (int)Math.Min(1500, (expectedSec - actualSec) * 1000.0);
+                            int sleepMs = (int)Math.Min(1500, (expectedChunkSec - elapsedChunkSec) * 1000.0);
                             if (sleepMs > 0) await Task.Delay(sleepMs, jct);
                         }
                     }
