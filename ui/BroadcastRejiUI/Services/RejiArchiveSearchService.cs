@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
 using System.Windows.Media;
 using Microsoft.Data.SqlClient;
 
@@ -241,6 +244,132 @@ ORDER BY f.fileId DESC";
             try { if (File.Exists(c)) return c; } catch { }
         }
         return null;
+    }
+
+    public static async Task<(bool Ok, string EngineLocalPath, string Error)> FetchVia202TransferServiceAsync(
+        SearchResultItem item,
+        string engineClipsDir,
+        RejiSettings settings,
+        IProgress<(int Percent, double SpeedMBps, string Status)> progress,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(settings.OrchestratorProxyUrl))
+            return (false, "", "202 Proxy URL (http://192.168.3.202:8091) ayarlı değil.");
+        if (string.IsNullOrWhiteSpace(settings.OrchestratorApiKey))
+            return (false, "", "202/Orchestrator API Anahtarı (X-API-Key) ayarlı değil. ⚙ Engine / SDI Ayarı penceresinden girin.");
+
+        string fileName = Path.GetFileName(item.FileName);
+        string lplId = Path.GetFileNameWithoutExtension(fileName);
+        string bdate = DateTime.Now.ToString("yyyy-MM-dd");
+        string enginePath = Path.Combine(engineClipsDir, fileName);
+
+        using var http = new HttpClient
+        {
+            BaseAddress = new Uri(settings.OrchestratorProxyUrl.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(15)
+        };
+        http.DefaultRequestHeaders.Add("X-API-Key", settings.OrchestratorApiKey.Trim());
+
+        progress.Report((2, 0, $"202 Transfer kuyruğuna gönderiliyor: {fileName}..."));
+
+        var enqueuePayload = new
+        {
+            playlist_id = (long?)null,
+            broadcast_date = bdate,
+            channel_code = settings.RejiChannelCode,
+            files = new[]
+            {
+                new
+                {
+                    lpl_file_id = lplId,
+                    target_file_name = fileName,
+                    mam_file_id = (int?)null,
+                    source_path_hint = RewriteNasPath(item.FullPath),
+                    priority_air_time = "00:00:00",
+                    expected_size_bytes = 0L,
+                    force = false
+                }
+            }
+        };
+
+        long jobId = 0;
+        try
+        {
+            using var resp = await http.PostAsJsonAsync("api/v1/transfers/enqueue", enqueuePayload, ct);
+            string raw = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+                return (false, "", $"202 Transfer kuyruğa alınamadı (HTTP {(int)resp.StatusCode}): {raw}");
+
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.TryGetProperty("jobs", out var jobs) && jobs.ValueKind == JsonValueKind.Array && jobs.GetArrayLength() > 0)
+            {
+                var first = jobs[0];
+                if (first.TryGetProperty("id", out var idEl) && idEl.TryGetInt64(out long jid))
+                    jobId = jid;
+            }
+        }
+        catch (Exception ex)
+        {
+            return (false, "", $"202 Proxy bağlantı hatası: {ex.Message}");
+        }
+
+        // Poll 202/100.82 until COMPLETED or FAILED
+        while (!ct.IsCancellationRequested)
+        {
+            await Task.Delay(1000, ct);
+            try
+            {
+                using var resp = await http.GetAsync(
+                    $"api/v1/transfers?broadcast_date={Uri.EscapeDataString(bdate)}&channel_code={Uri.EscapeDataString(settings.RejiChannelCode)}", ct);
+                if (!resp.IsSuccessStatusCode) continue;
+
+                string raw = await resp.Content.ReadAsStringAsync(ct);
+                using var doc = JsonDocument.Parse(raw);
+                if (!doc.RootElement.TryGetProperty("jobs", out var jobs) || jobs.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                JsonElement? match = null;
+                foreach (var j in jobs.EnumerateArray())
+                {
+                    if (jobId > 0 && j.TryGetProperty("id", out var idEl) && idEl.TryGetInt64(out long id) && id == jobId)
+                    {
+                        match = j;
+                        break;
+                    }
+                    if (j.TryGetProperty("target_file_name", out var fnEl) &&
+                        string.Equals(fnEl.GetString(), fileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = j;
+                    }
+                }
+
+                if (match == null) continue;
+                var m = match.Value;
+                string st = m.TryGetProperty("status", out var sEl) ? (sEl.GetString() ?? "") : "";
+                double pct = m.TryGetProperty("progress_pct", out var pEl) && pEl.TryGetDouble(out double pv) ? pv : 0;
+                double mbps = m.TryGetProperty("speed_mbps", out var spEl) && spEl.TryGetDouble(out double sv) ? sv : 0;
+                string err = m.TryGetProperty("error_message", out var eEl) ? (eEl.GetString() ?? "") : "";
+
+                if (st == "COMPLETED")
+                {
+                    progress.Report((100, mbps, $"202 Transfer tamamlandı: {fileName}"));
+                    return (true, enginePath, "");
+                }
+                if (st is "FAILED" or "CANCELLED")
+                {
+                    return (false, "", $"202 Transfer başarısız ({st}): {err}");
+                }
+
+                progress.Report(((int)Math.Clamp(pct, 2, 99), mbps, $"202 Aktarıyor ({st}): {fileName} — %{pct:F0} ({mbps:F1} MB/s)"));
+            }
+            catch (OperationCanceledException)
+            {
+                return (false, "", "202 transfer takibi iptal edildi (arka planda 202 devam edebilir).");
+            }
+            catch { }
+        }
+
+        return (false, "", "İptal edildi.");
     }
 
     public static async Task<(bool Ok, string EngineLocalPath, string Error)> FetchToRejiClipsAsync(

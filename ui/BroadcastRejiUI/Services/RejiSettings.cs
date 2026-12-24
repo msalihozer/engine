@@ -23,6 +23,12 @@ public sealed class RejiSettings
     public string MamShareRoot { get; set; } = @"\\172.30.6.70\tv_mam";
     public string RejiTargetShareUnc { get; set; } = @"\\192.168.3.206\Clips4";
 
+    // 202 Transfer Servisi & Orchestrator Proxy (206 diskine sadece 202 yazar!)
+    public bool UseTransferService202 { get; set; } = true;
+    public string OrchestratorProxyUrl { get; set; } = "http://192.168.3.202:8091";
+    public string OrchestratorApiKey { get; set; } = "";
+    public string RejiChannelCode { get; set; } = "Semerkand_REJI";
+
     public static string AppDir
     {
         get
@@ -52,11 +58,26 @@ public sealed class RejiSettings
         try
         {
             string path = Path.Combine(AppDir, "reji_settings.json");
-            if (File.Exists(path))
+            RejiSettings loaded = File.Exists(path)
+                ? (JsonSerializer.Deserialize<RejiSettings>(File.ReadAllText(path, Encoding.UTF8)) ?? new RejiSettings())
+                : new RejiSettings();
+
+            // Auto-inherit Orchestrator API key from BroadcastControlUI settings if empty
+            if (string.IsNullOrWhiteSpace(loaded.OrchestratorApiKey))
             {
-                var loaded = JsonSerializer.Deserialize<RejiSettings>(File.ReadAllText(path, Encoding.UTF8));
-                if (loaded != null) return loaded;
+                string ctrlSettings = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "BroadcastControlUI", "settings.json");
+                if (File.Exists(ctrlSettings))
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(ctrlSettings, Encoding.UTF8));
+                    if (doc.RootElement.TryGetProperty("OrchestratorApiKey", out var k) && k.ValueKind == JsonValueKind.String)
+                        loaded.OrchestratorApiKey = k.GetString() ?? "";
+                    if (doc.RootElement.TryGetProperty("OrchestratorUrl", out var u) && u.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(u.GetString()))
+                        loaded.OrchestratorProxyUrl = u.GetString()!;
+                }
             }
+            return loaded;
         }
         catch { }
         return new RejiSettings();

@@ -15,6 +15,9 @@ public partial class EngineConfigDialog : Window
         InitializeComponent();
         _rpc = rpc;
         _settings = settings;
+        Use202TransferCheck.IsChecked = _settings.UseTransferService202;
+        ProxyUrlBox.Text = _settings.OrchestratorProxyUrl;
+        ApiKeyBox.Text = _settings.OrchestratorApiKey;
         TargetShareBox.Text = _settings.RejiTargetShareUnc;
         ArchiveRootBox.Text = _settings.ArchiveShareRoot;
         MamRootBox.Text = _settings.MamShareRoot;
@@ -54,6 +57,9 @@ public partial class EngineConfigDialog : Window
 
     private async void SaveBtn_Click(object sender, RoutedEventArgs e)
     {
+        _settings.UseTransferService202 = Use202TransferCheck.IsChecked == true;
+        _settings.OrchestratorProxyUrl = ProxyUrlBox.Text.Trim();
+        _settings.OrchestratorApiKey = ApiKeyBox.Text.Trim();
         _settings.RejiTargetShareUnc = TargetShareBox.Text.Trim();
         _settings.ArchiveShareRoot = ArchiveRootBox.Text.Trim();
         _settings.MamShareRoot = MamRootBox.Text.Trim();

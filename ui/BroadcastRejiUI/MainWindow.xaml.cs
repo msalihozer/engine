@@ -671,8 +671,11 @@ public partial class MainWindow : Window
                     FetchStatusText.Text = p.Status;
                 });
 
-                var fetchRes = await RejiArchiveSearchService.FetchToRejiClipsAsync(
-                    m, _engineClipsDir, _settings, prog, _fetchCts.Token);
+                var fetchRes = _settings.UseTransferService202
+                    ? await RejiArchiveSearchService.FetchVia202TransferServiceAsync(
+                        m, _engineClipsDir, _settings, prog, _fetchCts.Token)
+                    : await RejiArchiveSearchService.FetchToRejiClipsAsync(
+                        m, _engineClipsDir, _settings, prog, _fetchCts.Token);
 
                 FetchProgressPanel.Visibility = Visibility.Collapsed;
                 BtnAddMedia.IsEnabled = true;

@@ -67,9 +67,23 @@
 
                 <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,4,0,10" Padding="0,10,0,0">
                     <StackPanel>
-                        <TextBlock Text="Arama &amp; Dosya Getirme Yolları (Yayın Arşivi / MAM → Reji)" FontWeight="Bold" FontSize="12.5" Margin="0,0,0,8"/>
+                        <TextBlock Text="202 Transfer Servisi &amp; Arşiv/MAM Bağlantıları" FontWeight="Bold" FontSize="12.5" Margin="0,0,0,8"/>
 
-                        <TextBlock Text="Reji Hedef Ağ Paylaşımı (Controller'dan kopyalama hedefi)" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                        <CheckBox x:Name="Use202TransferCheck" Content="Dosyaları 202 Transfer Servisi üzerinden aktar (206 diskine sadece 202 yazar — Önerilen)"
+                                  Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+
+                        <UniformGrid Columns="2" Margin="0,0,0,8">
+                            <StackPanel Margin="0,0,6,0">
+                                <TextBlock Text="202 Orchestrator Proxy URL" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBox x:Name="ProxyUrlBox" Style="{StaticResource FieldBox}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="202 / Orchestrator API Anahtarı" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBox x:Name="ApiKeyBox" Style="{StaticResource FieldBox}"/>
+                            </StackPanel>
+                        </UniformGrid>
+
+                        <TextBlock Text="Doğrudan Hedef Paylaşım (sadece 202 kapalıysa kullanılır)" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
                         <TextBox x:Name="TargetShareBox" Style="{StaticResource FieldBox}" Margin="0,0,0,8"/>
 
                         <UniformGrid Columns="2" Margin="0,0,0,8">
