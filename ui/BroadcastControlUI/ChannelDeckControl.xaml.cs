@@ -1460,20 +1460,79 @@ public partial class ChannelDeckControl : UserControl
         await RefreshPlaylistAsync();
     }
 
+    private Point _dragStartPoint;
+    private PlaylistItemDto? _dragSourceItem;
+
     private async void MoveUpBtn_Click(object sender, RoutedEventArgs e)
     {
         int idx = PlaylistGrid.SelectedIndex;
         if (idx <= 0 || PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
-        await _rpc.CallAsync("playlist.move", new { item_id = item.Id, to_index = idx - 1 });
+        if (item.State == "ON_AIR") { BottomStatusLeft.Text = "⚠ Yayındaki klip taşınamaz."; return; }
+        string movedId = item.Id;
+        await _rpc.CallAsync("playlist.move", new { item_id = movedId, to_index = idx - 1 });
         await RefreshPlaylistAsync();
+        var restored = _playlist.FirstOrDefault(x => x.Id == movedId);
+        if (restored != null) PlaylistGrid.SelectedItem = restored;
     }
 
     private async void MoveDownBtn_Click(object sender, RoutedEventArgs e)
     {
         int idx = PlaylistGrid.SelectedIndex;
         if (idx < 0 || idx >= _playlist.Count - 1 || PlaylistGrid.SelectedItem is not PlaylistItemDto item) return;
-        await _rpc.CallAsync("playlist.move", new { item_id = item.Id, to_index = idx + 1 });
+        if (item.State == "ON_AIR") { BottomStatusLeft.Text = "⚠ Yayındaki klip taşınamaz."; return; }
+        string movedId = item.Id;
+        await _rpc.CallAsync("playlist.move", new { item_id = movedId, to_index = idx + 1 });
         await RefreshPlaylistAsync();
+        var restored = _playlist.FirstOrDefault(x => x.Id == movedId);
+        if (restored != null) PlaylistGrid.SelectedItem = restored;
+    }
+
+    private void PlaylistGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Alt)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Up) { e.Handled = true; MoveUpBtn_Click(sender, e); return; }
+            if (key == Key.Down) { e.Handled = true; MoveDownBtn_Click(sender, e); return; }
+        }
+    }
+
+    private void PlaylistGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(PlaylistGrid);
+        _dragSourceItem = null;
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            var row = FindVisualParent<DataGridRow>(dep);
+            if (row?.Item is PlaylistItemDto item && item.State != "ON_AIR")
+            {
+                _dragSourceItem = item;
+            }
+        }
+    }
+
+    private void PlaylistGrid_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragSourceItem == null || _bulkPlaylistLoading) return;
+        Point pos = e.GetPosition(PlaylistGrid);
+        if (Math.Abs(pos.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var item = _dragSourceItem;
+        _dragSourceItem = null;
+        var data = new DataObject("BroadcastPlaylistItemId", item.Id);
+        DragDrop.DoDragDrop(PlaylistGrid, data, DragDropEffects.Move);
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject? child) where T : DependencyObject
+    {
+        while (child != null)
+        {
+            if (child is T found) return found;
+            child = VisualTreeHelper.GetParent(child);
+        }
+        return null;
     }
 
     private async void RemoveItemBtn_Click(object sender, RoutedEventArgs e)
@@ -1564,6 +1623,12 @@ public partial class ChannelDeckControl : UserControl
 
     private void PlaylistGrid_PreviewDragOver(object sender, DragEventArgs e)
     {
+        if (e.Data.GetDataPresent("BroadcastPlaylistItemId"))
+        {
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+            return;
+        }
         if (e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
@@ -1577,6 +1642,38 @@ public partial class ChannelDeckControl : UserControl
     private async void PlaylistGrid_Drop(object sender, DragEventArgs e)
     {
         if (_bulkPlaylistLoading) return;
+
+        if (e.Data.GetDataPresent("BroadcastPlaylistItemId"))
+        {
+            e.Handled = true;
+            string? srcId = e.Data.GetData("BroadcastPlaylistItemId") as string;
+            if (string.IsNullOrEmpty(srcId)) return;
+
+            int targetIdx = _playlist.Count - 1;
+            if (e.OriginalSource is DependencyObject dep)
+            {
+                var targetRow = FindVisualParent<DataGridRow>(dep);
+                if (targetRow?.Item is PlaylistItemDto targetItem)
+                {
+                    int idx = _playlist.IndexOf(targetItem);
+                    if (idx >= 0) targetIdx = idx;
+                }
+            }
+
+            int srcIdx = _playlist.ToList().FindIndex(x => x.Id == srcId);
+            if (srcIdx < 0 || srcIdx == targetIdx) return;
+
+            var resp = await _rpc.CallAsync("playlist.move", new { item_id = srcId, to_index = targetIdx });
+            if (resp.Ok)
+            {
+                await RefreshPlaylistAsync();
+                var restored = _playlist.FirstOrDefault(x => x.Id == srcId);
+                if (restored != null) PlaylistGrid.SelectedItem = restored;
+                BottomStatusLeft.Text = $"↕ Klip taşındı: #{srcIdx + 1} → #{targetIdx + 1}";
+            }
+            return;
+        }
+
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         var files = e.Data.GetData(DataFormats.FileDrop) as string[];
         string? file = files?.FirstOrDefault(f =>

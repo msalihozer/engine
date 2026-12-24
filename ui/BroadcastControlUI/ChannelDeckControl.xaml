@@ -489,6 +489,9 @@
                                       HorizontalGridLinesBrush="{DynamicResource GridLineBrush}" VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
                                       FontSize="13.5" RowHeight="38"
                                       AllowDrop="True" PreviewDragOver="PlaylistGrid_PreviewDragOver" Drop="PlaylistGrid_Drop"
+                                      PreviewMouseLeftButtonDown="PlaylistGrid_PreviewMouseLeftButtonDown"
+                                      PreviewMouseMove="PlaylistGrid_PreviewMouseMove"
+                                      PreviewKeyDown="PlaylistGrid_PreviewKeyDown"
                                       SelectionChanged="PlaylistGrid_SelectionChanged"
                                       MouseDoubleClick="PlaylistGrid_MouseDoubleClick">
                     <DataGrid.ContextMenu>
@@ -498,6 +501,8 @@
                             <Separator Margin="6,3"/>
                             <MenuItem x:Name="CtxCopy" Header="📋  Kopyala" InputGestureText="Ctrl+C" Style="{StaticResource CleanContextMenuItem}" Click="CopySelectedBtn_Click"/>
                             <MenuItem x:Name="CtxPaste" Header="📌  Yapıştır" InputGestureText="Ctrl+V" Style="{StaticResource CleanContextMenuItem}" Click="PasteBelowBtn_Click"/>
+                            <MenuItem x:Name="CtxMoveUp" Header="⬆  Yukarı Taşı" InputGestureText="Alt+↑" Style="{StaticResource CleanContextMenuItem}" Click="MoveUpBtn_Click"/>
+                            <MenuItem x:Name="CtxMoveDown" Header="⬇  Aşağı Taşı" InputGestureText="Alt+↓" Style="{StaticResource CleanContextMenuItem}" Click="MoveDownBtn_Click"/>
                             <MenuItem x:Name="CtxDelete" Header="🗑  Sil" InputGestureText="Del" Style="{StaticResource CleanContextMenuItem}" Click="RemoveItemBtn_Click"/>
                             <Separator Margin="6,3"/>
                             <MenuItem x:Name="CtxInsertLive" Header="🔴  Canlı Yayın Ekle" Style="{StaticResource CleanContextMenuItem}" Foreground="#EF4444" FontWeight="SemiBold" Click="InsertLiveBelowBtn_Click"/>
