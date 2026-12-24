@@ -287,7 +287,6 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -319,27 +318,7 @@
                             <Button x:Name="BtnSearchAll" Grid.Column="1" Content="🔎 Ara" Style="{StaticResource ActionBtn}" Background="#0284C7" Padding="10,5" Click="BtnSearchAll_Click"/>
                         </Grid>
 
-                        <!-- Default Start/End mode for newly added clips -->
-                        <UniformGrid Grid.Row="2" Columns="2" Margin="0,0,0,6">
-                            <StackPanel Margin="0,0,4,0">
-                                <TextBlock Text="Yeni Eklenen Başlangıç" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <ComboBox x:Name="DefaultStartCombo" Style="{StaticResource FieldCombo}" SelectionChanged="DefaultMode_Changed">
-                                    <ComboBoxItem Content="⏸ İlk Kare Dur" Tag="hold_first" IsSelected="True"/>
-                                    <ComboBoxItem Content="▶ Oto Başlat" Tag="auto"/>
-                                </ComboBox>
-                            </StackPanel>
-                            <StackPanel Margin="4,0,0,0">
-                                <TextBlock Text="Yeni Eklenen Bitiş" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <ComboBox x:Name="DefaultEndCombo" Style="{StaticResource FieldCombo}" SelectionChanged="DefaultMode_Changed">
-                                    <ComboBoxItem Content="⏹ Son Kare Dur" Tag="hold_last" IsSelected="True"/>
-                                    <ComboBoxItem Content="⏭ Sonrakine Geç" Tag="next"/>
-                                    <ComboBoxItem Content="🔁 Döngü (Loop)" Tag="loop"/>
-                                    <ComboBoxItem Content="⬛ Dur (Siyah)" Tag="stop"/>
-                                </ComboBox>
-                            </StackPanel>
-                        </UniformGrid>
-
-                        <ListBox x:Name="MediaListBox" Grid.Row="3"
+                        <ListBox x:Name="MediaListBox" Grid.Row="2"
                                  Background="{DynamicResource InputBgBrush}"
                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                  BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
@@ -359,7 +338,7 @@
                         </ListBox>
 
                         <!-- Fetch Progress Panel (visible when copying from MAM / Yayın Arşivi to D:\Clips4) -->
-                        <Border x:Name="FetchProgressPanel" Grid.Row="4" Visibility="Collapsed"
+                        <Border x:Name="FetchProgressPanel" Grid.Row="3" Visibility="Collapsed"
                                 Background="{DynamicResource SurfaceAltBrush}" BorderBrush="#0284C7" BorderThickness="1"
                                 CornerRadius="6" Padding="8,6" Margin="0,6,0,0">
                             <StackPanel>
@@ -375,7 +354,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Button x:Name="BtnAddMedia" Grid.Row="5" Content="+ Listeye Ekle (Uzak ise Bul &amp; Getir)" Style="{StaticResource ActionBtn}"
+                        <Button x:Name="BtnAddMedia" Grid.Row="4" Content="+ Listeye Ekle (Uzak ise Bul &amp; Getir)" Style="{StaticResource ActionBtn}"
                                 Background="#2563EB" Margin="0,6,0,0" Click="BtnAddSelectedMedia_Click"/>
                     </Grid>
                 </Border>

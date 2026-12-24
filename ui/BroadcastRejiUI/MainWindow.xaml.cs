@@ -108,8 +108,6 @@ public partial class MainWindow : Window
         HostBox.Text = _settings.EngineHost;
         PortBox.Text = _settings.EnginePort.ToString();
         PreviewToggleCheck.IsChecked = _settings.PreviewEnabled;
-        SelectComboByTag(DefaultStartCombo, _settings.DefaultStartMode);
-        SelectComboByTag(DefaultEndCombo, _settings.DefaultEndMode);
         ApplyTheme(_settings.IsDarkTheme);
         RefreshSavedProgramsList();
 
@@ -692,8 +690,8 @@ public partial class MainWindow : Window
             }
         }
 
-        string sm = GetComboTag(DefaultStartCombo, "hold_first");
-        string em = GetComboTag(DefaultEndCombo, "hold_last");
+        string sm = _settings.DefaultStartMode;
+        string em = _settings.DefaultEndMode;
         var resp = await _rpc.CallAsync("playlist.add_clip", new
         {
             path = targetPath,
@@ -744,14 +742,6 @@ public partial class MainWindow : Window
         await ExecuteSearchAsync();
     }
     private async void BtnRefreshMedia_Click(object sender, RoutedEventArgs e) => await RefreshMediaLibraryAsync();
-
-    private void DefaultMode_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_settings == null) return;
-        _settings.DefaultStartMode = GetComboTag(DefaultStartCombo, "hold_first");
-        _settings.DefaultEndMode = GetComboTag(DefaultEndCombo, "hold_last");
-        _settings.Save();
-    }
 
     // ===== SAVED REJI PROGRAMS (Program Bazlı Kaydet / Yükle / Sil) =====
 
