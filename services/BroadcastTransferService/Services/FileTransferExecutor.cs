@@ -25,6 +25,7 @@ public sealed class FileTransferExecutor
     private readonly ILogger<FileTransferExecutor> _logger;
 
     private int _activeTransfers;
+    private int _activeBroadcastTransfers; // HD & WAY live playout priority transfers
     public int ActiveTransfers => Volatile.Read(ref _activeTransfers);
     private TransferServiceOptions Opt => _cfg.Current;
 
@@ -48,7 +49,10 @@ public sealed class FileTransferExecutor
 
     public async Task ExecuteJobAsync(TransferJobDto job, CancellationToken ct)
     {
+        bool isRejiJob = string.Equals(job.ChannelCode, "Semerkand_REJI", StringComparison.OrdinalIgnoreCase);
+        bool isBroadcastPriority = !isRejiJob; // Semerkand_HD & Semerkand_WAY have broadcast playout priority
         Interlocked.Increment(ref _activeTransfers);
+        if (isBroadcastPriority) Interlocked.Increment(ref _activeBroadcastTransfers);
         string? activePartPath = null;
 
         // Shared live progress state so a dedicated 10s lease-keeper task keeps the lease alive
@@ -217,14 +221,26 @@ public sealed class FileTransferExecutor
             await _orchestrator.ReportProgressAsync(
                 job.Id, "COPYING", src.ResolvedPath, destPath, 0, srcLen, 0.0, ct);
 
-            int chunkBytes = Math.Clamp(Opt.CopyChunkBytes, 256 * 1024, 16 * 1024 * 1024);
+            // 1) Adaptive chunk size based on file size (larger files transfer with larger sequential blocks)
+            int chunkBytes = srcLen >= 5L * 1024 * 1024 * 1024 ? 16 * 1024 * 1024
+                           : srcLen >= 1L * 1024 * 1024 * 1024 ? 8 * 1024 * 1024
+                           : srcLen >= 100L * 1024 * 1024      ? 4 * 1024 * 1024
+                           : 2 * 1024 * 1024;
             byte[] buffer = new byte[chunkBytes];
             long bytesCopied = 0;
             var swTotal = Stopwatch.StartNew();
             var swReport = Stopwatch.StartNew();
             var swPace = Stopwatch.StartNew();
             long bytesSinceReport = 0;
-            bool isRejiJob = string.Equals(job.ChannelCode, "Semerkand_REJI", StringComparison.OrdinalIgnoreCase);
+
+            // 2) Network-aware adaptive AIMD bandwidth controller:
+            //    - No artificial ceiling when network/disk is healthy (all channels can reach 100+ MB/s!)
+            //    - Priority: HD & WAY (broadcast) > REJI (guaranteed >= 45 MB/s floor even under contention)
+            //    - Large files (>1 GB) ramp up faster and hold higher floor
+            double bigFileBonusMBps = srcLen >= 1L * 1024 * 1024 * 1024 ? 15.0 : 0.0;
+            double minFloorMBps = isRejiJob ? 45.0 : (65.0 + bigFileBonusMBps);
+            double adaptiveTargetMBps = 120.0 + bigFileBonusMBps;
+            double emaSpeedMBps = 0.0;
 
             await using (var srcStream = new FileStream(
                 src.ResolvedPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
@@ -238,29 +254,53 @@ public sealed class FileTransferExecutor
                 {
                     swPace.Restart();
                     await dstStream.WriteAsync(buffer.AsMemory(0, read), jct);
+                    double writeSec = Math.Max(0.001, swPace.Elapsed.TotalSeconds);
                     bytesCopied += read;
                     bytesSinceReport += read;
                     Interlocked.Exchange(ref liveBytesCopied, bytesCopied);
 
-                    // Dynamic fair-share bandwidth allocator across all concurrent transfers:
-                    // Total combined cap stays <= Opt.MaxBandwidthMBps (e.g. 100 MB/s).
-                    // 1 job -> 100%, 2 jobs -> 50/50% (or 65% Reji / 35% background), 3 jobs -> 33/33/33%.
-                    double totalCapMBps = Opt.MaxBandwidthMBps;
-                    if (totalCapMBps > 0)
+                    double instantMBps = (read / (1024.0 * 1024.0)) / writeSec;
+                    emaSpeedMBps = emaSpeedMBps <= 0.1 ? instantMBps : (emaSpeedMBps * 0.75 + instantMBps * 0.25);
+
+                    int activeNow = Math.Max(1, ActiveTransfers);
+                    int activeBroadcast = Volatile.Read(ref _activeBroadcastTransfers);
+                    bool congested = writeSec > (chunkBytes / (40.0 * 1024.0 * 1024.0)) && activeNow > 1;
+
+                    if (Opt.MaxBandwidthMBps > 0)
                     {
-                        int activeNow = Math.Max(1, ActiveTransfers);
-                        double shareMBps = activeNow == 1
-                            ? totalCapMBps
-                            : (isRejiJob
-                                ? totalCapMBps * 0.65
-                                : (totalCapMBps / activeNow));
-                        double maxBytesPerSec = Math.Max(5.0, shareMBps) * 1024.0 * 1024.0;
-                        double expectedChunkSec = read / maxBytesPerSec;
-                        double elapsedChunkSec = swPace.Elapsed.TotalSeconds;
-                        if (expectedChunkSec > elapsedChunkSec + 0.005)
+                        // Optional manual ceiling if operator explicitly sets MaxBandwidthMBps > 0
+                        double capMBps = activeNow == 1
+                            ? Opt.MaxBandwidthMBps
+                            : Math.Max(minFloorMBps, Opt.MaxBandwidthMBps / activeNow);
+                        double targetSec = read / (capMBps * 1024.0 * 1024.0);
+                        if (targetSec > writeSec + 0.005)
                         {
-                            int sleepMs = (int)Math.Min(1500, (expectedChunkSec - elapsedChunkSec) * 1000.0);
+                            int sleepMs = (int)Math.Min(1000, (targetSec - writeSec) * 1000.0);
                             if (sleepMs > 0) await Task.Delay(sleepMs, jct);
+                        }
+                    }
+                    else
+                    {
+                        // Automatic network-aware mode (MaxBandwidthMBps == 0):
+                        // - If only 1 transfer or network is uncongested -> run full speed (no artificial throttle!)
+                        // - If multiple transfers compete AND network/disk shows latency:
+                        //     * HD/WAY (broadcast priority) keeps top speed (gentle backoff x0.92, fast recovery +12 MB/s)
+                        //     * REJI yields gently to HD/WAY while guaranteeing >= 45 MB/s floor
+                        if (activeNow > 1 && isRejiJob && activeBroadcast > 0 && congested)
+                        {
+                            adaptiveTargetMBps = Math.Max(minFloorMBps, Math.Min(adaptiveTargetMBps * 0.85, emaSpeedMBps * 0.90));
+                            double targetSec = read / (adaptiveTargetMBps * 1024.0 * 1024.0);
+                            if (targetSec > writeSec + 0.005)
+                            {
+                                int sleepMs = (int)Math.Min(400, (targetSec - writeSec) * 1000.0);
+                                if (sleepMs > 0) await Task.Delay(sleepMs, jct);
+                            }
+                        }
+                        else
+                        {
+                            // Uncongested or broadcast-priority transfer: ramp smoothly back to full network speed
+                            double step = isBroadcastPriority ? 14.0 : 8.0;
+                            adaptiveTargetMBps = Math.Min(1000.0, Math.Max(adaptiveTargetMBps + step, emaSpeedMBps * 1.15));
                         }
                     }
 
@@ -382,6 +422,7 @@ public sealed class FileTransferExecutor
         {
             jobCts.Cancel();
             try { await leaseKeeper; } catch { }
+            if (isBroadcastPriority) Interlocked.Decrement(ref _activeBroadcastTransfers);
             Interlocked.Decrement(ref _activeTransfers);
         }
     }

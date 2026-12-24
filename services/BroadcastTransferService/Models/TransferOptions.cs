@@ -21,8 +21,8 @@ public sealed class TransferServiceOptions
     public double AudioSilenceThresholdDbfs { get; set; } = -60.0;
     public double AudioSilenceAlertSeconds { get; set; } = 10.0;
 
-    public int MaxConcurrentTransfers { get; set; } = 2;
-    public double MaxBandwidthMBps { get; set; } = 45.0; // Balanced for 206 dual-channel (HD + WAY) RAID I/O safety
+    public int MaxConcurrentTransfers { get; set; } = 3;
+    public double MaxBandwidthMBps { get; set; } = 0.0; // 0 = Otomatik Ağ Adaptif (tavansız, yoğunluğa ve önceliğe göre dinamik)
     public double MinTargetFreeSpaceGb { get; set; } = 50.0;
     public int CopyChunkBytes { get; set; } = 4 * 1024 * 1024;
     public int LeaseSeconds { get; set; } = 90;
