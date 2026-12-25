@@ -17,10 +17,12 @@ namespace BroadcastRejiUI;
 
 public sealed class RejiTransferRow
 {
+    public long JobId { get; set; }
     public string Status { get; set; } = "";
     public string FileName { get; set; } = "";
     public string ProgressText { get; set; } = "";
     public string SpeedText { get; set; } = "";
+    public string ErrorMessage { get; set; } = "";
 }
 
 public sealed class RejiCueItem : INotifyPropertyChanged
@@ -260,6 +262,8 @@ public partial class MainWindow : Window
 
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _fetchCts;
+    private long _activeFetchJobId;
+    private readonly Dictionary<string, long> _fileTo202JobId = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _explicitStartOnIds = new();
     private readonly HashSet<string> _explicitEndStopIds = new();
     private readonly HashSet<string> _explicitEndStartIds = new();
@@ -1272,6 +1276,30 @@ public partial class MainWindow : Window
 
     private async void BtnRefreshTransfers_Click(object sender, RoutedEventArgs e) => await RefreshTransfersAsync();
 
+    private async void BtnCancelTransfer_Click(object sender, RoutedEventArgs e)
+    {
+        if (TransfersGrid.SelectedItem is not RejiTransferRow row || row.JobId <= 0)
+        {
+            MessageBox.Show("İptal etmek için tablodan bir transfer satırı seçin.", "Seçim Gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var (ok, msg) = await RejiArchiveSearchService.CancelTransferJobAsync(row.JobId, _settings);
+        SetFooter(msg);
+        await RefreshTransfersAsync();
+    }
+
+    private async void BtnRetryTransfer_Click(object sender, RoutedEventArgs e)
+    {
+        if (TransfersGrid.SelectedItem is not RejiTransferRow row || row.JobId <= 0)
+        {
+            MessageBox.Show("Tekrar denemek için tablodan bir transfer satırı seçin.", "Seçim Gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var (ok, msg) = await RejiArchiveSearchService.RetryTransferJobAsync(row.JobId, _settings);
+        SetFooter(msg);
+        await RefreshTransfersAsync();
+    }
+
     private async Task RefreshTransfersAsync()
     {
         if (string.IsNullOrWhiteSpace(_settings.OrchestratorProxyUrl) || string.IsNullOrWhiteSpace(_settings.OrchestratorApiKey))
@@ -1294,22 +1322,30 @@ public partial class MainWindow : Window
 
             string raw = await resp.Content.ReadAsStringAsync();
             using var doc = JsonDocument.Parse(raw);
+            long? selId = (TransfersGrid.SelectedItem as RejiTransferRow)?.JobId;
             _transfers.Clear();
             if (doc.RootElement.TryGetProperty("jobs", out var jobs) && jobs.ValueKind == JsonValueKind.Array)
             {
                 foreach (var j in jobs.EnumerateArray())
                 {
+                    long jid = GetLong(j, "id");
                     double pct = j.TryGetProperty("progress_pct", out var p) && p.TryGetDouble(out double pv) ? pv : 0;
                     double spd = j.TryGetProperty("speed_mbps", out var s) && s.TryGetDouble(out double sv) ? sv : 0;
+                    string fn = GetStr(j, "target_file_name", "-");
+                    if (jid > 0 && !string.IsNullOrWhiteSpace(fn)) _fileTo202JobId[fn] = jid;
                     _transfers.Add(new RejiTransferRow
                     {
+                        JobId = jid,
                         Status = GetStr(j, "status", "-"),
-                        FileName = GetStr(j, "target_file_name", "-"),
+                        FileName = fn,
                         ProgressText = $"{pct:F0}%",
-                        SpeedText = spd > 0.1 ? $"{spd:F1} MB/s" : "-"
+                        SpeedText = spd > 0.1 ? $"{spd:F1} MB/s" : "-",
+                        ErrorMessage = GetStr(j, "error_message", "")
                     });
                 }
             }
+            if (selId.HasValue)
+                TransfersGrid.SelectedItem = _transfers.FirstOrDefault(x => x.JobId == selId.Value);
             TransferSummaryText.Text = $"Bugünkü Reji aktarımları: {_transfers.Count} kayıt ({DateTime.Now:HH:mm:ss})";
         }
         catch (Exception ex)
@@ -1320,10 +1356,23 @@ public partial class MainWindow : Window
 
     private async void BtnDeleteSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
-        var resp = await _rpc.CallAsync("playlist.remove", new { item_id = row.Id });
-        SetFooter(resp.Ok ? $"Silindi: {row.Title}" : $"Silinemedi: {resp.Error}");
+        if (!_rpc.IsConnected) return;
+        var selected = CueGrid.SelectedItems.OfType<RejiCueItem>().ToList();
+        if (selected.Count == 0) return;
+
+        foreach (var row in selected)
+        {
+            var resp = await _rpc.CallAsync("playlist.remove", new { item_id = row.Id });
+            string fn = Path.GetFileName(row.FilePath ?? "");
+            if (!string.IsNullOrWhiteSpace(fn) && _fileTo202JobId.TryGetValue(fn, out long jid) && jid > 0)
+            {
+                await RejiArchiveSearchService.CancelTransferJobAsync(jid, _settings);
+                _fileTo202JobId.Remove(fn);
+            }
+            SetFooter(resp.Ok ? $"Silindi (varsa 202 transferi iptal edildi): {row.Title}" : $"Silinemedi: {resp.Error}");
+        }
         await RefreshPlaylistAsync();
+        if (_activeRightPanel == 3) await RefreshTransfersAsync();
     }
 
     private async void BtnClearList_Click(object sender, RoutedEventArgs e)
@@ -1337,6 +1386,34 @@ public partial class MainWindow : Window
     }
 
     // ===== MEDIA SEARCH & AUTO-FETCH ("BUL VE GETİR") =====
+
+    private async void BtnPreviewSearchClip_Click(object sender, RoutedEventArgs e)
+    {
+        if (MediaListBox.SelectedItem is not SearchResultItem m)
+        {
+            MessageBox.Show("İzlemek için arama sonuçlarından bir klip seçin.", "Seçim Gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        SetFooter($"Önizleme için dosya aranıyor: {m.DisplayTitle}...");
+        string? resolved = await Task.Run(() =>
+        {
+            if (m.IsLocalReady)
+            {
+                string unc = Path.Combine(_settings.RejiTargetShareUnc, Path.GetFileName(m.FileName));
+                if (File.Exists(m.FullPath)) return m.FullPath;
+                if (File.Exists(unc)) return unc;
+            }
+            return RejiArchiveSearchService.ResolveExistingSourcePath(m, _settings);
+        });
+
+        string pathToOpen = resolved ?? RejiArchiveSearchService.RewriteNasPath(m.FullPath);
+        var dlg = new ClipPreviewDialog(m.DisplayTitle, pathToOpen) { Owner = this };
+        dlg.ShowDialog();
+        if (dlg.UserRequestedAdd)
+        {
+            await AddSelectedMediaAsync();
+        }
+    }
 
     private async void BtnAddSelectedMedia_Click(object sender, RoutedEventArgs e) => await AddSelectedMediaAsync();
     private async void MediaListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedMediaAsync();
@@ -1413,7 +1490,12 @@ public partial class MainWindow : Window
 
         var fetchRes = _settings.UseTransferService202
             ? await RejiArchiveSearchService.FetchVia202TransferServiceAsync(
-                m, _engineClipsDir, _settings, prog, ct)
+                m, _engineClipsDir, _settings, prog, ct,
+                onJobCreated: jid =>
+                {
+                    _activeFetchJobId = jid;
+                    _fileTo202JobId[Path.GetFileName(m.FileName)] = jid;
+                })
             : await RejiArchiveSearchService.FetchToRejiClipsAsync(
                 m, _engineClipsDir, _settings, prog, ct);
 
@@ -1433,9 +1515,17 @@ public partial class MainWindow : Window
         SetFooter($"✓ Transfer tamamlandı ve yayına hazır: {clipTitle}");
     }
 
-    private void BtnCancelFetch_Click(object sender, RoutedEventArgs e)
+    private async void BtnCancelFetch_Click(object sender, RoutedEventArgs e)
     {
         _fetchCts?.Cancel();
+        if (_activeFetchJobId > 0)
+        {
+            long jid = _activeFetchJobId;
+            _activeFetchJobId = 0;
+            var (_, msg) = await RejiArchiveSearchService.CancelTransferJobAsync(jid, _settings);
+            SetFooter(msg);
+            if (_activeRightPanel == 3) await RefreshTransfersAsync();
+        }
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)

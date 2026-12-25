@@ -382,12 +382,53 @@ ORDER BY
         return null;
     }
 
+    public static async Task<(bool Ok, string Message)> CancelTransferJobAsync(long jobId, RejiSettings settings)
+    {
+        if (jobId <= 0 || string.IsNullOrWhiteSpace(settings.OrchestratorProxyUrl) || string.IsNullOrWhiteSpace(settings.OrchestratorApiKey))
+            return (false, "202 Proxy/API anahtarı ayarlı değil.");
+        try
+        {
+            using var http = new HttpClient
+            {
+                BaseAddress = new Uri(settings.OrchestratorProxyUrl.TrimEnd('/') + "/"),
+                Timeout = TimeSpan.FromSeconds(8)
+            };
+            http.DefaultRequestHeaders.Add("X-API-Key", settings.OrchestratorApiKey.Trim());
+            using var resp = await http.PostAsync($"api/v1/transfers/{jobId}/cancel", null);
+            return resp.IsSuccessStatusCode
+                ? (true, $"Transfer #{jobId} iptal edildi.")
+                : (false, $"İptal hatası (HTTP {(int)resp.StatusCode}): {await resp.Content.ReadAsStringAsync()}");
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
+
+    public static async Task<(bool Ok, string Message)> RetryTransferJobAsync(long jobId, RejiSettings settings)
+    {
+        if (jobId <= 0 || string.IsNullOrWhiteSpace(settings.OrchestratorProxyUrl) || string.IsNullOrWhiteSpace(settings.OrchestratorApiKey))
+            return (false, "202 Proxy/API anahtarı ayarlı değil.");
+        try
+        {
+            using var http = new HttpClient
+            {
+                BaseAddress = new Uri(settings.OrchestratorProxyUrl.TrimEnd('/') + "/"),
+                Timeout = TimeSpan.FromSeconds(8)
+            };
+            http.DefaultRequestHeaders.Add("X-API-Key", settings.OrchestratorApiKey.Trim());
+            using var resp = await http.PostAsync($"api/v1/transfers/{jobId}/retry", null);
+            return resp.IsSuccessStatusCode
+                ? (true, $"Transfer #{jobId} tekrar kuyruğa alındı.")
+                : (false, $"Tekrar hatası (HTTP {(int)resp.StatusCode}): {await resp.Content.ReadAsStringAsync()}");
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
+
     public static async Task<(bool Ok, string EngineLocalPath, string Error)> FetchVia202TransferServiceAsync(
         SearchResultItem item,
         string engineClipsDir,
         RejiSettings settings,
         IProgress<(int Percent, double SpeedMBps, string Status)> progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<long>? onJobCreated = null)
     {
         if (string.IsNullOrWhiteSpace(settings.OrchestratorProxyUrl))
             return (false, "", "202 Proxy URL (http://192.168.3.202:8091) ayarlı değil.");
@@ -441,7 +482,10 @@ ORDER BY
             {
                 var first = jobs[0];
                 if (first.TryGetProperty("id", out var idEl) && idEl.TryGetInt64(out long jid))
+                {
                     jobId = jid;
+                    onJobCreated?.Invoke(jid);
+                }
             }
         }
         catch (Exception ex)

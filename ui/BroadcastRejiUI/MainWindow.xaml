@@ -558,8 +558,12 @@
                                 </StackPanel>
                             </Border>
 
-                            <Button x:Name="BtnAddMedia" Grid.Row="4" Content="+ Listeye Ekle (Uzak ise 202 ile Getir)" Style="{StaticResource ActionBtn}"
-                                    Background="#2563EB" Margin="0,6,0,0" Click="BtnAddSelectedMedia_Click"/>
+                            <UniformGrid Grid.Row="4" Columns="2" Margin="0,6,0,0">
+                                <Button Content="👁 Klibi İzle" Style="{StaticResource ActionBtn}" Background="#0F766E"
+                                        Margin="0,0,4,0" ToolTip="Seçili klibi listeye eklemeden önce önizle" Click="BtnPreviewSearchClip_Click"/>
+                                <Button x:Name="BtnAddMedia" Content="+ Listeye Ekle" Style="{StaticResource ActionBtn}"
+                                        Background="#2563EB" Margin="4,0,0,0" Click="BtnAddSelectedMedia_Click"/>
+                            </UniformGrid>
                         </Grid>
 
                         <!-- SAVED REJI PROGRAMS -->
@@ -633,23 +637,23 @@
                     <Grid x:Name="PanelTransfers" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0" Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="🚀 Reji Transfer Durumu (202 → Clips4)" FontWeight="Bold" FontSize="13"/>
-                                <TextBlock x:Name="TransferSummaryText" Text="202 üzerinden bugünkü Reji aktarımları" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="🔄 Yenile" Style="{StaticResource GhostBtn}" Padding="9,4" VerticalAlignment="Center" Click="BtnRefreshTransfers_Click"/>
-                        </Grid>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,6">
+                            <TextBlock Text="🚀 Reji Transfer Durumu (202 → Clips4)" FontWeight="Bold" FontSize="13"/>
+                            <TextBlock x:Name="TransferSummaryText" Text="202 üzerinden bugünkü Reji aktarımları" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                        </StackPanel>
 
-                        <DataGrid x:Name="TransfersGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
-                                  HeadersVisibility="Column" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                        <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                            <Button Content="✖ Seçiliyi İptal Et" Style="{StaticResource ActionBtn}" Background="#DC2626" Padding="9,5" FontSize="11.5" Margin="0,0,5,4" Click="BtnCancelTransfer_Click"/>
+                            <Button Content="🔁 Tekrar Dene" Style="{StaticResource ActionBtn}" Background="#D97706" Padding="9,5" FontSize="11.5" Margin="0,0,5,4" Click="BtnRetryTransfer_Click"/>
+                            <Button Content="🔄 Yenile" Style="{StaticResource GhostBtn}" Padding="9,5" FontSize="11.5" Margin="0,0,0,4" Click="BtnRefreshTransfers_Click"/>
+                        </WrapPanel>
+
+                        <DataGrid x:Name="TransfersGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+                                  SelectionMode="Single" HeadersVisibility="Column" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                                   Background="{DynamicResource InputBgBrush}"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                   RowBackground="{DynamicResource SurfaceAltBrush}"
@@ -666,10 +670,23 @@
                                 </Style>
                             </DataGrid.ColumnHeaderStyle>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Durum" Binding="{Binding Status}" Width="78"/>
-                                <DataGridTextColumn Header="Dosya" Binding="{Binding FileName}" Width="*" MinWidth="120"/>
-                                <DataGridTextColumn Header="%" Binding="{Binding ProgressText}" Width="46"/>
-                                <DataGridTextColumn Header="Hız" Binding="{Binding SpeedText}" Width="68"/>
+                                <DataGridTextColumn Header="Durum" Binding="{Binding Status}" Width="82">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="ToolTip" Value="{Binding ErrorMessage}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Dosya" Binding="{Binding FileName}" Width="*" MinWidth="120">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="ToolTip" Value="{Binding ErrorMessage}"/>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="%" Binding="{Binding ProgressText}" Width="44"/>
+                                <DataGridTextColumn Header="Hız" Binding="{Binding SpeedText}" Width="66"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
