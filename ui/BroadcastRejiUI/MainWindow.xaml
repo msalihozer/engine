@@ -103,10 +103,16 @@
                     </WrapPanel>
                 </Border>
 
-                <!-- Cue List DataGrid (Grouped, Centered, Vector SVG Icons, No Header Detach) -->
+                <!-- Cue List DataGrid (Grouped, Aligned Boxes, Drag & Drop, Error Tooltips) -->
                 <DataGrid x:Name="CueGrid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
                           CanUserSortColumns="False" CanUserReorderColumns="False" CanUserResizeColumns="True"
                           SelectionMode="Extended" HeadersVisibility="Column"
+                          AllowDrop="True"
+                          PreviewMouseLeftButtonDown="CueGrid_PreviewMouseLeftButtonDown"
+                          PreviewMouseMove="CueGrid_PreviewMouseMove"
+                          PreviewDragOver="CueGrid_PreviewDragOver"
+                          Drop="CueGrid_Drop"
+                          PreviewKeyDown="CueGrid_PreviewKeyDown"
                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           Background="{DynamicResource InputBgBrush}"
                           Foreground="{DynamicResource TextPrimaryBrush}"
@@ -180,26 +186,27 @@
                                     <Setter Property="Foreground" Value="{Binding StatusBrush}"/>
                                     <Setter Property="HorizontalAlignment" Value="Center"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="ToolTip" Value="{Binding StatusTooltip}"/>
                                     <Setter Property="Padding" Value="4,0"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- UNIFIED CENTERED COLUMN: [Önce SVG] + Klip Adı + [Sonra SVG] with zero wasted gap! -->
-                        <DataGridTemplateColumn Header="Önce  •  Klip Adı  •  Sonra" Width="*" MinWidth="320">
+                        <!-- UNIFIED COLUMN WITH FIXED-POSITION ALIGNED BOXES: [82px Önce] | [* Klip Adı] | [82px Sonra] -->
+                        <DataGridTemplateColumn Header="Önce  •  Klip Adı  •  Sonra" Width="*" MinWidth="340">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0">
+                                    <Grid HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="6,0">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="82"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="82"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- ÖNCE (Before Clip) Crisp Vector SVG Button -->
+                                        <!-- ÖNCE (Fixed-position left box) -->
                                         <Button Grid.Column="0" Click="RowStartIconBtn_Click" MouseRightButtonUp="RowStartIconBtn_RightClick"
                                                 Background="{Binding StartIconBg}" BorderBrush="{Binding StartIconBorder}" BorderThickness="1"
-                                                ToolTip="{Binding StartIconTooltip}" Cursor="Hand" Height="28" MinWidth="34" Padding="6,0" Margin="0,0,8,0">
+                                                ToolTip="{Binding StartIconTooltip}" Cursor="Hand" Height="28" Width="74" HorizontalAlignment="Center" Padding="4,0">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
                                                     <Border Background="{TemplateBinding Background}"
@@ -219,15 +226,15 @@
                                             </StackPanel>
                                         </Button>
 
-                                        <!-- KLİP ADI -->
+                                        <!-- KLİP ADI (Cleanly centered in fixed middle track) -->
                                         <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" FontSize="14"
                                                    VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                   MaxWidth="440" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}"/>
+                                                   TextTrimming="CharacterEllipsis" Margin="10,0" ToolTip="{Binding FilePath}"/>
 
-                                        <!-- SONRA (After Clip) Crisp Vector SVG Button -->
+                                        <!-- SONRA (Fixed-position right box) -->
                                         <Button Grid.Column="2" Click="RowEndIconBtn_Click" MouseRightButtonUp="RowEndIconBtn_RightClick"
                                                 Background="{Binding EndIconBg}" BorderBrush="{Binding EndIconBorder}" BorderThickness="1"
-                                                ToolTip="{Binding EndIconTooltip}" Cursor="Hand" Height="28" MinWidth="34" Padding="6,0" Margin="8,0,0,0">
+                                                ToolTip="{Binding EndIconTooltip}" Cursor="Hand" Height="28" Width="74" HorizontalAlignment="Center" Padding="4,0">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
                                                     <Border Background="{TemplateBinding Background}"

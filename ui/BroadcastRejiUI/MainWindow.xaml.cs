@@ -47,6 +47,20 @@ public sealed class RejiCueItem : INotifyPropertyChanged
         set { if (_holdState == value) return; _holdState = value; OnPropertyChanged(nameof(HoldState)); OnPropertyChanged(nameof(StatusBadge)); OnPropertyChanged(nameof(StatusBrush)); }
     }
 
+    private string _errorMessage = "";
+    public string ErrorMessage
+    {
+        get => _errorMessage;
+        set { if (_errorMessage == value) return; _errorMessage = value; OnPropertyChanged(nameof(ErrorMessage)); OnPropertyChanged(nameof(StatusTooltip)); }
+    }
+
+    public bool FileMissing { get; set; }
+
+    public string StatusTooltip =>
+        !string.IsNullOrWhiteSpace(ErrorMessage)
+            ? $"HATA: {ErrorMessage}"
+            : (FileMissing ? $"Dosya henüz 206 D:\\Clips4 içinde yok ({FilePath})" : StatusBadge);
+
     public bool Loop { get; set; }
 
     private string _groupName = "Genel";
@@ -250,6 +264,8 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _explicitEndStopIds = new();
     private readonly HashSet<string> _explicitEndStartIds = new();
     private readonly ICollectionView _cuesView;
+    private Point _dragStartPoint;
+    private RejiCueItem? _dragSourceItem;
     private string _engineClipsDir = @"D:\Clips4";
     private int _activeRightPanel = 0; // 0=Preview+Trim, 1=Search, 2=Disk, 3=Transfers
     private bool _rightDrawerOpen = true;
@@ -552,6 +568,8 @@ public partial class MainWindow : Window
                 DurationTc = GetStr(it, "duration_tc", "00:00:00:00"),
                 State = st,
                 HoldState = (id == _activeItemId) ? _currentHoldState : "",
+                ErrorMessage = GetStr(it, "error_message", ""),
+                FileMissing = GetBool(it, "file_missing"),
                 Loop = GetBool(it, "loop"),
                 GroupName = string.IsNullOrWhiteSpace(rawCat) ? "Genel" : rawCat,
                 StartMode = uiStart,
@@ -583,6 +601,8 @@ public partial class MainWindow : Window
             {
                 _cues[i].State = incoming[i].State;
                 _cues[i].HoldState = incoming[i].HoldState;
+                _cues[i].ErrorMessage = incoming[i].ErrorMessage;
+                _cues[i].FileMissing = incoming[i].FileMissing;
                 _cues[i].Loop = incoming[i].Loop;
                 if (_cues[i].StartMode != incoming[i].StartMode) _cues[i].StartMode = incoming[i].StartMode;
                 if (_cues[i].EndMode != incoming[i].EndMode) _cues[i].EndMode = incoming[i].EndMode;
@@ -921,8 +941,11 @@ public partial class MainWindow : Window
         if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
         int idx = _cues.IndexOf(row);
         if (idx <= 0) return;
-        await _rpc.CallAsync("playlist.move", new { item_id = row.Id, to_index = idx - 1 });
+        string id = row.Id;
+        var resp = await _rpc.CallAsync("playlist.move", new { item_id = id, to_index = idx - 1 });
+        if (!resp.Ok) { SetFooter($"Taşınamadı: {resp.Error}"); return; }
         await RefreshPlaylistAsync();
+        CueGrid.SelectedItem = _cues.FirstOrDefault(x => x.Id == id);
     }
 
     private async void BtnMoveDown_Click(object sender, RoutedEventArgs e)
@@ -930,8 +953,114 @@ public partial class MainWindow : Window
         if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
         int idx = _cues.IndexOf(row);
         if (idx < 0 || idx >= _cues.Count - 1) return;
-        await _rpc.CallAsync("playlist.move", new { item_id = row.Id, to_index = idx + 1 });
+        string id = row.Id;
+        var resp = await _rpc.CallAsync("playlist.move", new { item_id = id, to_index = idx + 1 });
+        if (!resp.Ok) { SetFooter($"Taşınamadı: {resp.Error}"); return; }
         await RefreshPlaylistAsync();
+        CueGrid.SelectedItem = _cues.FirstOrDefault(x => x.Id == id);
+    }
+
+    private void CueGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Alt)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Up) { e.Handled = true; BtnMoveUp_Click(sender, e); return; }
+            if (key == Key.Down) { e.Handled = true; BtnMoveDown_Click(sender, e); return; }
+        }
+    }
+
+    private void CueGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(CueGrid);
+        _dragSourceItem = null;
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            // Don't start row drag when clicking Önce/Sonra icon buttons
+            if (FindVisualParent<Button>(dep) != null) return;
+            var row = FindVisualParent<DataGridRow>(dep);
+            if (row?.Item is RejiCueItem item && item.State != "ON_AIR")
+            {
+                _dragSourceItem = item;
+            }
+        }
+    }
+
+    private void CueGrid_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragSourceItem == null) return;
+        Point pos = e.GetPosition(CueGrid);
+        if (Math.Abs(pos.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var item = _dragSourceItem;
+        _dragSourceItem = null;
+        DragDrop.DoDragDrop(CueGrid, new DataObject("RejiCueItemId", item.Id), DragDropEffects.Move);
+    }
+
+    private void CueGrid_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent("RejiCueItemId"))
+        {
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+        }
+    }
+
+    private async void CueGrid_Drop(object sender, DragEventArgs e)
+    {
+        if (!_rpc.IsConnected || !e.Data.GetDataPresent("RejiCueItemId")) return;
+        e.Handled = true;
+        string? srcId = e.Data.GetData("RejiCueItemId") as string;
+        if (string.IsNullOrEmpty(srcId)) return;
+
+        int targetIdx = _cues.Count - 1;
+        string? targetGroup = null;
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            var targetRow = FindVisualParent<DataGridRow>(dep);
+            if (targetRow?.Item is RejiCueItem targetItem)
+            {
+                int idx = _cues.IndexOf(targetItem);
+                if (idx >= 0) targetIdx = idx;
+                targetGroup = targetItem.GroupName;
+            }
+        }
+
+        var srcItem = _cues.FirstOrDefault(x => x.Id == srcId);
+        int srcIdx = srcItem != null ? _cues.IndexOf(srcItem) : -1;
+        if (srcIdx < 0) return;
+
+        // If dropped onto a different group, adopt target group too
+        if (!string.IsNullOrEmpty(targetGroup) && srcItem != null && srcItem.GroupName != targetGroup)
+        {
+            await _rpc.CallAsync("playlist.update_item", new { item_id = srcId, category = targetGroup });
+        }
+
+        if (srcIdx != targetIdx)
+        {
+            var resp = await _rpc.CallAsync("playlist.move", new { item_id = srcId, to_index = targetIdx });
+            if (!resp.Ok)
+            {
+                SetFooter($"Sürükleme hatası: {resp.Error}");
+                return;
+            }
+        }
+
+        await RefreshPlaylistAsync();
+        CueGrid.SelectedItem = _cues.FirstOrDefault(x => x.Id == srcId);
+        SetFooter($"↕ Klip taşındı: #{srcIdx + 1} → #{targetIdx + 1}");
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject? child) where T : DependencyObject
+    {
+        while (child != null)
+        {
+            if (child is T found) return found;
+            child = VisualTreeHelper.GetParent(child);
+        }
+        return null;
     }
 
     // ===== COLLAPSIBLE RIGHT PANEL NAVIGATION (Önizleme+Trim | Arama | Disk | Transfer) =====
@@ -998,7 +1127,17 @@ public partial class MainWindow : Window
         SyncInlineTrimFromSelection();
     }
 
-    private void CueGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) => SyncInlineTrimFromSelection();
+    private void CueGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        SyncInlineTrimFromSelection();
+        if (CueGrid.SelectedItem is RejiCueItem row)
+        {
+            if (!string.IsNullOrWhiteSpace(row.ErrorMessage))
+                SetFooter($"⚠ HATA ({row.Title}): {row.ErrorMessage}");
+            else if (row.FileMissing)
+                SetFooter($"⚠ EKSİK DOSYA ({row.Title}): 206 D:\\Clips4 içinde bulunamadı (transfer bekleniyor)");
+        }
+    }
 
     private void SyncInlineTrimFromSelection()
     {
