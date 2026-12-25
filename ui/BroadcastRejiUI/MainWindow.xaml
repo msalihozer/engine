@@ -329,16 +329,16 @@
                         <WrapPanel Orientation="Horizontal">
                             <Button x:Name="BtnPlayTake" Content="▶ PLAY / TAKE (Space)" Style="{StaticResource ActionBtn}"
                                     Background="#16A34A" Padding="18,10" FontSize="13.5" Margin="0,2,8,2" Click="BtnPlayTake_Click"/>
-                            <Button x:Name="BtnFreeze" Content="⏸ FREEZE / PAUSE" Style="{StaticResource ActionBtn}"
-                                    Background="#D97706" Padding="14,10" FontSize="13" Margin="0,2,8,2" Click="BtnFreeze_Click"/>
-                            <Button x:Name="BtnStop" Content="⏹ STOP" Style="{StaticResource ActionBtn}"
-                                    Background="#DC2626" Padding="14,10" FontSize="13" Margin="0,2,8,2" Click="BtnStop_Click"/>
+                            <Button x:Name="BtnStop" Content="⏹ STOP (Olduğu Yerde Dur)" Style="{StaticResource ActionBtn}"
+                                    Background="#DC2626" Padding="15,10" FontSize="13" Margin="0,2,8,2" ToolTip="Yayını tam bastığınız karede dondurup durdurur (color bar / siyah vermez)" Click="BtnStop_Click"/>
                             <Button x:Name="BtnLoopToggle" Content="🔁 LOOP: KAPALI" Style="{StaticResource ActionBtn}"
                                     Background="#475569" Padding="14,10" FontSize="13" Margin="0,2,8,2" Click="BtnLoopToggle_Click"/>
-                            <Button Content="⏮ İLK KARE (CUE)" Style="{StaticResource ActionBtn}"
+                            <Button Content="⏮ İLK KARE" Style="{StaticResource ActionBtn}"
                                     Background="#0284C7" Padding="13,10" FontSize="12.5" Margin="0,2,8,2" Click="BtnCueSelected_Click"/>
                             <Button Content="⏭ SONRAKİ" Style="{StaticResource ActionBtn}"
-                                    Background="#4F46E5" Padding="13,10" FontSize="12.5" Margin="0,2,0,2" Click="BtnNext_Click"/>
+                                    Background="#4F46E5" Padding="13,10" FontSize="12.5" Margin="0,2,8,2" Click="BtnNext_Click"/>
+                            <Button Content="⬛ SİYAH" Style="{StaticResource GhostBtn}"
+                                    Padding="12,10" FontSize="12" Margin="0,2,0,2" ToolTip="Çıkışı tamamen siyaha düşürür (transport stop)" Click="BtnBlackStop_Click"/>
                         </WrapPanel>
                     </StackPanel>
                 </Border>

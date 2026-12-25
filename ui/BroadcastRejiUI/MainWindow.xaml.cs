@@ -763,17 +763,20 @@ public partial class MainWindow : Window
         await RefreshPlaylistAsync();
     }
 
-    private async void BtnFreeze_Click(object sender, RoutedEventArgs e)
+    private async void BtnStop_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected) return;
+        // Reji STOP = Freeze/Hold right on the current frame (no color bars, no black!)
         await _rpc.CallAsync("transport.pause");
+        SetFooter("Durduruldu — son karede sabit tutuluyor (PLAY ile devam eder).");
     }
 
-    private async void BtnStop_Click(object sender, RoutedEventArgs e)
+    private async void BtnBlackStop_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected) return;
         await _rpc.CallAsync("transport.stop");
         await RefreshPlaylistAsync();
+        SetFooter("Çıkış siyaha alındı (STOP).");
     }
 
     private async void BtnNext_Click(object sender, RoutedEventArgs e)
