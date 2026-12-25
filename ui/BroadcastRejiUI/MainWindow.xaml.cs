@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -48,7 +49,14 @@ public sealed class RejiCueItem : INotifyPropertyChanged
 
     public bool Loop { get; set; }
 
-    private string _startMode = "none"; // "none" | "hold_first" | "start" | "loop"
+    private string _groupName = "Genel";
+    public string GroupName
+    {
+        get => _groupName;
+        set { if (_groupName == value) return; _groupName = value; OnPropertyChanged(nameof(GroupName)); }
+    }
+
+    private string _startMode = "none"; // "none" | "hold_first" | "start"
     public string StartMode
     {
         get => _startMode;
@@ -56,7 +64,8 @@ public sealed class RejiCueItem : INotifyPropertyChanged
         {
             _startMode = value;
             OnPropertyChanged(nameof(StartMode));
-            OnPropertyChanged(nameof(StartIconGlyph));
+            OnPropertyChanged(nameof(StartSvgData));
+            OnPropertyChanged(nameof(StartHasIcon));
             OnPropertyChanged(nameof(StartIconLabel));
             OnPropertyChanged(nameof(StartIconBg));
             OnPropertyChanged(nameof(StartIconBorder));
@@ -73,7 +82,8 @@ public sealed class RejiCueItem : INotifyPropertyChanged
         {
             _endMode = value;
             OnPropertyChanged(nameof(EndMode));
-            OnPropertyChanged(nameof(EndIconGlyph));
+            OnPropertyChanged(nameof(EndSvgData));
+            OnPropertyChanged(nameof(EndHasIcon));
             OnPropertyChanged(nameof(EndIconLabel));
             OnPropertyChanged(nameof(EndIconBg));
             OnPropertyChanged(nameof(EndIconBorder));
@@ -82,42 +92,45 @@ public sealed class RejiCueItem : INotifyPropertyChanged
         }
     }
 
-    public string StartIconGlyph => StartMode switch
+    // Crisp vector SVG paths (never invisible / never broken emoji boxes!)
+    private static readonly Geometry GeoStop  = Geometry.Parse("M 3,3 H 13 V 13 H 3 Z");
+    private static readonly Geometry GeoPlay  = Geometry.Parse("M 4,2 L 14,8 L 4,14 Z");
+    private static readonly Geometry GeoLoop  = Geometry.Parse("M 12,4 H 5 C 3.3,4 2,5.3 2,7 V 9 H 4 V 7 C 4,6.4 4.4,6 5,6 H 12 V 8.5 L 15.5,5 L 12,1.5 V 4 Z M 4,12 H 11 C 12.7,12 14,10.7 14,9 V 7 H 12 V 9 C 12,9.6 11.6,10 11,10 H 4 V 7.5 L 0.5,11 L 4,14.5 V 12 Z");
+    private static readonly Geometry GeoBlack = Geometry.Parse("M 2,3 H 14 V 13 H 2 Z M 4,5 V 11 H 12 V 5 Z");
+
+    public Geometry? StartSvgData => StartMode switch
     {
-        "hold_first" => "⏹",
-        "loop" => "🔁",
-        "start" => "▶",
-        _ => ""
+        "hold_first" => GeoStop,
+        "start" => GeoPlay,
+        _ => null
     };
+
+    public Visibility StartHasIcon => StartMode == "none" ? Visibility.Collapsed : Visibility.Visible;
 
     public string StartIconLabel => StartMode switch
     {
         "hold_first" => "STOP",
-        "loop" => "LOOP",
         "start" => "START",
         _ => ""
     };
 
     public Brush StartIconBg => StartMode switch
     {
-        "hold_first" => new SolidColorBrush(Color.FromArgb(0x38, 0xEF, 0x44, 0x44)),
-        "loop" => new SolidColorBrush(Color.FromArgb(0x38, 0xA8, 0x55, 0xF7)),
-        "start" => new SolidColorBrush(Color.FromArgb(0x38, 0x22, 0xC5, 0x5E)),
+        "hold_first" => new SolidColorBrush(Color.FromArgb(0x45, 0xEF, 0x44, 0x44)),
+        "start" => new SolidColorBrush(Color.FromArgb(0x45, 0x22, 0xC5, 0x5E)),
         _ => Brushes.Transparent
     };
 
     public Brush StartIconBorder => StartMode switch
     {
         "hold_first" => new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)),
-        "loop" => new SolidColorBrush(Color.FromRgb(0xA8, 0x55, 0xF7)),
         "start" => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)),
-        _ => new SolidColorBrush(Color.FromArgb(0x30, 0x94, 0xA3, 0xB8))
+        _ => new SolidColorBrush(Color.FromArgb(0x38, 0x94, 0xA3, 0xB8))
     };
 
     public Brush StartIconFg => StartMode switch
     {
         "hold_first" => new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5)),
-        "loop" => new SolidColorBrush(Color.FromRgb(0xD8, 0xB4, 0xFE)),
         "start" => new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC)),
         _ => Brushes.Transparent
     };
@@ -125,19 +138,20 @@ public sealed class RejiCueItem : INotifyPropertyChanged
     public string StartIconTooltip => StartMode switch
     {
         "hold_first" => "ÖNCE: STOP — Klibin ilk karesinde durur (tıkla: değiştir, sağ tık: temizle)",
-        "loop" => "ÖNCE: LOOP — Klibi döngü modunda açar (tıkla: değiştir, sağ tık: temizle)",
-        "start" => "ÖNCE: START — Sırası gelince doğrudan oynatır (tıkla: değiştir, sağ tık: temizle)",
-        _ => "ÖNCE: Yok (STOP / LOOP / START eklemek için tıklayın)"
+        "start" => "ÖNCE: START — Doğrudan oynatır (tıkla: değiştir, sağ tık: temizle)",
+        _ => "ÖNCE: Boş (STOP / START eklemek için tıklayın)"
     };
 
-    public string EndIconGlyph => EndMode switch
+    public Geometry? EndSvgData => EndMode switch
     {
-        "hold_last" => "⏹",
-        "loop" => "🔁",
-        "start" => "▶",
-        "stop" => "⬛",
-        _ => ""
+        "hold_last" => GeoStop,
+        "loop" => GeoLoop,
+        "start" => GeoPlay,
+        "stop" => GeoBlack,
+        _ => null
     };
+
+    public Visibility EndHasIcon => EndMode == "none" ? Visibility.Collapsed : Visibility.Visible;
 
     public string EndIconLabel => EndMode switch
     {
@@ -150,10 +164,10 @@ public sealed class RejiCueItem : INotifyPropertyChanged
 
     public Brush EndIconBg => EndMode switch
     {
-        "hold_last" => new SolidColorBrush(Color.FromArgb(0x38, 0xF5, 0x9E, 0x0B)),
-        "loop" => new SolidColorBrush(Color.FromArgb(0x38, 0xA8, 0x55, 0xF7)),
-        "start" => new SolidColorBrush(Color.FromArgb(0x38, 0x22, 0xC5, 0x5E)),
-        "stop" => new SolidColorBrush(Color.FromArgb(0x55, 0x33, 0x41, 0x55)),
+        "hold_last" => new SolidColorBrush(Color.FromArgb(0x45, 0xF5, 0x9E, 0x0B)),
+        "loop" => new SolidColorBrush(Color.FromArgb(0x45, 0xA8, 0x55, 0xF7)),
+        "start" => new SolidColorBrush(Color.FromArgb(0x45, 0x22, 0xC5, 0x5E)),
+        "stop" => new SolidColorBrush(Color.FromArgb(0x65, 0x33, 0x41, 0x55)),
         _ => Brushes.Transparent
     };
 
@@ -163,7 +177,7 @@ public sealed class RejiCueItem : INotifyPropertyChanged
         "loop" => new SolidColorBrush(Color.FromRgb(0xA8, 0x55, 0xF7)),
         "start" => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)),
         "stop" => new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B)),
-        _ => new SolidColorBrush(Color.FromArgb(0x30, 0x94, 0xA3, 0xB8))
+        _ => new SolidColorBrush(Color.FromArgb(0x38, 0x94, 0xA3, 0xB8))
     };
 
     public Brush EndIconFg => EndMode switch
@@ -178,10 +192,10 @@ public sealed class RejiCueItem : INotifyPropertyChanged
     public string EndIconTooltip => EndMode switch
     {
         "hold_last" => "SONRA: STOP — Klibin son karesinde durur (tıkla: değiştir, sağ tık: temizle)",
-        "loop" => "SONRA: LOOP — Klip bitince başa sarar (tıkla: değiştir, sağ tık: temizle)",
+        "loop" => "SONRA: LOOP — Klip bitince başa sarıp döner (tıkla: değiştir, sağ tık: temizle)",
         "start" => "SONRA: START — Bitince sıradaki klibi başlatır (tıkla: değiştir, sağ tık: temizle)",
         "stop" => "SONRA: SİYAH — Bitince siyaha düşüp durur (tıkla: değiştir, sağ tık: temizle)",
-        _ => "SONRA: Yok (STOP / LOOP / START / SİYAH eklemek için tıklayın)"
+        _ => "SONRA: Boş (otomatik oynatmaz; STOP / LOOP / START / SİYAH için tıklayın)"
     };
 
     private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -233,7 +247,9 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _fetchCts;
     private readonly HashSet<string> _explicitStartOnIds = new();
+    private readonly HashSet<string> _explicitEndStopIds = new();
     private readonly HashSet<string> _explicitEndStartIds = new();
+    private readonly ICollectionView _cuesView;
     private string _engineClipsDir = @"D:\Clips4";
     private int _activeRightPanel = 0; // 0=Preview+Trim, 1=Search, 2=Disk, 3=Transfers
     private bool _rightDrawerOpen = true;
@@ -254,7 +270,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         _settings = RejiSettings.Load();
 
-        CueGrid.ItemsSource = _cues;
+        _cuesView = CollectionViewSource.GetDefaultView(_cues);
+        _cuesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(RejiCueItem.GroupName)));
+        CueGrid.ItemsSource = _cuesView;
         MediaListBox.ItemsSource = _filteredMedia;
         ProgramsListBox.ItemsSource = _savedPrograms;
         TransfersGrid.ItemsSource = _transfers;
@@ -508,15 +526,17 @@ public partial class MainWindow : Window
             string id = GetStr(it, "id");
             string st = GetStr(it, "state", "READY");
             string rawStart = GetStr(it, "start_mode", "auto");
-            string rawEnd = GetStr(it, "end_mode", GetBool(it, "loop") ? "loop" : "next");
+            string rawEnd = GetStr(it, "end_mode", GetBool(it, "loop") ? "loop" : "hold_last");
+            string rawCat = GetStr(it, "category", "");
             string uiStart = rawStart == "hold_first"
                 ? "hold_first"
                 : (_explicitStartOnIds.Contains(id) ? "start" : "none");
             string uiEnd = rawEnd switch
             {
-                "hold_last" => "hold_last",
                 "loop" => "loop",
                 "stop" => "stop",
+                "next" => "start",
+                "hold_last" => _explicitEndStopIds.Contains(id) ? "hold_last" : "none",
                 _ => _explicitEndStartIds.Contains(id) ? "start" : "none"
             };
 
@@ -533,6 +553,7 @@ public partial class MainWindow : Window
                 State = st,
                 HoldState = (id == _activeItemId) ? _currentHoldState : "",
                 Loop = GetBool(it, "loop"),
+                GroupName = string.IsNullOrWhiteSpace(rawCat) ? "Genel" : rawCat,
                 StartMode = uiStart,
                 EndMode = uiEnd
             });
@@ -547,7 +568,8 @@ public partial class MainWindow : Window
                 if (_cues[i].Id != incoming[i].Id ||
                     _cues[i].InFrame != incoming[i].InFrame ||
                     _cues[i].OutFrame != incoming[i].OutFrame ||
-                    _cues[i].DurationFrames != incoming[i].DurationFrames)
+                    _cues[i].DurationFrames != incoming[i].DurationFrames ||
+                    _cues[i].GroupName != incoming[i].GroupName)
                 {
                     sameStructure = false;
                     break;
@@ -763,6 +785,35 @@ public partial class MainWindow : Window
         await RefreshPlaylistAsync();
     }
 
+    private async void BtnQueueNext_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
+        var resp = await _rpc.CallAsync("transport.cue", new { item_id = row.Id });
+        SetFooter(resp.Ok ? $"Sıraya alındı (CUE): {row.Title}" : $"Sıraya alma hatası: {resp.Error}");
+        await RefreshPlaylistAsync();
+    }
+
+    private async void BtnAssignGroup_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_rpc.IsConnected) return;
+        var selected = CueGrid.SelectedItems.OfType<RejiCueItem>().ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show("Gruplamak için listeden en az bir klip seçin.", "Seçim Gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        string grp = (GroupNameCombo.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(grp)) grp = "Genel";
+
+        foreach (var row in selected)
+        {
+            await _rpc.CallAsync("playlist.update_item", new { item_id = row.Id, category = grp });
+            row.GroupName = grp;
+        }
+        _cuesView.Refresh();
+        SetFooter($"{selected.Count} klip '{grp}' grubuna alındı.");
+    }
+
     private async void BtnTakeSelected_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected || CueGrid.SelectedItem is not RejiCueItem row) return;
@@ -797,9 +848,14 @@ public partial class MainWindow : Window
         if (uiMode == "start") _explicitStartOnIds.Add(row.Id); else _explicitStartOnIds.Remove(row.Id);
 
         string engineStart = uiMode == "hold_first" ? "hold_first" : "auto";
-        bool loopOn = uiMode == "loop" || row.EndMode == "loop";
-        string engineEnd = uiMode == "loop" ? "loop" : (row.EndMode is "hold_last" or "loop" or "stop" ? row.EndMode : "next");
-        if (uiMode == "loop") row.EndMode = "loop";
+        string engineEnd = row.EndMode switch
+        {
+            "loop" => "loop",
+            "start" => "next",
+            "stop" => "stop",
+            _ => "hold_last" // Default Reji safety: never auto-play next unless user explicitly sets START
+        };
+        bool loopOn = row.EndMode == "loop";
 
         await _rpc.CallAsync("playlist.update_item", new
         {
@@ -808,13 +864,13 @@ public partial class MainWindow : Window
             end_mode = engineEnd,
             loop = loopOn
         });
-        SetFooter($"Önce ({row.Title}): {(string.IsNullOrEmpty(row.StartIconLabel) ? "Yok" : row.StartIconLabel)}");
+        SetFooter($"Önce ({row.Title}): {(string.IsNullOrEmpty(row.StartIconLabel) ? "Boş" : row.StartIconLabel)}");
     }
 
     private async void RowEndIconBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!_rpc.IsConnected || sender is not Button btn || btn.DataContext is not RejiCueItem row) return;
-        // Cycle: none -> hold_last (STOP) -> loop (LOOP) -> start (START) -> stop (SİYAH) -> none
+        // Cycle: none -> hold_last (STOP) -> loop (LOOP) -> start (START/Sonraki) -> stop (SİYAH) -> none
         string next = row.EndMode switch
         {
             "none" => "hold_last",
@@ -836,10 +892,18 @@ public partial class MainWindow : Window
     private async Task ApplyRowEndModeAsync(RejiCueItem row, string uiMode)
     {
         row.EndMode = uiMode;
+        if (uiMode == "hold_last") _explicitEndStopIds.Add(row.Id); else _explicitEndStopIds.Remove(row.Id);
         if (uiMode == "start") _explicitEndStartIds.Add(row.Id); else _explicitEndStartIds.Remove(row.Id);
 
         string engineStart = row.StartMode == "hold_first" ? "hold_first" : "auto";
-        string engineEnd = uiMode is "hold_last" or "loop" or "stop" ? uiMode : "next";
+        // Reji safety rule: "none" (boş) = hold_last (NO auto-advance!); only explicit "start" advances to next!
+        string engineEnd = uiMode switch
+        {
+            "loop" => "loop",
+            "start" => "next",
+            "stop" => "stop",
+            _ => "hold_last"
+        };
         bool loopOn = uiMode == "loop";
 
         await _rpc.CallAsync("playlist.update_item", new
@@ -849,7 +913,7 @@ public partial class MainWindow : Window
             end_mode = engineEnd,
             loop = loopOn
         });
-        SetFooter($"Sonra ({row.Title}): {(string.IsNullOrEmpty(row.EndIconLabel) ? "Yok" : row.EndIconLabel)}");
+        SetFooter($"Sonra ({row.Title}): {(string.IsNullOrEmpty(row.EndIconLabel) ? "Boş (Otomatik Geçmez)" : row.EndIconLabel)}");
     }
 
     private async void BtnMoveUp_Click(object sender, RoutedEventArgs e)
@@ -1155,13 +1219,16 @@ public partial class MainWindow : Window
             ? Path.GetFileNameWithoutExtension(m.FileName)
             : m.DisplayTitle;
 
-        // 1) Klip ANINDA listeye girsin — başlangıç/bitiş boş olarak başlar, operatör tıklayarak seçer!
+        // 1) Klip ANINDA listeye girsin — görsel olarak boş başlar ve OTOMATİK SONRAKİNE GEÇMEZ (hold_last)!
+        string activeGroup = (GroupNameCombo?.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(activeGroup)) activeGroup = "Genel";
         var addResp = await _rpc.CallAsync("playlist.add_clip", new
         {
             path = engineTargetPath,
             title = clipTitle,
+            category = activeGroup,
             start_mode = "auto",
-            end_mode = "next",
+            end_mode = "hold_last",
             loop = false,
             allow_missing = true,
             expected_duration_frames = m.DurationFrames
@@ -1308,7 +1375,8 @@ public partial class MainWindow : Window
                 OutFrame = c.OutFrame,
                 DurationFrames = c.DurationFrames,
                 StartMode = c.StartMode,
-                EndMode = c.EndMode
+                EndMode = c.EndMode,
+                GroupName = c.GroupName
             }).ToList()
         };
 
@@ -1351,11 +1419,12 @@ public partial class MainWindow : Window
             is_live = false,
             path = x.FilePath,
             title = x.Title,
+            category = string.IsNullOrWhiteSpace(x.GroupName) ? "Genel" : x.GroupName,
             in_frame = x.InFrame,
             out_frame = x.OutFrame,
             loop = x.EndMode == "loop",
-            start_mode = x.StartMode,
-            end_mode = x.EndMode,
+            start_mode = x.StartMode == "hold_first" ? "hold_first" : "auto",
+            end_mode = x.EndMode switch { "loop" => "loop", "start" => "next", "stop" => "stop", _ => "hold_last" },
             allow_missing = true,
             expected_duration_frames = x.DurationFrames
         }).ToList();

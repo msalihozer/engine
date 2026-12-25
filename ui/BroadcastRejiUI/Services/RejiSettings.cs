@@ -104,8 +104,9 @@ public sealed class SavedRejiCue
     public long InFrame { get; set; }
     public long OutFrame { get; set; } = -1;
     public long DurationFrames { get; set; }
-    public string StartMode { get; set; } = "hold_first"; // "auto" | "hold_first"
-    public string EndMode { get; set; } = "hold_last";    // "next" | "hold_last" | "loop" | "stop"
+    public string StartMode { get; set; } = "none"; // "none" | "hold_first" | "start"
+    public string EndMode { get; set; } = "none";   // "none" | "hold_last" | "loop" | "start" | "stop"
+    public string GroupName { get; set; } = "Genel";
 }
 
 public sealed class SavedRejiProgram

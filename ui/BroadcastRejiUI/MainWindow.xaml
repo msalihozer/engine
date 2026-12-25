@@ -74,19 +74,39 @@
                 <!-- Cue List Action Toolbar -->
                 <Border Grid.Row="0" Style="{StaticResource CardPanel}" Padding="8" Margin="0,0,0,8">
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="🎯 İlk Kareye Al (CUE)" Style="{StaticResource ActionBtn}" Background="#0284C7" Margin="0,2,6,2" Click="BtnCueSelected_Click"/>
+                        <Button Content="⏮ İlk Kareye Al" Style="{StaticResource ActionBtn}" Background="#0284C7" Margin="0,2,5,2" ToolTip="Seçili klibi ilk karesinde (donuk) hazırlar" Click="BtnCueSelected_Click"/>
+                        <Button Content="🎯 Sıraya Ekle" Style="{StaticResource ActionBtn}" Background="#0D9488" Margin="0,2,5,2" ToolTip="Seçili klibi sıradaki klip (CUE) olarak işaretler" Click="BtnQueueNext_Click"/>
                         <Button Content="▶ Yayına Ver (TAKE)" Style="{StaticResource ActionBtn}" Background="#16A34A" Margin="0,2,6,2" Click="BtnTakeSelected_Click"/>
-                        <Button Content="▲ Yukarı" Style="{StaticResource GhostBtn}" Padding="9,5" Margin="0,2,4,2" Click="BtnMoveUp_Click"/>
-                        <Button Content="▼ Aşağı" Style="{StaticResource GhostBtn}" Padding="9,5" Margin="0,2,6,2" Click="BtnMoveDown_Click"/>
+                        <Button Content="▲" ToolTip="Yukarı Taşı" Style="{StaticResource GhostBtn}" Padding="9,5" Margin="0,2,3,2" Click="BtnMoveUp_Click"/>
+                        <Button Content="▼" ToolTip="Aşağı Taşı" Style="{StaticResource GhostBtn}" Padding="9,5" Margin="0,2,6,2" Click="BtnMoveDown_Click"/>
                         <Button Content="✂ Trim" Style="{StaticResource ActionBtn}" Background="#7C3AED" Margin="0,2,6,2" Click="BtnOpenTrimPanel_Click"/>
-                        <Button Content="🗑 Sil" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="10,5" Margin="0,2,6,2" Click="BtnDeleteSelected_Click"/>
-                        <Button Content="🧹 Listeyi Temizle" Style="{StaticResource GhostBtn}" Padding="10,5" Margin="0,2,0,2" Click="BtnClearList_Click"/>
+
+                        <!-- Grouping controls (İntro, İçerik, Haber, etc.) -->
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="5,2" Margin="0,2,6,2">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Grup:" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0,4,0"/>
+                                <ComboBox x:Name="GroupNameCombo" IsEditable="True" Width="105" FontSize="11.5" Padding="4,2" Text="İntro">
+                                    <ComboBoxItem Content="İntro"/>
+                                    <ComboBoxItem Content="İçerik"/>
+                                    <ComboBoxItem Content="Haber"/>
+                                    <ComboBoxItem Content="Jenerik"/>
+                                    <ComboBoxItem Content="KJ / Bant"/>
+                                    <ComboBoxItem Content="Genel"/>
+                                </ComboBox>
+                                <Button Content="📁 Grupla" Style="{StaticResource ActionBtn}" Background="#4F46E5" Padding="8,3" FontSize="11" Margin="4,0,0,0"
+                                        ToolTip="Seçili klibi bu grup başlığı altına al" Click="BtnAssignGroup_Click"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Button Content="🗑 Sil" Style="{StaticResource ActionBtn}" Background="#B91C1C" Padding="10,5" Margin="0,2,5,2" Click="BtnDeleteSelected_Click"/>
+                        <Button Content="🧹 Temizle" Style="{StaticResource GhostBtn}" Padding="9,5" Margin="0,2,0,2" Click="BtnClearList_Click"/>
                     </WrapPanel>
                 </Border>
 
-                <!-- Cue List DataGrid (Enlarged & Cleanly Centered) -->
+                <!-- Cue List DataGrid (Grouped, Centered, Vector SVG Icons, No Header Detach) -->
                 <DataGrid x:Name="CueGrid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
-                          CanUserSortColumns="False" SelectionMode="Single" HeadersVisibility="Column"
+                          CanUserSortColumns="False" CanUserReorderColumns="False" CanUserResizeColumns="True"
+                          SelectionMode="Extended" HeadersVisibility="Column"
                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           Background="{DynamicResource InputBgBrush}"
                           Foreground="{DynamicResource TextPrimaryBrush}"
@@ -102,6 +122,33 @@
                         <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#2563EB"/>
                         <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#FFFFFF"/>
                     </DataGrid.Resources>
+                    <DataGrid.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.ContainerStyle>
+                                <Style TargetType="GroupItem">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="GroupItem">
+                                                <Expander IsExpanded="True" BorderThickness="0" Margin="0,4,0,2">
+                                                    <Expander.Header>
+                                                        <Border Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="3,0,0,0"
+                                                                CornerRadius="0,5,5,0" Padding="10,5" Margin="0,1">
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="📁" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12.5" Foreground="#93C5FD" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding ItemCount, StringFormat='  ({0} klip)'}" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </Expander.Header>
+                                                    <ItemsPresenter/>
+                                                </Expander>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </GroupStyle.ContainerStyle>
+                        </GroupStyle>
+                    </DataGrid.GroupStyle>
                     <DataGrid.ColumnHeaderStyle>
                         <Style TargetType="DataGridColumnHeader">
                             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
@@ -125,7 +172,7 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="Durum" Binding="{Binding StatusBadge}" IsReadOnly="True" Width="112" MinWidth="95">
+                        <DataGridTextColumn Header="Durum" Binding="{Binding StatusBadge}" IsReadOnly="True" Width="108" MinWidth="92">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="Bold"/>
@@ -137,75 +184,74 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <!-- BEFORE CLIP (ÖNCE): 1-Click Visual Icon Cycle (Boş -> STOP -> START -> Boş) -->
-                        <DataGridTemplateColumn Header="Önce" Width="84" MinWidth="74">
+
+                        <!-- UNIFIED CENTERED COLUMN: [Önce SVG] + Klip Adı + [Sonra SVG] with zero wasted gap! -->
+                        <DataGridTemplateColumn Header="Önce  •  Klip Adı  •  Sonra" Width="*" MinWidth="320">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Button Click="RowStartIconBtn_Click" MouseRightButtonUp="RowStartIconBtn_RightClick"
-                                            Background="{Binding StartIconBg}" BorderBrush="{Binding StartIconBorder}" BorderThickness="1"
-                                            Foreground="{Binding StartIconFg}" ToolTip="{Binding StartIconTooltip}"
-                                            Cursor="Hand" Height="30" Margin="4,3" Padding="0">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border Background="{TemplateBinding Background}"
-                                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                                        CornerRadius="6">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding StartIconGlyph}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding StartIconLabel}" FontSize="10" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
+                                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- ÖNCE (Before Clip) Crisp Vector SVG Button -->
+                                        <Button Grid.Column="0" Click="RowStartIconBtn_Click" MouseRightButtonUp="RowStartIconBtn_RightClick"
+                                                Background="{Binding StartIconBg}" BorderBrush="{Binding StartIconBorder}" BorderThickness="1"
+                                                ToolTip="{Binding StartIconTooltip}" Cursor="Hand" Height="28" MinWidth="34" Padding="6,0" Margin="0,0,8,0">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}"
+                                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Path Data="{Binding StartSvgData}" Fill="{Binding StartIconFg}" Stretch="Uniform" Width="13" Height="13"
+                                                      Visibility="{Binding StartHasIcon}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding StartIconLabel}" Foreground="{Binding StartIconFg}"
+                                                           FontSize="10" FontWeight="Bold" Margin="4,0,0,0"
+                                                           Visibility="{Binding StartHasIcon}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+
+                                        <!-- KLİP ADI -->
+                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" FontSize="14"
+                                                   VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                   MaxWidth="440" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}"/>
+
+                                        <!-- SONRA (After Clip) Crisp Vector SVG Button -->
+                                        <Button Grid.Column="2" Click="RowEndIconBtn_Click" MouseRightButtonUp="RowEndIconBtn_RightClick"
+                                                Background="{Binding EndIconBg}" BorderBrush="{Binding EndIconBorder}" BorderThickness="1"
+                                                ToolTip="{Binding EndIconTooltip}" Cursor="Hand" Height="28" MinWidth="34" Padding="6,0" Margin="8,0,0,0">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}"
+                                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Path Data="{Binding EndSvgData}" Fill="{Binding EndIconFg}" Stretch="Uniform" Width="13" Height="13"
+                                                      Visibility="{Binding EndHasIcon}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding EndIconLabel}" Foreground="{Binding EndIconFg}"
+                                                           FontSize="10" FontWeight="Bold" Margin="4,0,0,0"
+                                                           Visibility="{Binding EndHasIcon}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTextColumn Header="Klip Adı" Binding="{Binding Title}" IsReadOnly="True" Width="*" MinWidth="200">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Center"/>
-                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                    <Setter Property="FontSize" Value="14"/>
-                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                    <Setter Property="ToolTip" Value="{Binding FilePath}"/>
-                                    <Setter Property="Padding" Value="8,0"/>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-
-                        <!-- AFTER CLIP (SONRA): 1-Click Visual Icon Cycle (Boş -> STOP -> LOOP -> START -> SİYAH -> Boş) -->
-                        <DataGridTemplateColumn Header="Sonra" Width="84" MinWidth="74">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Click="RowEndIconBtn_Click" MouseRightButtonUp="RowEndIconBtn_RightClick"
-                                            Background="{Binding EndIconBg}" BorderBrush="{Binding EndIconBorder}" BorderThickness="1"
-                                            Foreground="{Binding EndIconFg}" ToolTip="{Binding EndIconTooltip}"
-                                            Cursor="Hand" Height="30" Margin="4,3" Padding="0">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border Background="{TemplateBinding Background}"
-                                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                                        CornerRadius="6">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding EndIconGlyph}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding EndIconLabel}" FontSize="10" FontWeight="Bold" Margin="3,0,0,0" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-
-                        <DataGridTextColumn Header="Trim (In–Out)" Binding="{Binding TrimDisplay}" IsReadOnly="True" Width="136" MinWidth="100">
+                        <DataGridTextColumn Header="Trim (In–Out)" Binding="{Binding TrimDisplay}" IsReadOnly="True" Width="130" MinWidth="95">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="Consolas"/>
@@ -218,7 +264,7 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn Header="Süre" Binding="{Binding DurationTc}" IsReadOnly="True" Width="102" MinWidth="88">
+                        <DataGridTextColumn Header="Süre" Binding="{Binding DurationTc}" IsReadOnly="True" Width="100" MinWidth="85">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="Consolas"/>
